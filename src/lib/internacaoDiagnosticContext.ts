@@ -77,6 +77,19 @@ export function toHypothesesList(v: unknown): string[] {
   return [];
 }
 
+/**
+ * Lista para EDICAO (editor de itens): preserva linhas vazias e espacos.
+ * Bug 30/11/2026: o onChange do editor passava por toHypothesesList, que
+ * remove itens vazios e faz trim — o "+ Hipotese" criava a linha em branco e
+ * ela sumia na hora, e o espaco no fim do texto era comido durante a digitacao.
+ * Normalizar (toHypothesesList) so na leitura para checks/impressao e ao salvar.
+ */
+export function toEditableList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map((x) => String(x ?? ""));
+  if (typeof v === "string") return v ? v.split("\n") : [];
+  return [];
+}
+
 // ─── Snapshot na evolucao ──────────────────────────────────────────────────
 // Previsoes, precaucao e paliativo sao ESTADO VIVO da internacao (mudam ao longo
 // dos dias). A evolucao validada e documento clinico: guarda no soap o valor

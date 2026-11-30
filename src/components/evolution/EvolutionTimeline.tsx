@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PasswordConfirmDialog } from "@/components/PasswordConfirmDialog";
 import { buildDiagnosticsSlots, toHypothesesList } from "@/components/evolution/diagnosticsSlots";
+import { toEditableList } from "@/lib/internacaoDiagnosticContext";
 
 /**
  * Data valida ou null. Blinda contra created_at/validated_at/admissionDate nulos
@@ -178,12 +179,22 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
     });
   };
 
+  // Edicao guarda as listas cruas (linhas vazias do "+ Hipotese"); ao gravar,
+  // normaliza hipoteses/antecedentes para nao salvar itens em branco.
+  const cleanSoap = (soap: any) => {
+    if (!soap || typeof soap !== "object") return soap;
+    const out = { ...soap };
+    if (Array.isArray(out.diagnosticHypotheses)) out.diagnosticHypotheses = toHypothesesList(out.diagnosticHypotheses);
+    if (Array.isArray(out.antecedentes)) out.antecedentes = toHypothesesList(out.antecedentes);
+    return out;
+  };
+
   const handleSave = async (id: string) => {
     const local = localEdits[id];
     if (!local) return;
     setSavingId(id);
     await onUpdate(id, {
-      soap_data: local.soap,
+      soap_data: cleanSoap(local.soap),
       vital_signs: local.vitals,
       physical_exam: local.exam,
     });
@@ -196,7 +207,7 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
     const local = localEdits[validateDialogId];
     if (local) {
       await onUpdate(validateDialogId, {
-        soap_data: local.soap,
+        soap_data: cleanSoap(local.soap),
         vital_signs: local.vitals,
         physical_exam: local.exam,
       });
@@ -786,8 +797,12 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
                         const s = (data.soap as any).__cid_secondary;
                         return Array.isArray(s) ? s : (typeof s === "string" && s ? [s] : []);
                       })();
+                      // Normalizadas: leitura/revisao. Editaveis (cruas): o editor de itens,
+                      // senao a linha nova do "+ Hipotese"/"+ Antecedente" some na hora.
                       const evoHypotheses = toHypothesesList((data.soap as any).diagnosticHypotheses);
                       const evoAntecedentes = toHypothesesList((data.soap as any).antecedentes);
+                      const evoHypothesesEdit = toEditableList((data.soap as any).diagnosticHypotheses);
+                      const evoAntecedentesEdit = toEditableList((data.soap as any).antecedentes);
                       // Mesma segmentacao da evolucao nova (buildDiagnosticsSlots): Diagnosticos,
                       // Hipoteses e Antecedentes em secoes proprias; Revisao com o painel completo.
                       // CID/hipoteses/antecedentes gravam no soap DESTA evolucao (handleSave ->
@@ -797,10 +812,10 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
                         cidSecondary: evoCidSecondary,
                         onCidPrimaryChange: (v) => updateLocal(evo.id, "soap", "__cid_primary", v),
                         onCidSecondaryChange: (vals) => updateLocal(evo.id, "soap", "__cid_secondary", vals),
-                        diagnosticHypotheses: evoHypotheses,
+                        diagnosticHypotheses: evoHypothesesEdit,
                         onDiagnosticHypothesesChange: (v) =>
-                          updateLocal(evo.id, "soap", "diagnosticHypotheses", toHypothesesList(v)),
-                        antecedentes: evoAntecedentes,
+                          updateLocal(evo.id, "soap", "diagnosticHypotheses", toEditableList(v)),
+                        antecedentes: evoAntecedentesEdit,
                         onAntecedentesChange: (items) => updateLocal(evo.id, "soap", "antecedentes", items),
                         hospitalDischargePrediction: diagCtx.hospitalDischargePrediction,
                         onHospitalDischargePredictionChange: diagCtx.updateHospitalDischargePrediction,
