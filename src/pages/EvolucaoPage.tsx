@@ -30,6 +30,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useHospital } from "@/contexts/HospitalContext";
 import { useEvolutions, EvolutionRecord } from "@/hooks/useEvolutions";
 import { buildDiagnosticsSlots, toHypothesesList } from "@/components/evolution/diagnosticsSlots";
+import { toEditableList } from "@/lib/internacaoDiagnosticContext";
 import { usePesoReferencia } from "@/hooks/usePesoReferencia";
 import { usePatientCid } from "@/hooks/usePatientCid";
 import { usePatientLive } from "@/hooks/usePatientLive";
@@ -633,7 +634,9 @@ const EvolucaoPage = () => {
     isolationPrecautions,
     onIsolationChange: updateIsolationPrecautions,
     diagnosticHypotheses,
-    onDiagnosticHypothesesChange: (v) => setDiagnosticHypotheses(toHypothesesList(v)),
+    // Cru durante a edicao (toEditableList): normalizar aqui apagava a linha nova
+    // do "+ Hipotese". O save ja filtra vazios (hypoStr).
+    onDiagnosticHypothesesChange: (v) => setDiagnosticHypotheses(toEditableList(v)),
     antecedentes,
     onAntecedentesChange: setAntecedentes,
     showUtiPrediction: isUtiSector,
