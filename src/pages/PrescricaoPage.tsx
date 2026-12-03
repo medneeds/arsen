@@ -69,6 +69,7 @@ import { PrescriptionDiffDialog } from "@/components/PrescriptionDiffDialog";
 import { NewPrescriptionChoiceDialog } from "@/components/NewPrescriptionChoiceDialog";
 import { ExtraPrescriptionChooserDialog } from "@/components/ExtraPrescriptionChooserDialog";
 import { printExtraPrescription } from "@/lib/printExtraPrescription";
+import { agruparPorCategoria, rotuloTipoExtra, fluxosAposAdicionar } from "@/lib/extraPrescricaoBusca";
 import { PostValidationPrintDialog } from "@/components/PostValidationPrintDialog";
 import { buildPrescriptionPrintOptions } from "@/lib/prescriptionPrintOptions";
 import { abbrevPresentation, abbrevRoute } from "@/lib/printAbbreviations";
@@ -980,6 +981,7 @@ function MedicationAutocomplete({
   onAssistantClick,
   assistantTooltip,
   category,
+  agruparPorTipo = false,
 }: {
   source: MedicationEntry[];
   onSelect: (med: MedicationEntry) => void;
@@ -988,6 +990,8 @@ function MedicationAutocomplete({
   onAssistantClick?: () => void;
   assistantTooltip?: string;
   category?: string;
+  /** ARS-02: resultados agrupados por tipo (busca unificada da prescricao extra). `category` vira o grupo priorizado. */
+  agruparPorTipo?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -999,8 +1003,8 @@ function MedicationAutocomplete({
   const accent = getCategoryFieldAccent(category);
 
   const filtered = useMemo(() => {
-    return fuzzySearch(query, source, favCount, 10);
-  }, [query, source, favCount]);
+    return fuzzySearch(query, source, favCount, agruparPorTipo ? 20 : 10);
+  }, [query, source, favCount, agruparPorTipo]);
 
   const handleSelect = (med: MedicationEntry) => {
     onSelect(med);
@@ -1048,7 +1052,17 @@ function MedicationAutocomplete({
       </div>
       {focused && filtered.length > 0 && (
         <div className="absolute z-50 top-full mt-1 w-full rounded-lg border border-border bg-popover shadow-md max-h-64 overflow-y-auto">
-          {filtered.map((med) => {
+          {(agruparPorTipo
+            ? agruparPorCategoria(filtered, category)
+            : [{ categoria: "", itens: filtered }]
+          ).map((grupo) => (
+          <React.Fragment key={grupo.categoria || "todos"}>
+          {agruparPorTipo && (
+            <div className="sticky top-0 z-10 bg-muted/90 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
+              {CATEGORY_CONFIG[grupo.categoria as PrescriptionCategory]?.label ?? grupo.categoria}
+            </div>
+          )}
+          {grupo.itens.map((med) => {
             const fav = favCount(med.id);
             return (
               <button
@@ -1079,6 +1093,8 @@ function MedicationAutocomplete({
               </button>
             );
           })}
+          </React.Fragment>
+          ))}
         </div>
       )}
     </div>
@@ -3835,17 +3851,15 @@ function ExtraPrescriptionDialog({
   const [extraAssistantOpen, setExtraAssistantOpen] = useState(false);
   const [extraAssistantId, setExtraAssistantId] = useState<string | null>(null);
 
-  // Filter catalog by chosen category (if not "all")
-  const filteredMedications = useMemo(
-    () => initialCategory === 'all'
-      ? allMedications
-      : allMedications.filter(m => m.category === initialCategory),
-    [allMedications, initialCategory],
-  );
-
-  const categoryConfigLabel = initialCategory !== 'all'
+  // ARS-02: a busca da extra cobre TODOS os tipos (medicacao, hidratacao,
+  // nutricao, inalacao, cuidados...). O tipo escolhido no seletor so define o
+  // grupo que aparece primeiro — antes ele filtrava o catalogo e nao havia como
+  // prescrever outro tipo sem fechar o dialogo.
+  const chosenCategoryLabel = initialCategory !== 'all'
     ? CATEGORY_CONFIG[initialCategory]?.label
     : undefined;
+  // Rotulo "Tipo" do impresso: o dos itens (um tipo so) ou nenhum (tipos misturados).
+  const categoryConfigLabel = rotuloTipoExtra(extraItems, (c) => CATEGORY_CONFIG[c as PrescriptionCategory]?.label);
 
   const handleClose = () => {
     setExtraItems([]);
@@ -4125,10 +4139,13 @@ function ExtraPrescriptionDialog({
         {/* Search */}
         <div className="space-y-2">
           <MedicationAutocomplete
-            source={filteredMedications}
+            source={allMedications}
             onSelect={addFromAutocomplete}
-            placeholder={categoryConfigLabel ? `Buscar em ${categoryConfigLabel.toLowerCase()}...` : "Buscar medicação para prescrição extra..."}
+            placeholder={chosenCategoryLabel
+              ? `Buscar ${chosenCategoryLabel.toLowerCase()} ou qualquer outro tipo (hidratação, nutrição, inalação, cuidados)...`
+              : "Buscar medicação, hidratação, nutrição, inalação, cuidados..."}
             category={initialCategory !== 'all' ? initialCategory : undefined}
+            agruparPorTipo
             onAssistantClick={() => {
               const alvos = extraItems.filter(i => !i.suspendedAt);
               if (alvos.length === 0) {
@@ -10922,10 +10939,14 @@ const PrescricaoPage = () => {
               ? `${agoraCount} "Agora" (não renovam)${scheduledCount > 0 ? ` + ${scheduledCount} de horário (renovam)` : ''}`
               : `${scheduledCount} de horário (serão incorporados na renovação)`,
           });
-          // Roteia para fluxo especializado de acordo com a categoria escolhida
-          if (extraInitialCategory === 'antimicrobial') {
+          // Roteia para o fluxo especializado pelo tipo dos ITENS adicionados
+          // (ARS-02: a extra pode misturar tipos; antes seguia so o seletor).
+          // O tipo escolhido no seletor continua valendo (item livre nasce como
+          // "medication" e, escolhido Antimicrobiano/MAV, o fluxo abria antes).
+          const fluxos = fluxosAposAdicionar(newItems);
+          if (fluxos.guiaAntimicrobiano || extraInitialCategory === 'antimicrobial') {
             setTimeout(() => setAntimicrobialGuideOpen(true), 250);
-          } else if (extraInitialCategory === 'high_alert') {
+          } else if (fluxos.formularioAltaVigilancia || extraInitialCategory === 'high_alert') {
             setTimeout(() => setPsychotropicFormOpen(true), 250);
           }
         }}
