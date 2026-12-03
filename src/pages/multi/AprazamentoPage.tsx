@@ -291,6 +291,7 @@ export default function AprazamentoPage() {
                           {r.item.novoAntibiotico && <span className="rounded bg-primary/10 px-1 text-[10px] font-bold text-primary">ATB novo</span>}
                         </div>
                         <div className="text-xs text-muted-foreground">{r.item.resumo || "sem posologia"}{r.item.volumeMl ? ` · ${r.item.volumeMl} mL/dose → BH (${categoriaLabel(r.item.bhCategoria ?? "")})` : ""}</div>
+                        {r.item.alerta && <div className="mt-1 text-xs font-medium text-warning-on-soft">Atenção: {r.item.alerta}.</div>}
                         {r.item.frequencia.tipo === "espacado" && <div className="mt-1 text-xs font-medium text-warning-on-soft">Intervalo de {r.item.frequencia.dias} dias: confirme se a dose é nesta vigência.</div>}
                         {r.motivo && e.key === "sugerido" && <div className="mt-1 text-xs text-muted-foreground">{r.motivo}</div>}
                       </div>
@@ -381,7 +382,7 @@ export default function AprazamentoPage() {
               <ul className="divide-y divide-border">
                 {snItens.map((i) => (
                   <li key={i.itemId} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-                    <div className="min-w-[14rem] flex-1 text-sm"><span className="font-semibold">{i.mav && <span className="mr-1 rounded border border-destructive/60 px-1 text-[10px] font-bold text-destructive">MAV</span>}{i.nome}</span><span className="block text-xs text-muted-foreground">{i.resumo}{i.nota ? ` · ${i.nota}` : ""}</span></div>
+                    <div className="min-w-[14rem] flex-1 text-sm"><span className="font-semibold">{i.mav && <span className="mr-1 rounded border border-destructive/60 px-1 text-[10px] font-bold text-destructive">MAV</span>}{i.nome}</span><span className="block text-xs text-muted-foreground">{i.resumo}{i.nota ? ` · ${i.nota}` : ""}</span>{i.alerta && <span className="block text-xs font-medium text-warning-on-soft">Atenção: {i.alerta}.</span>}</div>
                     {podeChecar && ehAtual && <Button size="sm" variant="outline" onClick={() => abrirChecagem(null, i)}>Registrar dose</Button>}
                   </li>
                 ))}
@@ -394,7 +395,7 @@ export default function AprazamentoPage() {
                   <li key={i.itemId} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                     <div className="min-w-[14rem] flex-1 text-sm"><span className="font-semibold">{i.categoria === "nursing"
                       ? <span className="rounded border border-primary/50 px-1 text-[10px] font-semibold text-primary">Enfermagem</span>
-                      : <span className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground">Cuidado</span>} <span className="ml-1">{i.nome}</span></span><span className="block text-xs text-muted-foreground">{[i.resumo, i.nota ?? "orientação, sem horário a checar"].filter(Boolean).join(" · ")}</span></div>
+                      : <span className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground">Cuidado</span>} <span className="ml-1">{i.nome}</span></span><span className="block text-xs text-muted-foreground">{[i.resumo, i.nota ?? "orientação, sem horário a checar"].filter(Boolean).join(" · ")}</span>{i.alerta && <span className="block text-xs font-medium text-warning-on-soft">Atenção: {i.alerta}.</span>}</div>
                   </li>
                 ))}
               </ul>

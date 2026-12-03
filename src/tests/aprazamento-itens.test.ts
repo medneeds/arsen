@@ -1,7 +1,8 @@
 /** Ponte prescricao -> aprazamento -> checagem (itens reais do banco de teste). */
 import { test } from "node:test";
 import assert from "node:assert";
-import { classificarCuidado, itensAprazaveis, planejarAprazamento, statusDose, horariosACancelar, parseVolume, ehViaEV, horariosDaOpcao, validarLivre, instanteChecagem, itensJaAprazados } from "../lib/aprazamentoItens.ts";
+import { classificarCuidado, divergenciaFrequencia, itensAprazaveis, planejarAprazamento, statusDose, horariosACancelar, parseVolume, ehViaEV, horariosDaOpcao, validarLivre, instanteChecagem, itensJaAprazados } from "../lib/aprazamentoItens.ts";
+import { parseFrequencia } from "../lib/aprazamentoHmdm.ts";
 import { prescriptionValidityWindow } from "../lib/prescriptionValidity.ts";
 import { fortalezaLocal, fortalezaParts } from "../lib/docPrefixes.ts";
 
@@ -226,4 +227,21 @@ test("cuidados no planejamento e no 'sem horario': grade entra, orientacao e ins
   const so = planejarAprazamento(itensAprazaveis(ITENS, agora).filter((i) => i.categoria !== "care"), w, agora, []);
   const com = planejarAprazamento(itensAprazaveis([...ITENS, ...CUIDADOS], agora), w, agora, []).filter((p) => p.item.categoria !== "care");
   assert.deepStrictEqual(com.map((p) => [p.item.itemId, p.sugestao.horarios.map(hora)]), so.map((p) => [p.item.itemId, p.sugestao.horarios.map(hora)]));
+});
+
+// divergencia entre a frequencia citada no texto e a posologia (decisao 03/12/2026: so avisa)
+test("divergencia entre frequencia do texto e posologia", () => {
+  const d = (nome: string, pos: string) => divergenciaFrequencia(nome, parseFrequencia(pos));
+  assert.match(d("Higiene oral com clorexidina 0,12% 3x/dia", "2x/dia") ?? "", /cita 3x\/dia.*posologia é 2x\/dia/);
+  assert.strictEqual(d("Higiene oral com clorexidina 0,12% 3x/dia", "3x/dia"), null);
+  assert.strictEqual(d("Higiene oral com clorexidina 0,12% 3x/dia", "8/8h"), null, "3x/dia = 8/8h");
+  assert.strictEqual(d("Higiene oral com clorexidina 0,12%", "2x/dia"), null, "texto sem frequencia");
+  assert.match(d("Mudança de decúbito 2/2h", "3/3h") ?? "", /cita 2\/2h.*posologia é 3\/3h/);
+  assert.match(d("Curativo 2x ao dia", "1x/dia") ?? "", /cita 2x\/dia/);
+  assert.strictEqual(d("Insulina 3x/dia", "Conforme glicemia capilar"), null, "S/N nao compara");
+  assert.strictEqual(d("SF 0,9% 500 mL", "12/12h"), null, "concentracao nao e frequencia");
+  assert.strictEqual(d("Dieta 6/8h", "6/6h"), null, "6/8h nao e frequencia valida");
+  const itens = itensAprazaveis([{ id: "ho", name: "Higiene oral com clorexidina 0,12% 3x/dia", category: "care", status: "active", posology: "2x/dia" }], new Date());
+  assert.strictEqual(itens[0].tipo, "grade", "continua aprazado pela posologia");
+  assert.ok(itens[0].alerta);
 });

@@ -7,7 +7,7 @@
  * em prescricao_enfermagem_id (e prescricao_id nulo).
  */
 import { parseFrequencia } from "./aprazamentoHmdm.ts";
-import { classificarCuidado, type ItemAprazavel } from "./aprazamentoItens.ts";
+import { classificarCuidado, divergenciaFrequencia, type ItemAprazavel } from "./aprazamentoItens.ts";
 
 /** Mesma lista do check do banco (prescricoes_enfermagem.frequencia). */
 export const FREQUENCIAS_ENF = ["1/1h", "2/2h", "3/3h", "4/4h", "6/6h", "8/8h", "12/12h", "1x/dia", "2x/dia", "3x/dia", "Agora", "Contínuo", "S/N"] as const;
@@ -65,6 +65,7 @@ export function itensDaPrescricaoEnfermagem(rows: PrescricaoEnfermagemRow[] | nu
         bhCategoria: null,
         mav: false,
         nota: c.nota,
+        alerta: divergenciaFrequencia(r.cuidado, frequencia),
         prescricaoEnfermagemId: r.id,
       } satisfies ItemAprazavel;
     });

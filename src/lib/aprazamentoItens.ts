@@ -40,6 +40,8 @@ export interface ItemAprazavel {
   mav: boolean;
   /** observacao de exibicao (cuidados): por que o item nao tem grade ou como checar */
   nota: string | null;
+  /** o nome do item cita outra frequencia que a posologia (ex.: "3x/dia" prescrito 2x/dia) */
+  alerta?: string | null;
   /** origem prescricao de enfermagem (etapa 4e): grava em prescricao_enfermagem_id */
   prescricaoEnfermagemId?: string | null;
 }
@@ -119,6 +121,28 @@ export function classificarCuidado(nome: string, frequencia: Frequencia, opts: {
   }
 }
 
+/**
+ * Frequencia citada no texto do item ("3x/dia", "2x ao dia", "8/8h") que diverge
+ * da posologia. Nao muda o aprazamento (vale a posologia): so avisa para
+ * confirmar com o medico. null quando o texto nao cita frequencia ou bate.
+ */
+export function divergenciaFrequencia(nome: string, frequencia: Frequencia): string | null {
+  const porDia = (f: Frequencia) => f.tipo === "intervalo" ? 24 / f.horas : f.tipo === "vezes_dia" ? f.vezes : null;
+  const prescrito = porDia(frequencia);
+  if (prescrito == null) return null;
+  const citadas = new Map<number, string>();
+  for (const m of nome.matchAll(/(?<![\d,.])(\d{1,2})\s*\/\s*(\d{1,2})\s*h(?![a-z])/gi)) {
+    const h = Number(m[1]);
+    if (m[1] === m[2] && h >= 1 && h <= 24 && 24 % h === 0) citadas.set(24 / h, `${h}/${h}h`);
+  }
+  for (const m of nome.matchAll(/(?<![\d,.])(\d{1,2})\s*x\s*(?:\/|ao|por)\s*dia/gi)) {
+    const v = Number(m[1]);
+    if (v >= 1 && v <= 24) citadas.set(v, `${v}x/dia`);
+  }
+  if (citadas.size === 0 || citadas.has(prescrito)) return null;
+  return `o texto do item cita ${[...citadas.values()].join(" e ")}, mas a posologia é ${frequencia.tipo === "intervalo" ? `${frequencia.horas}/${frequencia.horas}h` : `${prescrito}x/dia`}: aprazado pela posologia, confirme com o médico`;
+}
+
 /** Itens da prescricao ativa que entram no aprazamento, na ordem da prescricao. */
 export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
   if (!Array.isArray(itens)) return [];
@@ -168,6 +192,7 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
       mav: it.highAlert === true || it.highAlert === "true" || it.doubleCheck === true || it.doubleCheck === "true"
         || /^MAV/.test(str(it.securityCategory)) || !!cuidado?.mav,
       nota: cuidado?.nota ?? null,
+      alerta: divergenciaFrequencia(nome, frequencia),
     });
   });
   return out;
