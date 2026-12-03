@@ -212,6 +212,27 @@ export function conformidadePav(itens: ItensPav): { conforme: number; total: num
   return { conforme, total, naoConformes: nao };
 }
 
+/**
+ * Pendencia do bundle PAV para o enfermeiro (plano, fase 5): o registro MAIS
+ * RECENTE do leito (data, turno M<T<N) nas ultimas 24h com item "N". Um
+ * registro posterior todo conforme encerra a pendencia; registro antigo nao conta.
+ */
+export function pendenciaPav(
+  rows: { data: string; turno: string; itens: ItensPav | Record<string, unknown> | null }[] | null | undefined,
+  agora: Date,
+): { data: string; turno: TurnoFisio; naoConformes: string[] } | null {
+  const ordem: Record<string, number> = { M: 0, T: 1, N: 2 };
+  const atual = turnoDe(agora);
+  const limite = turnoDe(new Date(agora.getTime() - 24 * 3_600_000));
+  const chave = (d: string, t: string) => `${d}#${ordem[t] ?? 9}`;
+  const validos = (rows ?? []).filter((r) => r.turno in ordem && /^\d{4}-\d{2}-\d{2}$/.test(r.data)
+    && chave(r.data, r.turno) >= chave(limite.data, limite.turno) && chave(r.data, r.turno) <= chave(atual.data, atual.turno));
+  if (!validos.length) return null;
+  const ultimo = validos.reduce((a, b) => (chave(b.data, b.turno) > chave(a.data, a.turno) ? b : a));
+  const { naoConformes } = conformidadePav((ultimo.itens ?? {}) as ItensPav);
+  return naoConformes.length ? { data: ultimo.data, turno: ultimo.turno as TurnoFisio, naoConformes } : null;
+}
+
 // ── Mapa do turno -> texto da evolucao ───────────────────────────────────────
 export interface MapaTurno {
   fc?: number | null; pas?: number | null; pad?: number | null; frPaciente?: number | null; spo2?: number | null;

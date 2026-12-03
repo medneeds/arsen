@@ -6,6 +6,7 @@ import type { AprazamentoRow, AdministracaoRow, PrescricaoAtiva } from "@/hooks/
 import type { SinaisVitaisRow, Turno } from "@/lib/plantaoEnfermagem";
 import { itensAprazaveis, type ItemAprazavel } from "@/lib/aprazamentoItens";
 import { itensDaPrescricaoEnfermagem, type PrescricaoEnfermagemRow } from "@/lib/prescricaoEnfermagem";
+import { pendenciaPav, turnoDe } from "@/lib/fisioterapia";
 import { itensSemAprazamento, resumoLeito, type DoseFila, type ResumoLeito, type SituacaoBH } from "@/lib/plantaoEnfermagem";
 import type { ValidityWindow } from "@/lib/prescriptionValidity";
 import type { Periodo } from "@/lib/fluidBalance";
@@ -49,6 +50,8 @@ export interface DadosSetor {
   plantao: PlantaoLeitoRow[];
   /** prescricao de enfermagem ativa (etapa 4e); vazio se a tabela nao existir */
   prescricoesEnfermagem: PrescricaoEnfermagemRow[];
+  /** bundles PAV desde ontem (pendencia de nao conformidade); vazio se falhar */
+  bundlesPav: { internacao_id: string; data: string; turno: string; itens: Record<string, unknown> | null }[];
 }
 
 const HOUR_MS = 3_600_000;
@@ -88,6 +91,8 @@ export function usePlantaoSetor(ids: string[], janela: ValidityWindow, turno: Tu
       for (const r of [presc, apz, adm, ssvv, fech, lanc, pl, anot, fug]) if (r.error) throw r.error;
       // migration 4e pode nao estar aplicada: sem a tabela, segue sem a prescricao de enfermagem
       const penf = await supabase.from("prescricoes_enfermagem").select("*").in("internacao_id", lista).is("suspenso_em", null);
+      const ontem = turnoDe(new Date(Date.now() - 24 * HOUR_MS)).data;
+      const pav = await supabase.from("bundle_pav_registros").select("internacao_id, data, turno, itens").in("internacao_id", lista).gte("data", ontem);
       const fugulinHoje = new Map<string, FugulinRow>();
       for (const f of (fug.data ?? []) as FugulinRow[]) fugulinHoje.set(f.internacao_id, f);
       const prescricoes = new Map<string, PrescricaoAtiva>();
@@ -109,6 +114,7 @@ export function usePlantaoSetor(ids: string[], janela: ValidityWindow, turno: Tu
         lancamentosTurno: ((lanc.data ?? []) as BhLancTurnoRow[]).map((l) => ({ ...l, volume_ml: Number(l.volume_ml) })),
         plantao: (pl.data ?? []) as PlantaoLeitoRow[],
         prescricoesEnfermagem: penf.error ? [] : (penf.data ?? []) as PrescricaoEnfermagemRow[],
+        bundlesPav: pav.error ? [] : (pav.data ?? []) as DadosSetor["bundlesPav"],
       };
     },
   });
@@ -248,7 +254,8 @@ export function derivarLeito(dados: DadosSetor, internacaoId: string, agora: Dat
     intercorrenciasAbertas, anotacoesTurno, fugulin,
     resumo: resumoLeito({
       agora, doses, duplaPendente: dcPendentes.length, semAprazamento: semHorario.length, ultimoSSVV: ssvv,
-      bhAnterior, intercorrenciasAbertas: intercorrenciasAbertas.length, tecnicos: plantao.map((p) => (p.profissional_nome ?? "").split(/\s+/).slice(0, 2).join(" ")).filter(Boolean),
+      bhAnterior, intercorrenciasAbertas: intercorrenciasAbertas.length,
+      pavNaoConformes: pendenciaPav((dados.bundlesPav ?? []).filter((b) => b.internacao_id === internacaoId), agora)?.naoConformes ?? [], tecnicos: plantao.map((p) => (p.profissional_nome ?? "").split(/\s+/).slice(0, 2).join(" ")).filter(Boolean),
     }),
   };
 }

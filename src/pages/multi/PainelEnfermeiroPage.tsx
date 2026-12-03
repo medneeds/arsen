@@ -159,7 +159,8 @@ export default function PainelEnfermeiroPage() {
                           <button type="button" onClick={() => abrir(p, "/enfermagem/aprazamento")} className="flex items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
                             <span className="flex h-8 min-w-[2.5rem] items-center justify-center rounded-md border border-primary/20 bg-primary/10 px-2 text-sm font-bold text-primary">{p.bedNumber}</span>
                             <span className="min-w-0"><span className="block max-w-[14rem] truncate font-semibold text-foreground">{p.name}</span>
-                              {r.pendencias > 0 ? <span className="text-xs font-medium text-warning-on-soft">{r.pendencias} pendência(s)</span> : <span className="text-xs text-muted-foreground">sem pendência</span>}</span>
+                              {r.pendencias > 0 ? <span className="text-xs font-medium text-warning-on-soft">{r.pendencias} pendência(s)</span> : <span className="text-xs text-muted-foreground">sem pendência</span>}
+                              {r.pavNaoConformes.length > 0 && <span className="block max-w-[14rem] truncate text-xs font-semibold text-destructive" title={`Bundle PAV não conforme: ${r.pavNaoConformes.join(", ")}`}>Bundle PAV: {r.pavNaoConformes.join(", ")}</span>}</span>
                           </button>
                         </td>
                         <td className="px-3 py-2 text-xs">{r.tecnicos.length ? r.tecnicos.join(", ") : <span className="text-warning-on-soft">sem técnico</span>}</td>

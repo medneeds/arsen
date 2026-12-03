@@ -115,3 +115,11 @@ test("intercorrencia aberta conta como pendencia", () => {
   assert.strictEqual(r.intercorrenciasAbertas, 2);
   assert.strictEqual(r.pendencias, 2);
 });
+
+test("bundle PAV nao conforme conta uma pendencia no leito", () => {
+  const sem = resumoLeito({ agora: new Date("2026-11-26T15:00:00Z"), doses: [], duplaPendente: 0, semAprazamento: 0, ultimoSSVV: null, bhAnterior: "validado", tecnicos: [] });
+  const com = resumoLeito({ agora: new Date("2026-11-26T15:00:00Z"), doses: [], duplaPendente: 0, semAprazamento: 0, ultimoSSVV: null, bhAnterior: "validado", tecnicos: [], pavNaoConformes: ["Cabeceira 30–45°", "Despertar diário"] });
+  assert.equal(com.pendencias - sem.pendencias, 1);
+  assert.deepEqual(com.pavNaoConformes, ["Cabeceira 30–45°", "Despertar diário"]);
+  assert.deepEqual(sem.pavNaoConformes, []);
+});

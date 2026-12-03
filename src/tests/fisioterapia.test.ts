@@ -124,3 +124,16 @@ test("FIS-EVO: corpo com as 6 secoes do modelo, ausente vira traco, escapa HTML"
   assert.ok(buildEvolucaoFisioBody(ev, null).includes("Bundle PAV do turno não registrado."));
   assert.ok(buildEvolucaoFisioBody({ ...ev, anulado_em: "x", motivo_anulacao: "Paciente errado" }, null).includes("EVOLUÇÃO ANULADA — Paciente errado"));
 });
+
+test("pendencia PAV para o enfermeiro: ultimo registro das 24h com item N; registro posterior conforme encerra", async () => {
+  const { pendenciaPav } = await import("../lib/fisioterapia.ts");
+  const agora = new Date("2026-12-03T17:00:00Z"); // 14h local, turno T de 03/12
+  const N = { cabeceira: "S", sedacao: "N" }; const S = { cabeceira: "S", sedacao: "S" };
+  assert.deepEqual(pendenciaPav([{ data: "2026-12-03", turno: "M", itens: N }], agora), { data: "2026-12-03", turno: "M", naoConformes: ["Sedação em nível adequado"] });
+  assert.equal(pendenciaPav([{ data: "2026-12-03", turno: "M", itens: N }, { data: "2026-12-03", turno: "T", itens: S }], agora), null, "posterior conforme encerra");
+  assert.ok(pendenciaPav([{ data: "2026-12-02", turno: "N", itens: N }, { data: "2026-12-02", turno: "T", itens: S }], agora), "noite de ontem e mais recente que a tarde de ontem");
+  assert.equal(pendenciaPav([{ data: "2026-12-02", turno: "M", itens: N }], agora), null, "fora das 24h");
+  assert.equal(pendenciaPav([{ data: "2026-12-04", turno: "M", itens: N }], agora), null, "data futura ignorada");
+  assert.equal(pendenciaPav([{ data: "2026-12-03", turno: "M", itens: { cabeceira: null } }], agora), null, "sem resposta nao e nao conformidade");
+  assert.equal(pendenciaPav(null, agora), null);
+});

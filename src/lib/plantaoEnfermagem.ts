@@ -124,6 +124,8 @@ export interface ResumoLeitoInput {
   tecnicos: string[];
   /** intercorrencias registradas sem ciencia do enfermeiro */
   intercorrenciasAbertas?: number;
+  /** itens nao conformes do ultimo bundle PAV do leito (fisio/enfermagem) */
+  pavNaoConformes?: string[];
 }
 
 export interface ResumoLeito {
@@ -140,6 +142,7 @@ export interface ResumoLeito {
   bhPendente: boolean;
   tecnicos: string[];
   intercorrenciasAbertas: number;
+  pavNaoConformes: string[];
   pendencias: number;
 }
 
@@ -162,11 +165,12 @@ export function resumoLeito(i: ResumoLeitoInput): ResumoLeito {
   const hora = fortalezaParts(i.agora).hour;
   const bhPendente = i.bhAnterior !== "validado" && hora >= 9;
   const intercorrenciasAbertas = i.intercorrenciasAbertas ?? 0;
-  const pendencias = atrasadas + i.duplaPendente + i.semAprazamento + intercorrenciasAbertas
+  const pavNaoConformes = i.pavNaoConformes ?? [];
+  const pendencias = atrasadas + i.duplaPendente + i.semAprazamento + intercorrenciasAbertas + (pavNaoConformes.length ? 1 : 0)
     + (news2?.alertaEnfermeiro ? 1 : 0) + (ssvvAtrasado ? 1 : 0) + (bhPendente ? 1 : 0);
   return {
     atrasadas, proximaHora, duplaPendente: i.duplaPendente, semAprazamento: i.semAprazamento,
-    news2, ssvvHaHoras, ssvvAtrasado, bhAnterior: i.bhAnterior, bhPendente, tecnicos: i.tecnicos, intercorrenciasAbertas, pendencias,
+    news2, ssvvHaHoras, ssvvAtrasado, bhAnterior: i.bhAnterior, bhPendente, tecnicos: i.tecnicos, intercorrenciasAbertas, pavNaoConformes, pendencias,
   };
 }
 
