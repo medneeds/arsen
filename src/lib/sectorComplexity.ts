@@ -138,8 +138,8 @@ export function sectorRequiresSaps(sector?: string | null): boolean {
 /**
  * Deriva o modo de admissao a partir do setor.
  *   - UTI/UCI (ADMISSION_UTI_SECTORS) -> "uti"
- *   - Sala Vermelha (sala_vermelha)   -> "emergencia"
- *   - qualquer outro                  -> "enfermaria" (inclui Sala Laranja e UCI 1)
+ *   - Sala Vermelha e Sala Laranja    -> "emergencia" (Laranja: decisao D1, 03/12/2026)
+ *   - qualquer outro                  -> "enfermaria" (inclui Posto de Internacao e UCI 1)
  *
  * ROBUSTEZ (bug producao): `patient.sector` chega ora como CODIGO (red/yellow/
  * uti_02...), ora como NOME/ROTULO ("UTI 2") dependendo da origem (usePatients x
@@ -150,12 +150,15 @@ export function sectorRequiresSaps(sector?: string | null): boolean {
  * UCI 1 (blue) NAO esta em ADMISSION_UTI_SECTORS -> continua "enfermaria"
  * (nivel intermediario, sem SAPS) por decisao clinica.
  */
+/** Setores cuja admissao abre na via Urgencia e Emergencia (o medico pode trocar). */
+export const EMERGENCIA_ADMISSION_SECTORS = ["sala_vermelha", "sala_laranja"] as const;
+
 export function admissionModeForSector(sector: string): AdmissionMode {
   const code = resolveSectorCode(sector);
   const isUtiSector = (s: string | undefined): boolean =>
     s != null && (ADMISSION_UTI_SECTORS as readonly string[]).includes(s);
   if (isUtiSector(sector) || isUtiSector(code)) return "uti";
-  if (sector === "sala_vermelha" || code === "sala_vermelha") return "emergencia";
+  if (EMERGENCIA_ADMISSION_SECTORS.some((s) => sector === s || code === s)) return "emergencia";
   return "enfermaria";
 }
 
