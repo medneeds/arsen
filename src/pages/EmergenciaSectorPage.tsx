@@ -443,7 +443,9 @@ export default function EmergenciaSectorPage() {
   const { currentHospital, currentState } = useHospital();
   const { currentDepartment } = useDepartment();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
+  // D1: enfermeiro e NIR veem a lista; Admitir/Evoluir abrem documentos medicos.
+  const semAtoMedico = ["enfermeiro", "tecnico", "nir", "regulador"].includes(role ?? "");
   const isMobile = useIsMobile();
 
   const [activeSector, setActiveSector] = useState<string>(() => {
@@ -673,14 +675,14 @@ export default function EmergenciaSectorPage() {
                 // Full clinical cards for Obs. Laranja
                 <div className="space-y-3">
                   {filteredPatients.map(patient => (
-                    <FullPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={() => openModule("admissao", patient)} onEvolve={() => openModule("evolucao", patient)} />
+                    <FullPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={semAtoMedico ? undefined : () => openModule("admissao", patient)} onEvolve={semAtoMedico ? undefined : () => openModule("evolucao", patient)} />
                   ))}
                 </div>
               ) : (
                 // Simplified grid for Sala Vermelha, UE Vertical/Horizontal
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                   {filteredPatients.map(patient => (
-                    <SimplifiedPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={() => openModule("admissao", patient)} onEvolve={() => openModule("evolucao", patient)} />
+                    <SimplifiedPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={semAtoMedico ? undefined : () => openModule("admissao", patient)} onEvolve={semAtoMedico ? undefined : () => openModule("evolucao", patient)} />
                   ))}
                 </div>
               )}

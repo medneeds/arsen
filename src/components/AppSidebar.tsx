@@ -201,8 +201,12 @@ export function AppSidebar() {
   // ── MENUS POR PERFIL ──
   // MÉDICO: ultra-enxuto. Mapa/Painel acessados via breadcrumb superior.
   // Round e demais módulos acessados via card do paciente / aba Docs.
+  // D1 (03/12/2026): a tela da urgencia (Vermelha, Laranja, Posto) tambem para
+  // medico, enfermeiro e NIR, alem do gestor.
+  const urgenciaItem = (perfil: string) => ({ title: "Urgência e Emergência", icon: Activity, link: "/emergencia", profiles: [perfil] });
   const medicoMenu: any[] = [
     // Trio "Início / Mapa / Painel" agora é renderizado como bloco "Setor Ativo" no topo da sidebar
+    urgenciaItem("medico"),
   ];
 
   // GESTOR: organizado em blocos lógicos
@@ -347,6 +351,7 @@ export function AppSidebar() {
           { name: "Quadro de Leitos", link: "/nir?modulo=censo_leitos", profiles: ["nir"] },
           { name: "Bloqueio / Interdição", link: "/nir?modulo=bloqueio_interdicao", profiles: ["nir"] },
           { name: "Alta Administrativa", link: "/nir?modulo=alta_administrativa", profiles: ["nir"] },
+          { name: "Urgência e Emergência", link: "/emergencia", profiles: ["nir"] },
         ]},
         { title: "Indicadores", icon: BarChart3, profiles: ["nir"], items: [
           { name: "Relatórios NIR", link: "/nir?modulo=relatorios_nir", profiles: ["nir"] },
@@ -385,6 +390,7 @@ export function AppSidebar() {
           { title: "Mapa de Leitos", icon: LayoutDashboard, link: "/mapa", profiles: ["multi"] },
           { title: "Equipe Multi", icon: HeartPulse, profiles: ["multi"], items: itens },
           { title: "Round Multiprofissional", icon: ClipboardCheck, link: "/round", profiles: ["multi"] },
+          ...(role === "enfermeiro" ? [urgenciaItem("multi")] : []),
         ];
       }
       return [
@@ -398,6 +404,7 @@ export function AppSidebar() {
           { name: "Fonoaudiologia", link: "/mapa", profiles: ["multi"], badge: "Em breve" },
         ]},
         { title: "Round Multiprofissional", icon: ClipboardCheck, link: "/round", profiles: ["multi"] },
+        ...(role === "enfermeiro" ? [urgenciaItem("multi")] : []),
       ];
     }
     // Qualidade / Seguranca do Paciente: indicadores, gestao de leitos e (futuro)
