@@ -61,7 +61,7 @@ export class SolicitacaoError extends Error {
  *   - patient_registry_id, patient_name, patient_bed, patient_sector → sem coluna
  *   - hospital_unit_id, state_id → sem coluna (escopo passa a ser via RLS)
  *   - requested_by_name → sem coluna (nome vem por join profissionais na leitura)
- *   - document_payload → sem coluna (snapshot de reimpressão indisponível)
+ *   - document_payload → sem coluna: o snapshot vai em itens[0].document_payload
  * Mapeamento: category→categoria, items→itens, clinical_indication→
  * indicacao_clinica, priority→prioridade, notes→observacoes.
  *
@@ -83,7 +83,13 @@ export function buildSolicitacaoRow(
     // sem UUID, o insert falha por constraint — comportamento esperado (não há
     // mais colunas de paciente avulso para pendurar a solicitação).
     internacao_id: asUuidOrNull(input.patientId),
-    itens: input.items,
+    // Snapshot do impresso (C1a/ARS-05): sem coluna document_payload no banco
+    // novo, viaja em itens[0].document_payload — o mesmo recurso de cultura,
+    // hemocomponente e SAT, lido de volta por extractDocumentPayload. Antes o
+    // snapshot era descartado aqui e a AIH nao podia ser reimpressa.
+    itens: input.documentPayload
+      ? input.items.map((it, i) => (i === 0 ? { ...it, document_payload: input.documentPayload } : it))
+      : input.items,
     indicacao_clinica: input.clinicalIndication?.trim() || null,
     prioridade: input.priority || "rotina",
     observacoes: input.notes?.trim() || null,
@@ -91,8 +97,9 @@ export function buildSolicitacaoRow(
     // O código antigo gravava "pending" (inglês) → violava a constraint.
     status: "pendente",
   };
-  // MIGRAÇÃO: document_payload não tem coluna em solicitacoes_exame → NÃO emitido.
-  // isMissingDocumentPayloadColumn permanece como guarda defensiva nos callers.
+  // MIGRAÇÃO: document_payload não tem coluna em solicitacoes_exame → a chave
+  // não vai na linha (o snapshot segue em itens[0], acima). isMissingDocumentPayloadColumn
+  // permanece como guarda defensiva nos callers.
   return row;
 }
 

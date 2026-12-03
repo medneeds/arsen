@@ -513,6 +513,7 @@ const RequisicaoUnificadaPage = () => {
   const [aihRegulacaoOpen, setAihRegulacaoOpen] = useState(false);
   const [opmeOpen, setOpmeOpen] = useState(false);
   const [regulacaoType, setRegulacaoType] = useState<"transferencia" | "vaga" | "externo" | null>(null);
+  const [aihReprint, setAihReprint] = useState<Record<string, unknown> | null>(null);
 
   // ── Result dialog ──
   const [viewingRequest, setViewingRequest] = useState<any | null>(null);
@@ -1057,7 +1058,8 @@ const RequisicaoUnificadaPage = () => {
           activePending.map(req => (
             <RequestCard key={req.id} request={req} category={activeCategory}
               onViewResult={() => openRequestViewer(req)}
-              onCancel={() => handleCancelRequest(req.id)} />
+              onCancel={() => handleCancelRequest(req.id)}
+              onReprintAih={setAihReprint} />
           ))
         )}
       </TabsContent>
@@ -1070,6 +1072,7 @@ const RequisicaoUnificadaPage = () => {
           activeCompleted.map(req => (
             <RequestCard key={req.id} request={req} category={activeCategory}
               onViewResult={() => openRequestViewer(req)}
+              onReprintAih={setAihReprint}
               showResult />
           ))
         )}
@@ -1992,6 +1995,17 @@ const RequisicaoUnificadaPage = () => {
         patientName={formPatientName}
         origin="regulacao"
         regulacaoType={regulacaoType ?? undefined}
+        onSaved={() => { void fetchRequests(); }}
+      />
+
+      {/* C1a/ARS-05: 2a via do Laudo AIH pelo historico (snapshot gravado no envio) */}
+      <AihFormDialog
+        open={aihReprint != null}
+        onOpenChange={(o) => { if (!o) setAihReprint(null); }}
+        patientId={formPatientId || ""}
+        patientName={formPatientName}
+        origin="regulacao"
+        reprintSnapshot={aihReprint ?? undefined}
       />
 
       {/* OPME — Registro de Órtese, Prótese e Material Especial */}
@@ -4023,12 +4037,14 @@ function EmptyState({ icon: Icon, message }: { icon: any; message: string }) {
   );
 }
 
-function RequestCard({ request, category, onViewResult, onCancel, showResult }: {
+function RequestCard({ request, category, onViewResult, onCancel, showResult, onReprintAih }: {
   request: any;
   category: CategoryKey;
   onViewResult: () => void;
   onCancel?: () => void;
   showResult?: boolean;
+  /** C1a/ARS-05: abre a 2a via do Laudo AIH com o snapshot gravado. */
+  onReprintAih?: (snapshotData: Record<string, unknown>) => void;
 }) {
   const statusCfg = STATUS_CONFIG[request.status] || STATUS_CONFIG.pending;
   const StatusIcon = statusCfg.icon;
@@ -4124,6 +4140,21 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult }: 
               */
               const snap = (request as { document_payload?: { kind?: string; data?: Record<string, unknown> } }).document_payload;
               const temLaudoApac = snap?.kind === "apac" && !!snap.data;
+
+              // C1a/ARS-05: regulacao com Laudo AIH gravado reabre o laudo (2a via).
+              if (snap?.kind === "aih" && snap.data && onReprintAih) {
+                return (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => { e.stopPropagation(); onReprintAih(snap.data as Record<string, unknown>); }}
+                    title="Reimprimir Laudo AIH"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> AIH
+                  </Button>
+                );
+              }
 
               // ARS-01: cultura com snapshot reimprime a propria guia de microbiologia.
               // Culturas antigas (sem snapshot) seguem pela guia generica abaixo.

@@ -135,15 +135,22 @@ console.log("\n=== internacao_id: só UUID real é persistido ===");
   check("UUID real é preservado", real.internacao_id === "3f2504e0-4f89-11d3-9a0c-0305e82c3301");
 }
 
-console.log("\n=== document_payload: degradado, nunca emitido (sem coluna) ===");
+console.log("\n=== document_payload: sem coluna — viaja em itens[0] (C1a/ARS-05) ===");
 {
-  // MIGRAÇÃO: solicitacoes_exame não tem coluna document_payload — mesmo
-  // quando informado na entrada, o snapshot de reimpressão não é persistido.
+  // solicitacoes_exame não tem coluna document_payload: a chave nunca vai na
+  // linha; o snapshot de reimpressão vai em itens[0].document_payload.
   const sem = buildSolicitacaoRow(base);
   check("sem payload, a chave nem existe na linha", !("document_payload" in sem));
+  check("sem payload, itens ficam como vieram", JSON.stringify(sem.itens) === JSON.stringify(base.items));
 
-  const com = buildSolicitacaoRow({ ...base, documentPayload: { kind: "apac", version: 1, data: { cid: "I21" } } });
-  check("mesmo com payload informado, a chave não existe na linha", !("document_payload" in com));
+  const payload = { kind: "apac" as const, version: 1, data: { cid: "I21" } };
+  const com = buildSolicitacaoRow({ ...base, documentPayload: payload });
+  check("com payload, a chave continua fora da linha", !("document_payload" in com));
+  const itens = com.itens as Array<Record<string, unknown>>;
+  check("com payload, itens[0] carrega o snapshot", JSON.stringify(itens[0].document_payload) === JSON.stringify(payload));
+  check("com payload, o nome do item é preservado", itens[0].name === (base.items[0] as { name: string }).name);
+  check("só o primeiro item carrega o snapshot", itens.slice(1).every((i) => !("document_payload" in i)));
+  check("a entrada não é mutada", !("document_payload" in (base.items[0] as object)));
 }
 
 console.log("\n=== Detecção da coluna ausente (fallback do git != banco) ===");
