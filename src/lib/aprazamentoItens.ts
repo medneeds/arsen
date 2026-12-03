@@ -92,6 +92,8 @@ function dataLocal(d: Date): string {
 /** Medida que ja tem registro proprio nos controles (SSVV, HGT, diurese, BH): nao vira checagem. */
 const REGISTRO_CONTROLES_RE = /sinais vitais|\bpani\b|\bssvv\b|glicemia capilar|\bhgt\b|dextro|diurese|balan[cç]o h[ií]drico|\bpvc\b|press[aã]o venosa central|press[aã]o intra-?abdominal/i;
 const INSULINA_RE = /insulin/i;
+/** Escala ou coleta registrada na evolucao/exames: orientacao, sem checagem (decisao clinica 03/12/2026). */
+const ESCALA_COLETA_RE = /glasgow|\brass\b|escala de dor|\beva\b|neurocheck|gasometria/i;
 /** Atividade de outra equipe: a enfermagem nao checa (a fisio evolui no modulo dela). */
 const OUTRA_EQUIPE_RE = /fisioterap|fonoaudiol|terapia ocupacional|psicolog|servi[cç]o social|avalia[cç][aã]o (da |pela )?nutri/i;
 
@@ -106,6 +108,7 @@ export interface ClasseCuidado { tipo: TipoAprazamento; mav: boolean; nota: stri
 export function classificarCuidado(nome: string, frequencia: Frequencia, opts: { insulina?: boolean } = {}): ClasseCuidado {
   if (opts.insulina !== false && INSULINA_RE.test(nome)) return { tipo: "sn", mav: true, nota: "aplicação conforme HGT: registre a glicemia e as unidades" };
   if (OUTRA_EQUIPE_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "executado pela equipe responsável, sem checagem da enfermagem" };
+  if (ESCALA_COLETA_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "escala ou coleta registrada na evolução e nos exames, sem checagem" };
   if (REGISTRO_CONTROLES_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "registrado nos controles (sinais vitais, glicemia, balanço hídrico)" };
   switch (frequencia.tipo) {
     case "intervalo": case "vezes_dia": case "espacado": case "agora":

@@ -181,14 +181,16 @@ const CUIDADOS = [
   { id: "fisio", name: "Fisioterapia motora e respiratória", category: "care", status: "active", posology: "3x/dia" },
   { id: "fono", name: "Avaliação fonoaudiológica para deglutição antes de dieta VO", category: "care", status: "active", posology: "-" },
   { id: "glasgow", name: "Escala de Glasgow", category: "care", status: "active", posology: "2/2h" },
+  { id: "rass", name: "Avaliação RASS (sedação)", category: "care", status: "active", posology: "4/4h" },
+  { id: "gaso", name: "Gasometria arterial", category: "care", status: "active", posology: "4/4h" },
   { id: "susp", name: "Mudança de decúbito", category: "care", status: "suspended", posology: "2/2h" },
 ];
 
 test("cuidados: com frequencia -> grade; controles, continuo e S/N -> orientacao; nunca vao ao BH", () => {
   const m = new Map(itensAprazaveis(CUIDADOS, agora).map((i) => [i.itemId, i]));
   assert.ok(!m.has("susp"), "cuidado suspenso fica fora");
-  for (const id of ["dec", "lpp", "glasgow"]) assert.strictEqual(m.get(id)!.tipo, "grade", id);
-  for (const id of ["cab", "hgt", "ssvv", "pas", "asp", "diu", "bh", "neuro", "fisio", "fono"]) assert.strictEqual(m.get(id)!.tipo, "orientacao", id);
+  for (const id of ["dec", "lpp"]) assert.strictEqual(m.get(id)!.tipo, "grade", id);
+  for (const id of ["cab", "hgt", "ssvv", "pas", "asp", "diu", "bh", "neuro", "fisio", "fono", "glasgow", "rass", "gaso"]) assert.strictEqual(m.get(id)!.tipo, "orientacao", id);
   for (const i of m.values()) {
     assert.strictEqual(i.bhCategoria, null, i.itemId);
     assert.strictEqual(i.volumeMl, null, i.itemId);
@@ -215,11 +217,11 @@ test("cuidados no planejamento e no 'sem horario': grade entra, orientacao e ins
   const { itensSemAprazamento } = await import("../lib/plantaoEnfermagem.ts");
   const itens = itensAprazaveis(CUIDADOS, agora);
   const plano = planejarAprazamento(itens, w, agora, []);
-  assert.deepStrictEqual(plano.map((p) => p.item.itemId), ["dec", "lpp", "glasgow"]);
+  assert.deepStrictEqual(plano.map((p) => p.item.itemId), ["dec", "lpp"]);
   const dec = plano.find((p) => p.item.itemId === "dec")!;
   assert.deepStrictEqual(dec.sugestao.horarios.map(hora), [14, 16, 18, 20, 22, 0, 2, 4, 6, 8, 10]);
   const sem = itensSemAprazamento(itens, w, agora, []).map((i) => i.itemId).sort();
-  assert.deepStrictEqual(sem, ["dec", "glasgow", "lpp"]);
+  assert.deepStrictEqual(sem, ["dec", "lpp"]);
   // cuidado nao muda o horario sugerido dos medicamentos (classe "outro" nao intercala)
   const so = planejarAprazamento(itensAprazaveis(ITENS, agora).filter((i) => i.categoria !== "care"), w, agora, []);
   const com = planejarAprazamento(itensAprazaveis([...ITENS, ...CUIDADOS], agora), w, agora, []).filter((p) => p.item.categoria !== "care");
