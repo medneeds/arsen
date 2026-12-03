@@ -14,7 +14,7 @@ export interface DocumentPayload {
    * cobriu apac/aih/generica e deixou de fora hemocomponente, sat e cultura,
    * que tem impresso diferenciado e gravavam direto em exam_requests.
    */
-  kind: "apac" | "aih" | "generica" | "hemocomponente" | "sat" | "cultura";
+  kind: "apac" | "aih" | "generica" | "hemocomponente" | "sat" | "cultura" | "regulacao_externa";
   version: number;
   data: Record<string, unknown>;
 }

@@ -33,6 +33,9 @@ import {
 import { CultureRequestDialog } from "@/components/CultureRequestDialog";
 import { printCultureRequest, type CultureRequestData } from "@/components/PrintableCultureRequest";
 import { categoriasDaAba } from "@/lib/culturaSolicitacao";
+import { RegulacaoExternaWizard } from "@/components/regulacao/RegulacaoExternaWizard";
+import { printRegulacaoExterna } from "@/lib/printRegulacaoExterna";
+import type { RegulacaoExternaData } from "@/lib/regulacaoExterna";
 import { AihFormDialog } from "@/components/AihFormDialog";
 import { OPMEDialog } from "@/components/OPMEDialog";
 
@@ -514,6 +517,7 @@ const RequisicaoUnificadaPage = () => {
   const [opmeOpen, setOpmeOpen] = useState(false);
   const [regulacaoType, setRegulacaoType] = useState<"transferencia" | "vaga" | "externo" | null>(null);
   const [aihReprint, setAihReprint] = useState<Record<string, unknown> | null>(null);
+  const [regExterna, setRegExterna] = useState<"transferencia" | "vaga" | null>(null);
 
   // ── Result dialog ──
   const [viewingRequest, setViewingRequest] = useState<any | null>(null);
@@ -1304,7 +1308,11 @@ const RequisicaoUnificadaPage = () => {
                   type="button"
                   onClick={() => {
                     setRegulacaoType(key);
-                    setAihRegulacaoOpen(true);
+                    // C1b/ARS-05: transferencia externa e vaga de maior complexidade
+                    // abrem o fluxo guiado (pacote CRLM + AIH + Ficha HMDM);
+                    // procedimento/exame externo segue so com o Laudo AIH.
+                    if (key === "externo") setAihRegulacaoOpen(true);
+                    else setRegExterna(key);
                   }}
                   className={cn(
                     "flex flex-col gap-3 p-4 rounded-lg border-2 text-left transition-all",
@@ -1321,7 +1329,7 @@ const RequisicaoUnificadaPage = () => {
                     <p className="text-xs text-muted-foreground mt-1 leading-snug">{desc}</p>
                   </div>
                   <span className="text-xs font-medium text-warning-on-soft mt-auto">
-                    Abre formulário AIH →
+                    {key === "externo" ? "Abre formulário AIH →" : "Abre pacote CRLM + AIH + Ficha HMDM →"}
                   </span>
                 </button>
               ))}
@@ -1997,6 +2005,18 @@ const RequisicaoUnificadaPage = () => {
         regulacaoType={regulacaoType ?? undefined}
         onSaved={() => { void fetchRequests(); }}
       />
+
+      {/* C1b/ARS-05: regulacao externa — fluxo guiado de 8 etapas */}
+      {regExterna && (
+        <RegulacaoExternaWizard
+          open={regExterna != null}
+          onOpenChange={(o) => { if (!o) { setRegExterna(null); setRegulacaoType(null); } }}
+          tipo={regExterna}
+          patientId={asUuidOrNull(formPatientId)}
+          patientName={formPatientName}
+          onSaved={() => { void fetchRequests(); }}
+        />
+      )}
 
       {/* C1a/ARS-05: 2a via do Laudo AIH pelo historico (snapshot gravado no envio) */}
       <AihFormDialog
@@ -4140,6 +4160,22 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult, on
               */
               const snap = (request as { document_payload?: { kind?: string; data?: Record<string, unknown> } }).document_payload;
               const temLaudoApac = snap?.kind === "apac" && !!snap.data;
+
+              // C1b/ARS-05: pacote de regulacao externa reimprime as 5 paginas com o mesmo codigo.
+              if (snap?.kind === "regulacao_externa" && snap.data) {
+                const dados = snap.data as unknown as RegulacaoExternaData & { docCode?: string; emissao?: string };
+                return (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => { e.stopPropagation(); void printRegulacaoExterna(dados, { docCode: dados.docCode || "REQ-REG", emissao: dados.emissao || "" }); }}
+                    title="Reimprimir pacote de regulação (REQ-REG)"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Pacote
+                  </Button>
+                );
+              }
 
               // C1a/ARS-05: regulacao com Laudo AIH gravado reabre o laudo (2a via).
               if (snap?.kind === "aih" && snap.data && onReprintAih) {

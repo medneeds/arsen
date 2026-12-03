@@ -2844,6 +2844,10 @@ export type Database = {
       }
       regulacoes: {
         Row: {
+          acompanhamento: Json
+          especialidade_destino: string | null
+          pacote_doc_code: string | null
+          solicitacao_id: string | null
           atualizado_em: string
           cid_primario: string | null
           codigo_sisreg: string | null
@@ -2858,6 +2862,10 @@ export type Database = {
           unidade_destino: string | null
         }
         Insert: {
+          acompanhamento?: Json
+          especialidade_destino?: string | null
+          pacote_doc_code?: string | null
+          solicitacao_id?: string | null
           atualizado_em?: string
           cid_primario?: string | null
           codigo_sisreg?: string | null
@@ -2872,6 +2880,10 @@ export type Database = {
           unidade_destino?: string | null
         }
         Update: {
+          acompanhamento?: Json
+          especialidade_destino?: string | null
+          pacote_doc_code?: string | null
+          solicitacao_id?: string | null
           atualizado_em?: string
           cid_primario?: string | null
           codigo_sisreg?: string | null
