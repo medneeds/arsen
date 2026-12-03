@@ -52,8 +52,9 @@ import {
 const EMERGENCY_SECTORS = [
   { key: "sala_vermelha", label: "Sala Vermelha", color: "bg-critical", description: "Estabilização" },
   { key: "sala_laranja", label: "Sala Laranja", color: "bg-warning", description: "Observação clínica completa" },
-  { key: "ue_vertical", label: "UE Vertical", color: "bg-primary", description: "Atendimento rápido" },
-  { key: "ue_horizontal", label: "UE Horizontal", color: "bg-primary", description: "Observação estendida" },
+  // D1 (03/12/2026): os setores da urgencia que existem no banco. UE Vertical
+  // esta fora do escopo e UE Horizontal e agrupamento, nao setor com leitos.
+  { key: "internacao_ue", label: "Posto de Internação", color: "bg-primary", description: "Internação da urgência" },
 ];
 
 // Sectors with full clinical logic (like UTI)
@@ -665,7 +666,7 @@ export default function EmergenciaSectorPage() {
                   <BedDouble className="h-12 w-12 text-muted-foreground/30 mb-3" />
                   <h3 className="text-sm font-medium text-muted-foreground">Nenhum paciente neste setor</h3>
                   <p className="text-xs text-muted-foreground/60 mt-1">
-                    Pacientes serão exibidos aqui quando forem admitidos na {sectorConfig?.label}
+                    Pacientes serão exibidos aqui quando forem admitidos em {sectorConfig?.label}
                   </p>
                 </div>
               ) : isFullLogic ? (
