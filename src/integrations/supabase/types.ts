@@ -359,6 +359,99 @@ export type Database = {
           },
         ]
       }
+      avaliacoes_nutricionais: {
+        Row: {
+          id: string
+          internacao_id: string
+          data_hora: string
+          tipo: string
+          nrs2002: Json | null
+          nrs_escore: number | null
+          nivel_assistencia: string | null
+          proxima_reavaliacao: string | null
+          antropometria: Json | null
+          exame_fisico: Json | null
+          peso_usado_kg: number | null
+          meta_kcal_kg: number | null
+          meta_ptn_g_kg: number | null
+          get_kcal: number | null
+          meta_kcal: number | null
+          meta_ptn_g: number | null
+          via: string | null
+          dieta_prescrita: string | null
+          diagnostico_nutricional: string | null
+          conduta: string | null
+          status: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          doc_code: string | null
+          anulado_em: string | null
+          anulado_por: string | null
+          motivo_anulacao: string | null
+          criado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data_hora: string
+          tipo?: string
+          nrs2002?: Json | null
+          nrs_escore?: number | null
+          nivel_assistencia?: string | null
+          proxima_reavaliacao?: string | null
+          antropometria?: Json | null
+          exame_fisico?: Json | null
+          peso_usado_kg?: number | null
+          meta_kcal_kg?: number | null
+          meta_ptn_g_kg?: number | null
+          get_kcal?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          via?: string | null
+          dieta_prescrita?: string | null
+          diagnostico_nutricional?: string | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data_hora?: string
+          tipo?: string
+          nrs2002?: Json | null
+          nrs_escore?: number | null
+          nivel_assistencia?: string | null
+          proxima_reavaliacao?: string | null
+          antropometria?: Json | null
+          exame_fisico?: Json | null
+          peso_usado_kg?: number | null
+          meta_kcal_kg?: number | null
+          meta_ptn_g_kg?: number | null
+          get_kcal?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          via?: string | null
+          dieta_prescrita?: string | null
+          diagnostico_nutricional?: string | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Relationships: []
+      }
       balanco_hidrico_fechamentos: {
         Row: {
           balanco_ml: number
@@ -2143,6 +2236,78 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      monitoramentos_nutricionais: {
+        Row: {
+          id: string
+          internacao_id: string
+          data: string
+          dieta: Json | null
+          tgi: Json | null
+          glicemias: Json | null
+          pausas: Json | null
+          volume_infundido_ml: number | null
+          kcal_ofertada: number | null
+          ptn_ofertada_g: number | null
+          meta_kcal: number | null
+          meta_ptn_g: number | null
+          adequacao_pct: number | null
+          adequacao_ptn_pct: number | null
+          conduta: string | null
+          status: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          confirmado_em: string | null
+          criado_em: string
+          atualizado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data: string
+          dieta?: Json | null
+          tgi?: Json | null
+          glicemias?: Json | null
+          pausas?: Json | null
+          volume_infundido_ml?: number | null
+          kcal_ofertada?: number | null
+          ptn_ofertada_g?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          adequacao_pct?: number | null
+          adequacao_ptn_pct?: number | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          confirmado_em?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data?: string
+          dieta?: Json | null
+          tgi?: Json | null
+          glicemias?: Json | null
+          pausas?: Json | null
+          volume_infundido_ml?: number | null
+          kcal_ofertada?: number | null
+          ptn_ofertada_g?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          adequacao_pct?: number | null
+          adequacao_ptn_pct?: number | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          confirmado_em?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Relationships: []
       }
       pacientes: {
         Row: {

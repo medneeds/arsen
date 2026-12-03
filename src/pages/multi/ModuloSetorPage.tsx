@@ -5,6 +5,7 @@ import { PageTransition } from "@/components/PageTransition";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDepartment } from "@/contexts/DepartmentContext";
 import { usePatients } from "@/hooks/usePatients";
+import { NutricaoLista } from "@/components/nutricao/NutricaoLista";
 import { getMultiModule, visibleMultiModules, MEU_PLANTAO_PATH, type MultiModuleKey } from "@/config/multiModules";
 
 /**
@@ -59,6 +60,11 @@ export default function ModuloSetorPage({ moduleKey, meuPlantao = false }: { mod
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando leitos…</div>
         ) : ocupados.length === 0 ? (
           <div className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">Nenhum leito ocupado neste setor.</div>
+        ) : moduleKey === "nutricao" && !meuPlantao ? (
+          <NutricaoLista
+            pacientes={ocupados.map((p) => ({ id: p.id, bedNumber: p.bedNumber ?? null, name: p.name, age: p.age ?? null }))}
+            onAbrir={(x) => { const p = ocupados.find((o) => o.id === x.id); if (p) abrir(p); }}
+          />
         ) : (
           <section className="rounded-lg border border-border bg-card">
             <header className="flex items-center justify-between border-b border-border px-4 py-2.5">

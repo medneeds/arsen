@@ -5,11 +5,12 @@ import { PageTransition } from "@/components/PageTransition";
 import { ModulePatientStrip } from "@/components/multi/ModulePatientStrip";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePesoReferencia } from "@/hooks/usePesoReferencia";
+import { NutricaoPaciente } from "@/components/nutricao/NutricaoPaciente";
 import { canWriteModule, getMultiModule, visibleMultiModules, type MultiModuleKey } from "@/config/multiModules";
 
 /** O que cada modulo vai receber nas proximas etapas (mostrado enquanto em construcao). */
 const ROADMAP: Record<MultiModuleKey, string[]> = {
-  nutricao: ["Avaliação (NRS-2002, antropometria, GET, metas)", "Monitoramento diário em terapia intensiva", "Curva de kcal e proteína ofertadas × meta", "PDF Norma Zero NUT-AVA"],
+  nutricao: [],
   fisioterapia: ["Evolução com procedimento SIGTAP", "Bundle PAV por turno", "Dias de VM a partir dos dispositivos", "PDF Norma Zero FIS-EVO"],
   enfermagem: ["Prescrição de enfermagem com checagem de cuidados", "Dispositivos no SBAR (tabela de dispositivos)"],
 };
@@ -42,6 +43,12 @@ export default function ModuloPacientePage({ moduleKey }: { moduleKey: MultiModu
             Nenhum paciente selecionado. Escolha um leito em{" "}
             <Link className="font-semibold text-primary underline-offset-2 hover:underline" to={mod.sectorPath}>{mod.sectorLabel}</Link>.
           </div>
+        ) : moduleKey === "nutricao" ? (
+          <NutricaoPaciente
+            patientId={patientId}
+            podeRegistrar={podeRegistrar}
+            base={{ name: searchParams.get("patientName"), bed: searchParams.get("patientBed"), sector: searchParams.get("patientSector") }}
+          />
         ) : (
           <>
             <ModulePatientStrip
