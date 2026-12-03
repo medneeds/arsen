@@ -126,3 +126,37 @@ test("NUT-AVA: corpo do impresso com a linha gravada, ausente vira traco, escapa
   assert.ok(buildAvaliacaoNutricionalBody({ ...av, anulado_em: "x", motivo_anulacao: "Paciente errado" }).includes("AVALIAÇÃO ANULADA — Paciente errado"));
   assert.ok(buildAvaliacaoNutricionalBody(av, []).includes("Sem monitoramento registrado."));
 });
+
+test("NUT-MON: semana fixa de 7 dias, medias so de dias confirmados, campo ausente vira traco", async () => {
+  const { diasDaSemana, resumoSemana, buildMonitoramentoSemanalBody } = await import("../lib/nutricaoDoc.ts");
+  assert.deepStrictEqual(diasDaSemana("2026-12-03"), ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"]);
+  assert.strictEqual(diasDaSemana("2026-03-01")[0], "2026-02-23", "virada de mes");
+  const base = { dieta: { modalidade: "enteral", volumeDiaMl: 1500, vazaoMlH: 62 }, tgi: { residuoMl: 50, distensao: false, diarreia: true, constipacao: false, bristol: 6 }, glicemias: { min: 110, max: 190 }, pausas: [], volume_infundido_ml: 1200, kcal_ofertada: 1440, ptn_ofertada_g: 60, meta_kcal: 1800, meta_ptn_g: 90, conduta: null, registrado_por_nome: "Nutri Teste" };
+  const rows = [
+    { ...base, data: "2026-12-01", status: "confirmado", adequacao_pct: 80, adequacao_ptn_pct: 67, conduta: "Progredir vazão para 70 mL/h" },
+    { ...base, data: "2026-12-02", status: "confirmado", adequacao_pct: 60, adequacao_ptn_pct: 50, pausas: [{ inicio: "10:00", fim: "12:30", motivo: "Exame" }] },
+    { ...base, data: "2026-12-03", status: "rascunho", adequacao_pct: 100, adequacao_ptn_pct: 100 },
+    { ...base, data: "2026-11-20", status: "confirmado", adequacao_pct: 10, adequacao_ptn_pct: 10, conduta: "fora da semana" },
+    { ...base, data: "2026-11-30", status: "confirmado", adequacao_pct: null, adequacao_ptn_pct: null, dieta: { modalidade: "zero" } },
+  ];
+  const r = resumoSemana(rows, diasDaSemana("2026-12-03"));
+  assert.strictEqual(r.diasComRegistro, 4, "fora da semana nao conta");
+  assert.strictEqual(r.diasConfirmados, 3);
+  assert.strictEqual(r.mediaKcalPct, 70, "rascunho (100%) e dia sem valor nao entram na media");
+  assert.strictEqual(r.mediaPtnPct, 59);
+  assert.strictEqual(r.diasMetaKcal, 1);
+  assert.strictEqual(r.diasJejum, 1);
+  assert.strictEqual(r.horasPausa, 2.5);
+  const html = buildMonitoramentoSemanalBody(rows, "2026-12-03");
+  assert.match(html, /Semana de 27\/11\/2026 a 03\/12\/2026/);
+  assert.match(html, /Progredir vazão para 70 mL\/h/);
+  assert.ok(!html.includes("fora da semana"));
+  assert.match(html, /Exame · 2,5h/);
+  assert.match(html, /<th>27\/11<\/th>/);
+  const vazio = buildMonitoramentoSemanalBody([], "2026-12-03");
+  assert.match(vazio, /0 de 7/);
+  assert.match(vazio, /nenhum dia confirmado/);
+  assert.ok(!/undefined|NaN|null/.test(vazio), "sem valor inventado");
+  assert.ok(!/undefined|NaN/.test(html));
+  assert.ok(!buildMonitoramentoSemanalBody([{ ...rows[0], conduta: "<script>x</script>" }], "2026-12-03").includes("<script>"), "escapa HTML");
+});

@@ -18,7 +18,7 @@ import {
   type NivelAssistencia, type Pausa, type MonitoramentoRow,
 } from "@/lib/nutricao";
 import { useNutricaoPaciente, useNutricaoAcoes, type AvaliacaoRow, type MonitoramentoDbRow } from "@/hooks/useNutricao";
-import { printAvaliacaoNutricional } from "@/lib/printNutricao";
+import { printAvaliacaoNutricional, printMonitoramentoSemanal } from "@/lib/printNutricao";
 
 /**
  * Nutricao do paciente (C3/ARS-07) — prancheta 1: monitoramento do dia,
@@ -128,7 +128,7 @@ export function NutricaoPaciente({ patientId, podeRegistrar, base }: { patientId
           monitoramentos={monRows} podeRegistrar={podeRegistrar} acoes={acoes}
         />
       ) : (
-        <Curva monitoramentos={monRows} avaliacoes={avValidas} />
+        <Curva patientId={patientId} base={base} monitoramentos={monRows} avaliacoes={avValidas} />
       )}
     </div>
   );
@@ -468,8 +468,18 @@ function Avaliacao(props: {
 }
 
 // ── Curva evolutiva ──────────────────────────────────────────────────────────
-function Curva({ monitoramentos, avaliacoes }: { monitoramentos: MonitoramentoDbRow[]; avaliacoes: AvaliacaoRow[] }) {
+function Curva({ patientId, base, monitoramentos, avaliacoes }: { patientId: string; base: HeaderPatient; monitoramentos: MonitoramentoDbRow[]; avaliacoes: AvaliacaoRow[] }) {
   const pts = curvaEvolutiva(monitoramentos as unknown as MonitoramentoRow[], 14);
+  // NUT-MON (opcional): semana que termina no dia de monitoramento atual (07h-07h)
+  const imprimirSemana = () => {
+    const win = window.open("", "_blank", "width=794,height=1123");
+    void printMonitoramentoSemanal(patientId, base, monitoramentos, dataLocal(periodoBH(new Date()).start), win);
+  };
+  const botaoSemana = (
+    <div className="flex justify-end">
+      <Button size="sm" variant="outline" onClick={imprimirSemana}><Printer className="mr-1 h-3.5 w-3.5" /> NUT-MON · últimos 7 dias</Button>
+    </div>
+  );
   if (!pts.length) return <p className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">Sem monitoramento registrado ainda: a curva nasce do monitoramento diário.</p>;
   const W = 720; const H = 220; const padL = 36; const padB = 26; const padT = 10;
   const x = (i: number) => padL + (pts.length === 1 ? (W - padL) / 2 : (i * (W - padL - 16)) / (pts.length - 1));
@@ -478,6 +488,7 @@ function Curva({ monitoramentos, avaliacoes }: { monitoramentos: MonitoramentoDb
   const reav = new Set(avaliacoes.map((a) => dataLocal(new Date(a.data_hora))));
   return (
     <div className="space-y-3">
+      {botaoSemana}
       <section className="rounded-lg border border-border bg-card p-4">
         <div className="mb-2 flex flex-wrap items-center gap-4 text-xs">
           <span className="font-semibold">% da meta atingida por dia</span>
