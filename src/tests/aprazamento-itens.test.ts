@@ -1,7 +1,7 @@
 /** Ponte prescricao -> aprazamento -> checagem (itens reais do banco de teste). */
 import { test } from "node:test";
 import assert from "node:assert";
-import { itensAprazaveis, planejarAprazamento, statusDose, horariosACancelar, parseVolume, ehViaEV, horariosDaOpcao, validarLivre, instanteChecagem, itensJaAprazados } from "../lib/aprazamentoItens.ts";
+import { classificarCuidado, itensAprazaveis, planejarAprazamento, statusDose, horariosACancelar, parseVolume, ehViaEV, horariosDaOpcao, validarLivre, instanteChecagem, itensJaAprazados } from "../lib/aprazamentoItens.ts";
 import { prescriptionValidityWindow } from "../lib/prescriptionValidity.ts";
 import { fortalezaLocal, fortalezaParts } from "../lib/docPrefixes.ts";
 
@@ -25,9 +25,9 @@ const ITENS = [
   null,
 ];
 
-test("filtra cuidados, dieta, suspensos e itens sem nome", () => {
+test("filtra dieta, suspensos e itens sem nome; cuidado com frequencia entra (etapa 4e)", () => {
   const ids = itensAprazaveis(ITENS, agora).map((i) => i.itemId);
-  assert.deepStrictEqual(ids, ["atb", "dex", "agua", "kcl", "fen", "dip", "ond", "omep"]);
+  assert.deepStrictEqual(ids, ["atb", "care", "dex", "agua", "kcl", "fen", "dip", "ond", "omep"]);
   assert.deepStrictEqual(itensAprazaveis(null, agora), []);
   assert.deepStrictEqual(itensAprazaveis("x", agora), []);
 });
@@ -162,4 +162,66 @@ test("reaprazamento: item com futuros riscados volta para A aprazar", () => {
     { itemId: "c", horario: t(23), cancelado: false, aprazadoEm: t(13) },                     // reaprazado depois do cancelamento
   ];
   assert.deepStrictEqual([...itensJaAprazados(ex)].sort(), ["b", "c"]);
+});
+
+// Formas reais de cuidados em prescricoes.itens do banco de teste (etapa 4e).
+const CUIDADOS = [
+  { id: "dec", name: "Mudança de decúbito", category: "care", status: "active", route: "-", posology: "2/2h" },
+  { id: "cab", name: "Cabeceira elevada 30-45°", category: "care", status: "active", route: "-", posology: "Contínuo" },
+  { id: "hgt", name: "Glicemia capilar (HGT)", category: "care", status: "active", route: "-", posology: "6/6h" },
+  { id: "lpp", name: "Curativo de prevenção de LPP", category: "care", status: "active", route: "-", posology: "1x/dia" },
+  { id: "ssvv", name: "Sinais vitais", category: "care", status: "active", route: "-", posology: "1/1h" },
+  { id: "ins", name: "Esquema de correção de insulina (Regular SC conforme HGT)", category: "care", status: "active", route: "Subcutânea", posology: "Conforme glicemia capilar", dose: "Conforme HGT", highAlert: true },
+  { id: "ins2", name: "Esquema de correção de insulina (Regular SC conforme HGT)", category: "care", status: "active", route: "Subcutânea", posology: "Conforme glicemia capilar", highAlert: "true" },
+  { id: "pas", name: "Comunicar se PAS < 100 ou > 180 mmHg", category: "care", status: "active", posology: "-" },
+  { id: "asp", name: "Aspiração de vias aéreas", category: "care", status: "active", posology: "SOS" },
+  { id: "diu", name: "Diurese horária quantificada", category: "care", status: "active", posology: "1/1h" },
+  { id: "bh", name: "Balanço hídrico", category: "care", status: "active", posology: "6/6h" },
+  { id: "neuro", name: "Neurocheck 2/2h", category: "care", status: "active", posology: "-" },
+  { id: "fisio", name: "Fisioterapia motora e respiratória", category: "care", status: "active", posology: "3x/dia" },
+  { id: "fono", name: "Avaliação fonoaudiológica para deglutição antes de dieta VO", category: "care", status: "active", posology: "-" },
+  { id: "glasgow", name: "Escala de Glasgow", category: "care", status: "active", posology: "2/2h" },
+  { id: "susp", name: "Mudança de decúbito", category: "care", status: "suspended", posology: "2/2h" },
+];
+
+test("cuidados: com frequencia -> grade; controles, continuo e S/N -> orientacao; nunca vao ao BH", () => {
+  const m = new Map(itensAprazaveis(CUIDADOS, agora).map((i) => [i.itemId, i]));
+  assert.ok(!m.has("susp"), "cuidado suspenso fica fora");
+  for (const id of ["dec", "lpp", "glasgow"]) assert.strictEqual(m.get(id)!.tipo, "grade", id);
+  for (const id of ["cab", "hgt", "ssvv", "pas", "asp", "diu", "bh", "neuro", "fisio", "fono"]) assert.strictEqual(m.get(id)!.tipo, "orientacao", id);
+  for (const i of m.values()) {
+    assert.strictEqual(i.bhCategoria, null, i.itemId);
+    assert.strictEqual(i.volumeMl, null, i.itemId);
+    assert.strictEqual(i.classe, "outro", i.itemId);
+  }
+  assert.match(m.get("diu")!.nota ?? "", /controles/);
+  assert.strictEqual(m.get("dec")!.mav, false);
+});
+
+test("insulina de correcao: S/N checavel, sempre MAV (highAlert booleano, string ou ausente)", () => {
+  const m = new Map(itensAprazaveis(CUIDADOS, agora).map((i) => [i.itemId, i]));
+  for (const id of ["ins", "ins2"]) {
+    assert.strictEqual(m.get(id)!.tipo, "sn", id);
+    assert.strictEqual(m.get(id)!.mav, true, id);
+    assert.strictEqual(m.get(id)!.bhCategoria, null, id);
+  }
+  const semFlag = classificarCuidado("Insulina regular conforme HGT", { tipo: "sn" });
+  assert.deepStrictEqual([semFlag.tipo, semFlag.mav], ["sn", true]);
+  // insulina com horario fixo prescrita como cuidado continua S/N: dose depende do HGT de cada horario
+  assert.strictEqual(classificarCuidado("Insulina regular conforme HGT", { tipo: "intervalo", horas: 6, sn: false }).tipo, "sn");
+});
+
+test("cuidados no planejamento e no 'sem horario': grade entra, orientacao e insulina nao geram pendencia falsa", async () => {
+  const { itensSemAprazamento } = await import("../lib/plantaoEnfermagem.ts");
+  const itens = itensAprazaveis(CUIDADOS, agora);
+  const plano = planejarAprazamento(itens, w, agora, []);
+  assert.deepStrictEqual(plano.map((p) => p.item.itemId), ["dec", "lpp", "glasgow"]);
+  const dec = plano.find((p) => p.item.itemId === "dec")!;
+  assert.deepStrictEqual(dec.sugestao.horarios.map(hora), [14, 16, 18, 20, 22, 0, 2, 4, 6, 8, 10]);
+  const sem = itensSemAprazamento(itens, w, agora, []).map((i) => i.itemId).sort();
+  assert.deepStrictEqual(sem, ["dec", "glasgow", "lpp"]);
+  // cuidado nao muda o horario sugerido dos medicamentos (classe "outro" nao intercala)
+  const so = planejarAprazamento(itensAprazaveis(ITENS, agora).filter((i) => i.categoria !== "care"), w, agora, []);
+  const com = planejarAprazamento(itensAprazaveis([...ITENS, ...CUIDADOS], agora), w, agora, []).filter((p) => p.item.categoria !== "care");
+  assert.deepStrictEqual(com.map((p) => [p.item.itemId, p.sugestao.horarios.map(hora)]), so.map((p) => [p.item.itemId, p.sugestao.horarios.map(hora)]));
 });

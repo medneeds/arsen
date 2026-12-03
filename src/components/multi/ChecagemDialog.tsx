@@ -133,7 +133,7 @@ export function ChecagemDialog({
               <div>
                 <Label htmlFor="chk-motivo">{status === "nao_realizado" || antecipada ? "Motivo (obrigatório)" : apz ? "Observação" : "Indicação da dose (obrigatório)"}</Label>
                 <Textarea id="chk-motivo" rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)}
-                  placeholder={status === "nao_realizado" ? "Ex.: paciente em exame, recusa, jejum, acesso perdido" : apz ? "" : "Ex.: dor 7/10, febre 38,5 °C"} />
+                  placeholder={status === "nao_realizado" ? "Ex.: paciente em exame, recusa, jejum, acesso perdido" : apz ? "" : /insulin/i.test(item?.nome ?? "") ? "Ex.: HGT 280 mg/dL → 4 UI SC" : "Ex.: dor 7/10, febre 38,5 °C"} />
               </div>
             </div>
           )}

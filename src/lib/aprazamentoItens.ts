@@ -3,7 +3,10 @@
  *
  * Fonte dos itens: a MESMA regra do card de prescricao ativa (useActivePrescription):
  * ultima prescricao nao-rascunho da internacao, itens com status != 'suspended'.
- * Cuidados ('care') e dieta ('nutrition') nao se aprazam aqui (dieta entra na etapa 5).
+ * Dieta ('nutrition') nao se apraza aqui (entra na etapa 5). Cuidados medicos
+ * ('care', etapa 4e) entram pela regra de classificarCuidado: com frequencia ->
+ * grade checavel; insulina de correcao -> S/N com MAV; medida registrada nos
+ * controles (SSVV, HGT, diurese, BH) e cuidado sem horario -> orientacao.
  *
  * Volume por dose (vai para o BH quando a dose e checada como realizada):
  *   via EV   -> volumeTotal, senao diluentVolume  -> categoria "ev_intermitente"
@@ -18,7 +21,8 @@ import {
 import { windowHourToDate, type ValidityWindow } from "./prescriptionValidity.ts";
 import { fortalezaLocal, fortalezaParts } from "./docPrefixes.ts";
 
-export type TipoAprazamento = "grade" | "sn" | "continuo" | "manual";
+/** orientacao: cuidado sem horario a checar (continuo, S/N, "comunicar se", registro nos controles). */
+export type TipoAprazamento = "grade" | "sn" | "continuo" | "manual" | "orientacao";
 
 export interface ItemAprazavel {
   itemId: string;
@@ -34,6 +38,8 @@ export interface ItemAprazavel {
   volumeMl: number | null;
   bhCategoria: string | null;
   mav: boolean;
+  /** observacao de exibicao (cuidados): por que o item nao tem grade ou como checar */
+  nota: string | null;
 }
 
 interface RawItem {
@@ -43,7 +49,7 @@ interface RawItem {
   securityCategory?: unknown;
 }
 
-const NAO_APRAZA = new Set(["care", "nutrition"]);
+const NAO_APRAZA = new Set(["nutrition"]);
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 const vazio = (s: string) => !s || s === "-" || s === "—";
 
@@ -81,6 +87,33 @@ function dataLocal(d: Date): string {
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 }
 
+/** Medida que ja tem registro proprio nos controles (SSVV, HGT, diurese, BH): nao vira checagem. */
+const REGISTRO_CONTROLES_RE = /sinais vitais|\bpani\b|\bssvv\b|glicemia capilar|\bhgt\b|dextro|diurese|balan[cç]o h[ií]drico|\bpvc\b|press[aã]o venosa central|press[aã]o intra-?abdominal/i;
+const INSULINA_RE = /insulin/i;
+/** Atividade de outra equipe: a enfermagem nao checa (a fisio evolui no modulo dela). */
+const OUTRA_EQUIPE_RE = /fisioterap|fonoaudiol|terapia ocupacional|psicolog|servi[cç]o social|avalia[cç][aã]o (da |pela )?nutri/i;
+
+export interface ClasseCuidado { tipo: TipoAprazamento; mav: boolean; nota: string | null }
+
+/**
+ * Cuidado medico (category 'care') no aprazamento. Insulina de correcao vem
+ * prescrita como cuidado ("Esquema de correcao de insulina ... conforme HGT"):
+ * entra como dose S/N, sempre MAV, para cada aplicacao ser checada com a
+ * indicacao (HGT e unidades). Medidas de controle nao viram checagem horaria.
+ */
+export function classificarCuidado(nome: string, frequencia: Frequencia): ClasseCuidado {
+  if (INSULINA_RE.test(nome)) return { tipo: "sn", mav: true, nota: "aplicação conforme HGT: registre a glicemia e as unidades" };
+  if (OUTRA_EQUIPE_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "executado pela equipe responsável, sem checagem da enfermagem" };
+  if (REGISTRO_CONTROLES_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "registrado nos controles (sinais vitais, glicemia, balanço hídrico)" };
+  switch (frequencia.tipo) {
+    case "intervalo": case "vezes_dia": case "espacado": case "agora":
+      return { tipo: "grade", mav: false, nota: null };
+    case "continuo": return { tipo: "orientacao", mav: false, nota: "cuidado contínuo" };
+    case "sn": case "acm": return { tipo: "orientacao", mav: false, nota: "se necessário" };
+    default: return { tipo: "orientacao", mav: false, nota: null };
+  }
+}
+
 /** Itens da prescricao ativa que entram no aprazamento, na ordem da prescricao. */
 export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
   if (!Array.isArray(itens)) return [];
@@ -93,14 +126,17 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
     if (!nome || NAO_APRAZA.has(categoria) || str(it.status) === "suspended") return;
     const posologia = str(it.posology);
     const frequencia = parseFrequencia(posologia);
-    const tipo: TipoAprazamento =
-      frequencia.tipo === "continuo" ? "continuo"
+    const cuidado = categoria === "care" ? classificarCuidado(nome, frequencia) : null;
+    const tipo: TipoAprazamento = cuidado ? cuidado.tipo
+      : frequencia.tipo === "continuo" ? "continuo"
         : frequencia.tipo === "sn" || frequencia.tipo === "acm" ? "sn"
           : frequencia.tipo === "desconhecida" ? "manual" : "grade";
     const route = str(it.route);
     let volumeMl: number | null = null;
     let bhCategoria: string | null = null;
-    if (categoria === "hydration") {
+    if (cuidado) {
+      // cuidado nao lanca volume no balanco
+    } else if (categoria === "hydration") {
       volumeMl = parseVolume(it.volumeTotal) ?? parseVolume(it.doseValue);
       bhCategoria = ehViaEV(route) ? "ev_intermitente" : ehViaOral(route) ? "oral" : "agua_enteral";
     } else if (ehViaEV(route)) {
@@ -119,12 +155,14 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
       posologia,
       frequencia,
       tipo,
-      classe: classeDoItem(categoria, nome),
+      classe: cuidado ? "outro" : classeDoItem(categoria, nome),
       novoAntibiotico: categoria === "antimicrobial" && str(it.atbStartDate) === hoje,
       recomendacao: vazio(str(it.schedule)) ? [] : parseScheduleHours(str(it.schedule)),
       volumeMl,
       bhCategoria,
-      mav: it.highAlert === true || it.doubleCheck === true || /^MAV/.test(str(it.securityCategory)),
+      mav: it.highAlert === true || it.highAlert === "true" || it.doubleCheck === true || it.doubleCheck === "true"
+        || /^MAV/.test(str(it.securityCategory)) || !!cuidado?.mav,
+      nota: cuidado?.nota ?? null,
     });
   });
   return out;
