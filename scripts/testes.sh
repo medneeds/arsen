@@ -37,6 +37,21 @@ for arquivo in src/tests/*.test.ts; do
   fi
 done
 
+# Simulacao de historico de transferencias (nao segue o padrao *.test.ts, mas
+# e suite obrigatoria — ARS-20). Roda junto quando nao ha filtro ou o filtro casa.
+SIM="src/tests/transfer-history-simulation.ts"
+if [ -f "$SIM" ] && { [ -z "$FILTRO" ] || [[ "$(basename "$SIM")" == *"$FILTRO"* ]]; }; then
+  if npx tsx "$SIM" > /tmp/arsen-teste.log 2>&1; then
+    PASSOU=$((PASSOU + 1))
+    printf '  \033[32mok\033[0m    %s\n' "$(basename "$SIM")"
+  else
+    FALHOU=$((FALHOU + 1))
+    FALHAS+=("$(basename "$SIM")")
+    printf '  \033[31mFALHA\033[0m %s\n' "$(basename "$SIM")"
+    sed 's/^/          /' /tmp/arsen-teste.log | tail -6
+  fi
+fi
+
 echo
 echo "────────────────────────────────────────────"
 echo "  ${PASSOU} passaram, ${FALHOU} falharam"
