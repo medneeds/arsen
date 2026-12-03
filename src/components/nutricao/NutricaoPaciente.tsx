@@ -29,11 +29,11 @@ type Aba = "mon" | "aval" | "curva";
 type Origem = "Prescrição" | "Balanço do técnico" | "Calculado" | "Nutricionista" | "Sinais vitais";
 
 const ORIGEM_COR: Record<Origem, string> = {
-  "Prescrição": "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  "Balanço do técnico": "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  "Prescrição": "bg-primary/10 text-primary",
+  "Balanço do técnico": "bg-released-soft text-released-on-soft",
   "Calculado": "bg-muted text-muted-foreground",
-  "Nutricionista": "bg-amber-500/10 text-amber-800 dark:text-amber-300",
-  "Sinais vitais": "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  "Nutricionista": "border border-border bg-background text-foreground",
+  "Sinais vitais": "bg-released-soft text-released-on-soft",
 };
 
 const dataLocal = (d: Date) => { const p = fortalezaParts(d); return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`; };
@@ -55,7 +55,7 @@ function Dado({ rotulo, valor, sub, origem, tom }: { rotulo: string; valor: stri
   return (
     <div className="flex flex-col gap-0.5 rounded-lg border border-border bg-background p-3">
       <span className="text-xs text-muted-foreground">{rotulo}</span>
-      <span className={cn("text-lg font-bold tabular-nums", tom === "alerta" && "text-amber-700 dark:text-amber-400")}>{valor}</span>
+      <span className={cn("text-lg font-bold tabular-nums", tom === "alerta" && "text-warning-on-soft")}>{valor}</span>
       {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
       <span className={cn("mt-1 w-fit rounded px-1.5 py-0.5 text-[10px] font-semibold", ORIGEM_COR[origem])}>{origem}</span>
     </div>
@@ -237,7 +237,7 @@ function Monitoramento(props: {
           <div><Label className="text-xs">Outras vias: proteína g</Label><Input inputMode="decimal" value={ptnOutras} onChange={(e) => setPtnOutras(e.target.value)} disabled={travado} /></div>
         </div>
         {enteralSemDensidade && !travado && (
-          <p className="mb-2 text-xs text-amber-700 dark:text-amber-400">Informe a densidade da fórmula: sem ela a dieta enteral infundida não entra no cálculo.</p>
+          <p className="mb-2 text-xs text-warning-on-soft">Informe a densidade da fórmula: sem ela a dieta enteral infundida não entra no cálculo.</p>
         )}
         <div className="grid grid-cols-2 gap-3">
           <Dado rotulo="Meta calórica atingida" valor={fmt(vAdeq, "%")} sub={`${fmt(vKcal)} de ${fmt(metaKcal)} kcal`} origem="Calculado" tom={vAdeq !== null && vAdeq < 80 ? "alerta" : undefined} />
@@ -421,7 +421,7 @@ function Avaliacao(props: {
             <p className="text-xs text-muted-foreground">Idade ≥ 70 anos (+1): automático pela data de nascimento — {idade === null ? "data de nascimento ausente, não pontua" : `${idade} anos${nrs.idade70 ? " (+1)" : ""}`}.</p>
             <div className="flex items-center gap-2">
               <span className="text-2xl font-bold tabular-nums">{nrs.escore ?? "—"}</span>
-              <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", nrs.risco ? "bg-red-500/10 text-red-700 dark:text-red-300" : nrs.completo ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground")}>{nrs.texto}</span>
+              <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", nrs.risco ? "bg-critical-soft text-critical-on-soft" : nrs.completo ? "bg-released-soft text-released-on-soft" : "bg-muted text-muted-foreground")}>{nrs.texto}</span>
             </div>
             <Grupo titulo="Nível de assistência">{NIVEIS.map((n) => <Pill key={n.key} on={nivel === n.key} onClick={() => setNivel(n.key)}>{n.label} · reavaliar em {n.dias} dias</Pill>)}</Grupo>
             {prox && <p className="text-xs text-muted-foreground">Próxima reavaliação: <b>{ddmm(prox)}</b></p>}
@@ -453,7 +453,7 @@ function Avaliacao(props: {
             <p className="text-sm">GET <b>{fmt(nec.getKcal, " kcal")}</b> · Proteína <b>{fmt(nec.ptnG, " g")}</b> · Via: <b>{via ?? "—"}</b> <span className={cn("ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold", ORIGEM_COR["Calculado"])}>Calculado</span></p>
             <Grupo titulo="Diagnóstico nutricional">{DIAGNOSTICOS_NUTRICIONAIS.map((d) => <Pill key={d} on={diag === d} onClick={() => setDiag(d)}>{d}</Pill>)}</Grupo>
             <div><Label className="text-xs">Conduta</Label><Textarea value={conduta} onChange={(e) => setConduta(e.target.value)} className="min-h-[80px]" /></div>
-            {faltando.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-400">Falta: {faltando.join(", ")}.</p>}
+            {faltando.length > 0 && <p className="text-xs text-warning-on-soft">Falta: {faltando.join(", ")}.</p>}
             <div className="flex justify-end">
               <Button disabled={faltando.length > 0 || props.acoes.registrarAvaliacao.isPending} onClick={registrar}>
                 {props.acoes.registrarAvaliacao.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
@@ -482,20 +482,20 @@ function Curva({ monitoramentos, avaliacoes }: { monitoramentos: MonitoramentoDb
         <div className="mb-2 flex flex-wrap items-center gap-4 text-xs">
           <span className="font-semibold">% da meta atingida por dia</span>
           <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-5 bg-primary" /> Calorias</span>
-          <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-5 bg-emerald-600" /> Proteína</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-5 bg-released" /> Proteína</span>
           <span className="flex items-center gap-1"><span className="inline-block h-0 w-5 border-t border-dashed border-muted-foreground" /> Faixa-alvo ≥ 80%</span>
-          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-amber-500" /> Avaliação/reavaliação</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-warning" /> Avaliação/reavaliação</span>
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Curva de adequação calórica e proteica">
           {[0, 40, 80, 120].map((v) => <g key={v}><line x1={padL} x2={W} y1={y(v)} y2={y(v)} className="stroke-border" strokeWidth={v === 80 ? 0 : 1} /><text x={padL - 6} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{v}%</text></g>)}
           <line x1={padL} x2={W} y1={y(80)} y2={y(80)} className="stroke-muted-foreground" strokeDasharray="4 4" />
-          {pts.map((p, i) => p.jejum && <rect key={`j${i}`} x={x(i) - 8} y={padT} width={16} height={H - padT - padB} className="fill-orange-500/10" />)}
+          {pts.map((p, i) => p.jejum && <rect key={`j${i}`} x={x(i) - 8} y={padT} width={16} height={H - padT - padB} className="fill-warning/10" />)}
           <polyline points={linha("kcalPct")} fill="none" className="stroke-primary" strokeWidth={2.5} />
-          <polyline points={linha("ptnPct")} fill="none" className="stroke-emerald-600" strokeWidth={2.5} />
+          <polyline points={linha("ptnPct")} fill="none" className="stroke-released" strokeWidth={2.5} />
           {pts.map((p, i) => <g key={i}>
             {p.kcalPct !== null && <circle cx={x(i)} cy={y(p.kcalPct)} r={3.5} className="fill-primary" />}
-            {p.ptnPct !== null && <circle cx={x(i)} cy={y(p.ptnPct)} r={3.5} className="fill-emerald-600" />}
-            {reav.has(p.data) && <circle cx={x(i)} cy={H - padB + 6} r={3.5} className="fill-amber-500" />}
+            {p.ptnPct !== null && <circle cx={x(i)} cy={y(p.ptnPct)} r={3.5} className="fill-released" />}
+            {reav.has(p.data) && <circle cx={x(i)} cy={H - padB + 6} r={3.5} className="fill-warning" />}
             <text x={x(i)} y={H - 4} textAnchor="middle" className="fill-muted-foreground text-[10px]">{ddmm(p.data)}</text>
           </g>)}
         </svg>

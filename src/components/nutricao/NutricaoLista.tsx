@@ -13,11 +13,11 @@ import { dietasDaPrescricao, situacaoNutricional, type Situacao } from "@/lib/nu
 export interface PacienteLista { id: string; bedNumber: string | number | null; name: string; age?: string | number | null }
 
 const TOM: Record<Situacao["tom"], string> = {
-  vermelho: "bg-red-500/10 text-red-800 dark:text-red-300",
-  laranja: "bg-orange-500/10 text-orange-800 dark:text-orange-300",
-  ambar: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
-  azul: "bg-blue-500/10 text-blue-800 dark:text-blue-300",
-  verde: "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
+  vermelho: "bg-critical-soft text-critical-on-soft",
+  laranja: "border border-warning-border bg-warning-soft text-warning-on-soft",
+  ambar: "bg-warning-soft text-warning-on-soft",
+  azul: "bg-primary/10 text-primary",
+  verde: "bg-released-soft text-released-on-soft",
   neutro: "text-muted-foreground",
 };
 

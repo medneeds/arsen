@@ -26,11 +26,11 @@ import { printEvolucaoFisio } from "@/lib/printFisioterapia";
 type Aba = "mapa" | "evol" | "pav";
 type Origem = "Sinais vitais" | "Prescrição" | "Evolução médica" | "Calculado" | "Fisioterapeuta";
 const ORIGEM_COR: Record<Origem, string> = {
-  "Sinais vitais": "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  "Prescrição": "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  "Evolução médica": "bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  "Sinais vitais": "bg-released-soft text-released-on-soft",
+  "Prescrição": "bg-primary/10 text-primary",
+  "Evolução médica": "bg-accent text-accent-foreground",
   "Calculado": "bg-muted text-muted-foreground",
-  "Fisioterapeuta": "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+  "Fisioterapeuta": "border border-border bg-background text-foreground",
 };
 const numOrNull = (s: string): number | null => { const t = String(s ?? "").replace(",", ".").trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 const fmt = (n: number | null | undefined, suf = "") => (n === null || n === undefined ? "—" : `${n.toLocaleString("pt-BR")}${suf}`);
@@ -215,7 +215,7 @@ export function FisioPaciente({ patientId, podeRegistrar, podeBundle, base }: { 
             </div>
             <Grupo titulo={`RASS (alvo ${rassTexto(alvo.min)} a ${rassTexto(alvo.max)})`}>{RASS.map((x) => <Pill key={x} disabled={!podeRegistrar} on={form.rass === x} onClick={() => set("rass", x)}>{rassTexto(x)}</Pill>)}</Grupo>
             {noAlvo !== null && (
-              <p className={cn("rounded-md px-2 py-1.5 text-xs font-semibold", noAlvo ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-destructive/10 text-destructive")}>
+              <p className={cn("rounded-md px-2 py-1.5 text-xs font-semibold", noAlvo ? "bg-released-soft text-released-on-soft" : "bg-destructive/10 text-destructive")}>
                 {noAlvo ? "Dentro do alvo: bundle \"sedação adequada\" = S" : "Fora do alvo: bundle \"sedação adequada\" = N — comunicar o médico"}
               </p>
             )}
@@ -323,7 +323,7 @@ function Evolucao(props: {
               {editado && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => { setEditado(false); setTexto(gerado); }}><Wand2 className="mr-1 h-3.5 w-3.5" /> Remontar do mapa</Button>}
             </div>
             <Textarea className="min-h-[140px]" value={texto} onChange={(e) => { setTexto(e.target.value); setEditado(true); }} />
-            {faltando.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-400">Falta: {faltando.join(", ")}.</p>}
+            {faltando.length > 0 && <p className="text-xs text-warning-on-soft">Falta: {faltando.join(", ")}.</p>}
             <div className="flex justify-end">
               <Button disabled={faltando.length > 0 || props.acoes.registrarEvolucao.isPending} onClick={assinar}>
                 {props.acoes.registrarEvolucao.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
@@ -388,7 +388,7 @@ function Bundle(props: {
     return out;
   }, [props.dia]);
   const reg = (d: string, t: string) => props.bundles.find((b) => b.data === d && b.turno === t) ?? null;
-  const celula = (v: string | null | undefined) => (v === "S" ? "bg-emerald-500/10 font-bold text-emerald-800 dark:text-emerald-300" : v === "N" ? "bg-destructive/10 font-bold text-destructive" : "text-muted-foreground");
+  const celula = (v: string | null | undefined) => (v === "S" ? "bg-released-soft font-bold text-released-on-soft" : v === "N" ? "bg-destructive/10 font-bold text-destructive" : "text-muted-foreground");
   const naoRegistrados = dias.flatMap((d) => TURNOS_FISIO.map((t) => reg(d, t.key))).filter((x) => x === null).length;
   const respostasN = props.bundles.filter((b) => dias.includes(b.data)).reduce((s, b) => s + Object.values(b.itens ?? {}).filter((x) => x === "N").length, 0);
 

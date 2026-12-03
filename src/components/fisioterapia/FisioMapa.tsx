@@ -32,7 +32,7 @@ export function FisioMapa({ pacientes, onAbrir }: { pacientes: PacienteMapa[]; o
 
   const Kpi = ({ n, t, tom }: { n: number; t: string; tom?: "alerta" }) => (
     <div className="rounded-lg border border-border bg-card p-3">
-      <div className={cn("text-2xl font-bold tabular-nums", tom === "alerta" && n > 0 && "text-amber-700 dark:text-amber-400")}>{n}</div>
+      <div className={cn("text-2xl font-bold tabular-nums", tom === "alerta" && n > 0 && "text-warning-on-soft")}>{n}</div>
       <div className="text-xs text-muted-foreground">{t}</div>
     </div>
   );
@@ -64,11 +64,11 @@ export function FisioMapa({ pacientes, onAbrir }: { pacientes: PacienteMapa[]; o
                   <td className="px-3 py-2">{via.tipo ? <><b>{via.tipo === "IOT" ? "TOT" : "TQT"}</b> · D{via.diasVm ?? "—"} de VM</> : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2">{suporte ? `${suporte}${modo ? ` · ${modo}` : ""}` : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2">{evoluido
-                    ? <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">Feita</span>
-                    : <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">Pendente</span>}</td>
+                    ? <span className="rounded-full bg-released-soft px-2 py-0.5 text-xs font-semibold text-released-on-soft">Feita</span>
+                    : <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-on-soft">Pendente</span>}</td>
                   <td className="px-3 py-2">{bundle
-                    ? <span className={cn("text-xs font-semibold", bundle.conforme < bundle.total ? "text-destructive" : "text-emerald-700 dark:text-emerald-300")}>{bundle.conforme} de {bundle.total}</span>
-                    : via.tipo ? <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">Não registrado</span> : <span className="text-muted-foreground">—</span>}</td>
+                    ? <span className={cn("text-xs font-semibold", bundle.conforme < bundle.total ? "text-destructive" : "text-released-on-soft")}>{bundle.conforme} de {bundle.total}</span>
+                    : via.tipo ? <span className="text-xs font-semibold text-warning-on-soft">Não registrado</span> : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2"><ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden /></td>
                 </tr>
               ))}
