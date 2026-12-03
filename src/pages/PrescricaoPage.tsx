@@ -8881,7 +8881,7 @@ const PrescricaoPage = () => {
 
   return (
     <div className="animate-fade-in">
-      <ClinicalHeader moduleLabel="Prescrição Médica" />
+      <ClinicalHeader moduleLabel="Prescrição Médica" sticky />
       <div className="flex print:block">
         <div className="flex-1 min-w-0 p-3 sm:p-6 space-y-4 sm:space-y-4">
         <SapsPendingAlert

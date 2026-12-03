@@ -411,11 +411,11 @@ export function PatientCockpit({ patient: patientProp, className, variant = "fix
             // Sticky: entra no fluxo do documento — sem sobreposição de conteúdo.
             // Gruda no viewport abaixo do header ao rolar, rola junto com a página.
             "hidden lg:flex sticky self-start",
-            "top-[4.5rem]",
+            // ARS-04: abaixo do cabecalho clinico fixo (altura real publicada em
+            // --clinical-header-h pelo AppHeader); sem cabecalho fixo, 4.5rem como antes.
+            "top-[calc(var(--clinical-header-h,4rem)+0.5rem)]",
             // Altura máxima = viewport menos o header — scroll interno quando expandido
-            isExpanded
-              ? "max-h-[calc(100dvh-5rem)]"
-              : "max-h-[calc(100dvh-5rem)]",
+            "max-h-[calc(100dvh-var(--clinical-header-h,4.5rem)-0.5rem)]",
             // Cantos arredondados + overflow-hidden para clipar o conteúdo interno
             "rounded-lg overflow-hidden",
             // Sombra de profundidade multicamadas

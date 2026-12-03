@@ -244,7 +244,7 @@ const DocumentosPacientePage = () => {
         <div className="flex-1 min-w-0 p-4 md:p-6 space-y-4">
           {/* Title — sub-cabecalho padrao de identidade (setor resolvido via
               usePatientLive) + acoes do modulo a direita. */}
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <PatientIdentityBar
               patientId={patientId}
               className="print:hidden rounded-lg border border-border bg-card/60 px-3 py-3 flex-1"

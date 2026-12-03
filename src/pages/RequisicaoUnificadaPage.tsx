@@ -1085,9 +1085,9 @@ const RequisicaoUnificadaPage = () => {
 
   return (
     <div>
-      <div className="print:hidden">
-        <ClinicalHeader moduleLabel="Requisições" />
-      </div>
+      {/* ARS-04: sem div envolvendo — o sticky so gruda dentro do pai; o
+          AppHeader ja e print:hidden. */}
+      <ClinicalHeader moduleLabel="Requisições" sticky />
       <div className="flex print:block">
         <div className="flex-1 min-w-0 p-4 md:p-6 space-y-4 print:p-0 print:m-0">
           <SapsPendingAlert

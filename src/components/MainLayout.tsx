@@ -47,7 +47,13 @@ export function MainLayout({ children }: MainLayoutProps) {
         <AppSidebar />
         
         <div className="flex-1 flex flex-col w-full">
-          <main className="flex-1 overflow-auto">
+          {/* ARS-04: a partir de md (iPad e desktop) overflow-x-clip, nao
+              overflow-auto. Com overflow-auto o main virava o conteiner de
+              rolagem dos elementos sticky sem nunca rolar (quem rola e a janela)
+              — cabecalho clinico e Cockpit sticky nao grudavam; clip nao cria
+              conteiner de rolagem. No celular (< md) segue overflow-auto como
+              antes: ha telas com linhas largas que hoje rolam na horizontal. */}
+          <main className="flex-1 min-w-0 overflow-auto md:overflow-visible md:overflow-x-clip">
             <PageTransition>
               {children}
             </PageTransition>

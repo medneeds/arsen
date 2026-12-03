@@ -681,7 +681,7 @@ const EvolucaoPage = () => {
     <div className="print:p-2">
       {dischargeAlert}
       {headerLoadingWarning}
-      <ClinicalHeader moduleLabel="Evolução Clínica" />
+      <ClinicalHeader moduleLabel="Evolução Clínica" sticky />
 
       <div className="flex print:hidden">
         <div className="flex-1 min-w-0 p-3 sm:p-4 space-y-3 sm:space-y-4">

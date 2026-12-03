@@ -89,7 +89,10 @@ export function ClinicalModuleTabs({ variant = "dark", layout = "pill" }: Clinic
         <div
           role="tablist"
           className={cn(
-            "flex w-full border-t",
+            // ARS-04: no iPad as abas (com os modulos multiprofissionais) passavam
+            // da largura e empurravam a tela toda para o lado. A fileira rola
+            // dentro dela mesma; em tela larga as abas seguem dividindo o espaco.
+            "flex w-full min-w-0 overflow-x-auto border-t [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
             variant === "dark" ? "border-white/25" : "border-border/60"
           )}
         >
@@ -102,7 +105,7 @@ export function ClinicalModuleTabs({ variant = "dark", layout = "pill" }: Clinic
                 aria-selected={isActive}
                 onClick={() => handleTabClick(tab.path)}
                 className={cn(
-                  "relative flex flex-1 items-center justify-center gap-2 px-3 py-3.5 text-[11px] font-semibold tracking-wide border-b-[3px] transition-colors duration-150",
+                  "relative flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 py-3.5 text-[11px] font-semibold tracking-wide border-b-[3px] transition-colors duration-150",
                   // divisoria discreta e CURTA (inset, centrada) entre as abas — nao full-height.
                   i > 0 && "before:absolute before:left-0 before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2",
                   i > 0 && (variant === "dark" ? "before:bg-white/15" : "before:bg-border/50"),
