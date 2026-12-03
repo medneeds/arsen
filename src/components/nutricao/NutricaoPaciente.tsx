@@ -331,6 +331,10 @@ function Avaliacao(props: {
   const [edema, setEdema] = useState<string>("");
   const [lpp, setLpp] = useState<string>("");
   const [distensao, setDistensao] = useState<string>("");
+  const [ascite, setAscite] = useState<string>("");
+  const [ictericia, setIctericia] = useState<string>("");
+  const [outrosEx, setOutrosEx] = useState("");
+  const [inicioTn, setInicioTn] = useState("");
   const [kcalKg, setKcalKg] = useState<number | null>(null);
   const [ptnGKg, setPtnGKg] = useState<number | null>(null);
   const [diag, setDiag] = useState("");
@@ -358,13 +362,13 @@ function Avaliacao(props: {
     props.acoes.registrarAvaliacao.mutate({
       internacao_id: props.patientId, data_hora: agora.toISOString(), tipo: validas.length ? "reavaliacao" : "avaliacao",
       nrs2002: { estado, gravidade, idade, idade70: nrs.idade70 }, nrs_escore: nrs.escore, nivel_assistencia: nivel, proxima_reavaliacao: prox,
-      antropometria: { peso_kg: pesoN, peso_origem: pesoOrigem, altura_cm: alturaN, imc: antro.imc, classificacao: antro.classificacaoImc, peso_ideal: antro.pesoIdeal, cb_cm: numOrNull(cb), cp_cm: numOrNull(cp) },
-      exame_fisico: { deplecao: deplecao || null, edema: edema || null, lpp: lpp || null, distensao: distensao || null },
+      antropometria: { peso_kg: pesoN, peso_origem: pesoOrigem, altura_cm: alturaN, imc: antro.imc, classificacao: antro.classificacaoImc, peso_ideal: antro.pesoIdeal, cb_cm: numOrNull(cb), cp_cm: numOrNull(cp), inicio_tn: inicioTn || null },
+      exame_fisico: { deplecao: deplecao || null, edema: edema || null, lpp: lpp || null, distensao: distensao || null, ascite: ascite || null, ictericia: ictericia || null, observacao: outrosEx.trim() || null },
       peso_usado_kg: pesoN, meta_kcal_kg: kcalKg, meta_ptn_g_kg: ptnGKg, get_kcal: nec.getKcal, meta_kcal: nec.getKcal, meta_ptn_g: nec.ptnG,
       via, dieta_prescrita: props.dietas.map((d) => d.texto).join(" + ") || null,
       diagnostico_nutricional: diag, conduta: conduta.trim(), doc_code: formatDocCode(DOC_PREFIXES.nutricaoAvaliacao, agora),
     }, {
-      onSuccess: () => { setEstado(null); setGravidade(null); setNivel(null); setKcalKg(null); setPtnGKg(null); setDiag(""); setConduta(""); setDeplecao(""); setEdema(""); setLpp(""); setDistensao(""); setCb(""); setCp(""); },
+      onSuccess: () => { setEstado(null); setGravidade(null); setNivel(null); setKcalKg(null); setPtnGKg(null); setDiag(""); setConduta(""); setDeplecao(""); setEdema(""); setLpp(""); setDistensao(""); setAscite(""); setIctericia(""); setOutrosEx(""); setCb(""); setCp(""); },
     });
   };
 
@@ -430,12 +434,16 @@ function Avaliacao(props: {
               <div><Label className="text-xs">Altura (cm)</Label><Input inputMode="decimal" value={altura} onChange={(e) => setAltura(e.target.value)} /></div>
               <div><Label className="text-xs">CB (cm)</Label><Input inputMode="decimal" value={cb} onChange={(e) => setCb(e.target.value)} /></div>
               <div><Label className="text-xs">CP (cm)</Label><Input inputMode="decimal" value={cp} onChange={(e) => setCp(e.target.value)} /></div>
+              <div><Label className="text-xs">Início da TN</Label><Input type="date" max={dataLocal(agora)} value={inicioTn} onChange={(e) => setInicioTn(e.target.value)} /></div>
             </div>
             <p className="text-sm">IMC <b>{antro.imc ? `${fmt(antro.imc)} kg/m²` : "—"}</b>{antro.classificacaoImc ? ` (${antro.classificacaoImc})` : ""} · Peso ideal <b>{fmt(antro.pesoIdeal, " kg")}</b> <span className={cn("ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold", ORIGEM_COR["Calculado"])}>Calculado</span></p>
-            <Grupo titulo="Depleção muscular">{EXAME_FISICO["depleção"].map((x) => <Pill key={x} on={deplecao === x} onClick={() => setDeplecao(x)}>{x}</Pill>)}</Grupo>
+            <Grupo titulo="Depleção de gordura e massa muscular">{EXAME_FISICO["depleção"].map((x) => <Pill key={x} on={deplecao === x} onClick={() => setDeplecao(x)}>{x}</Pill>)}</Grupo>
             <Grupo titulo="Edema">{EXAME_FISICO.edema.map((x) => <Pill key={x} on={edema === x} onClick={() => setEdema(x)}>{x}</Pill>)}</Grupo>
             <Grupo titulo="LPP sacral">{EXAME_FISICO.lpp.map((x) => <Pill key={x} on={lpp === x} onClick={() => setLpp(x)}>{x}</Pill>)}</Grupo>
             <Grupo titulo="Distensão abdominal">{["Não", "Sim"].map((x) => <Pill key={x} on={distensao === x} onClick={() => setDistensao(x)}>{x}</Pill>)}</Grupo>
+            <Grupo titulo="Ascite">{["Ausente", "Presente"].map((x) => <Pill key={x} on={ascite === x} onClick={() => setAscite(x)}>{x}</Pill>)}</Grupo>
+            <Grupo titulo="Icterícia">{["Ausente", "Presente"].map((x) => <Pill key={x} on={ictericia === x} onClick={() => setIctericia(x)}>{x}</Pill>)}</Grupo>
+            <div><Label className="text-xs">Outros achados</Label><Input value={outrosEx} onChange={(e) => setOutrosEx(e.target.value)} /></div>
           </section>
 
           <section className="space-y-3 rounded-lg border border-border bg-card p-4">

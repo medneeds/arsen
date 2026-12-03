@@ -279,9 +279,11 @@ export interface MonitoramentoRow {
   glicemias?: unknown;
   tgi?: unknown;
   dieta?: unknown;
+  pausas?: unknown;
 }
 
-export interface PontoCurva { data: string; kcalPct: number | null; ptnPct: number | null; infundidoMl: number | null; glicemiaMax: number | null; residuoMl: number | null; jejum: boolean; confirmado: boolean }
+export interface PontoCurva { data: string; kcalPct: number | null; ptnPct: number | null; infundidoMl: number | null; glicemiaMax: number | null; residuoMl: number | null; jejum: boolean; confirmado: boolean;
+  prescritoMl: number | null; vazaoMlH: number | null; pausasH: number; motivosPausa: string[] }
 
 export function curvaEvolutiva(rows: MonitoramentoRow[], ultimosDias = 14): PontoCurva[] {
   return [...rows]
@@ -290,7 +292,8 @@ export function curvaEvolutiva(rows: MonitoramentoRow[], ultimosDias = 14): Pont
     .map((r) => {
       const g = (r.glicemias ?? {}) as { max?: number | null };
       const t = (r.tgi ?? {}) as { residuoMl?: number | null };
-      const d = (r.dieta ?? {}) as { modalidade?: string };
+      const d = (r.dieta ?? {}) as { modalidade?: string; volumeDiaMl?: number | null; vazaoMlH?: number | null };
+      const ps = (Array.isArray(r.pausas) ? r.pausas : []) as Pausa[];
       return {
         data: r.data,
         kcalPct: r.adequacao_pct ?? null,
@@ -300,6 +303,10 @@ export function curvaEvolutiva(rows: MonitoramentoRow[], ultimosDias = 14): Pont
         residuoMl: typeof t.residuoMl === "number" ? t.residuoMl : null,
         jejum: d.modalidade === "zero",
         confirmado: r.status === "confirmado",
+        prescritoMl: typeof d.volumeDiaMl === "number" ? d.volumeDiaMl : null,
+        vazaoMlH: typeof d.vazaoMlH === "number" ? d.vazaoMlH : null,
+        pausasH: horasPausadas(ps),
+        motivosPausa: [...new Set(ps.map((p) => p.motivo).filter(Boolean))],
       };
     });
 }

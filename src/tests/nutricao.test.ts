@@ -112,12 +112,15 @@ test("NUT-AVA: corpo do impresso com a linha gravada, ausente vira traco, escapa
     via: "Enteral", dieta_prescrita: "SNE <contínua>", diagnostico_nutricional: "Desnutrição não grave · doença aguda", conduta: "Progredir vazão", registrado_por_nome: "Nutri Teste",
   };
   const html = buildAvaliacaoNutricionalBody(av, [{ data: "2026-11-25", status: "confirmado", volume_infundido_ml: 1180, kcal_ofertada: 1180, ptn_ofertada_g: 67, adequacao_pct: 66, adequacao_ptn_pct: 62 }]);
-  assert.ok(html.includes("<b>6</b> — com risco nutricional"));
-  assert.ok(html.includes("Sim (+1) · 72 anos"));
-  assert.ok(html.includes("GET <b>1.800 kcal</b>"));
+  assert.ok(html.includes("<td><b>6</b></td><td><b>Com risco nutricional</b></td>"));
+  assert.ok(html.includes("<td><b>1</b> · 72 anos</td>"), "idade >= 70 pontua 1");
+  assert.ok(html.includes("<b>1.800 kcal</b> (25 kcal/kg)"));
+  assert.ok(html.includes("<b>108 g</b> (1,5 g/kg/dia)"));
   assert.ok(html.includes("SNE &lt;contínua&gt;"), "escapa HTML da prescricao");
-  assert.ok(html.includes("02/12/2026"));
-  assert.ok(html.includes("<td>66%</td>"));
+  assert.ok(html.includes("reavaliar até 02/12"));
+  assert.ok(html.includes("1,70 m"));
+  assert.ok(html.includes("<td>66 / 62</td>"), "meta kcal / ptn no monitoramento");
+  for (const sec of ["1. Triagem", "2. Nível", "3. Exame", "4. Diagnóstico", "5. Monitoramento", "6. Conduta"]) assert.ok(html.includes(sec), sec);
   assert.ok(html.includes("<th>LPP sacral</th><td>—</td>"), "campo ausente sai como traco");
   assert.ok(!html.includes("ANULADA"));
   assert.ok(buildAvaliacaoNutricionalBody({ ...av, anulado_em: "x", motivo_anulacao: "Paciente errado" }).includes("AVALIAÇÃO ANULADA — Paciente errado"));

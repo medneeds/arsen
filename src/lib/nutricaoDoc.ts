@@ -27,42 +27,56 @@ export function buildAvaliacaoNutricionalBody(a: AvaliacaoDoc, monit: Monitorame
   const linha = (k: string, val: string) => `<tr><th>${esc(k)}</th><td>${val}</td></tr>`;
   const sec = (t: string, corpo: string) => `<section class="na-sec"><h4>${esc(t)}</h4>${corpo}</section>`;
 
-  const nrs = `<table class="na-kv">${[
-    linha("Estado nutricional", typeof n.estado === "number" ? `${n.estado} — ${esc(NRS_ESTADO[n.estado] ?? "")}` : "—"),
-    linha("Gravidade da doença", typeof n.gravidade === "number" ? `${n.gravidade} — ${esc(NRS_GRAVIDADE[n.gravidade] ?? "")}` : "—"),
-    linha("Idade ≥ 70 anos", n.idade70 ? `Sim (+1) · ${nf(n.idade ?? null)} anos` : `Não${typeof n.idade === "number" ? ` · ${n.idade} anos` : ""}`),
-    linha("Escore NRS-2002", a.nrs_escore === null ? "—" : `<b>${a.nrs_escore}</b> — ${a.nrs_escore >= 3 ? "com risco nutricional" : "sem risco (retriar em 7 dias)"}`),
-    linha("Nível de assistência", v(nivel)),
-    linha("Próxima reavaliação", dmy(a.proxima_reavaliacao)),
-  ].join("")}</table>`;
+  const anx = an as typeof an & { inicio_tn?: string | null };
+  const exx = ex as typeof ex & { ascite?: string | null; ictericia?: string | null };
+  const risco = a.nrs_escore === null ? "—" : a.nrs_escore >= 3 ? "Com risco nutricional" : "Sem risco (retriar em 7 dias)";
 
-  const antro = `<table class="na-kv">${[
+  // 1. NRS 2002 — mesma disposicao do modelo: componentes, escore, resultado
+  const s1 = `<table class="na-grid"><thead><tr><th>Estado nutricional</th><th>Gravidade da doença</th><th>Idade ≥ 70</th><th>Escore</th><th>Resultado</th></tr></thead><tbody><tr>
+    <td>${typeof n.estado === "number" ? `<b>${n.estado}</b> · ${esc(NRS_ESTADO[n.estado] ?? "")}` : "—"}</td>
+    <td>${typeof n.gravidade === "number" ? `<b>${n.gravidade}</b> · ${esc(NRS_GRAVIDADE[n.gravidade] ?? "")}` : "—"}</td>
+    <td><b>${n.idade70 ? 1 : 0}</b>${typeof n.idade === "number" ? ` · ${n.idade} anos` : ""}</td>
+    <td><b>${a.nrs_escore ?? "—"}</b></td><td><b>${esc(risco)}</b></td></tr></tbody></table>`;
+
+  // 2. Nivel de assistencia e antropometria
+  const s2 = `<table class="na-kv">${[
+    linha("Nível de assistência", nivel ? `${esc(nivel)}${a.proxima_reavaliacao ? ` · reavaliar até ${dmy(a.proxima_reavaliacao).slice(0, 5)}` : ""}` : "—"),
     linha("Peso", an.peso_kg ? `${nf(an.peso_kg, " kg")}${an.peso_origem ? ` (${esc(an.peso_origem)})` : ""}` : "—"),
-    linha("Altura", nf(an.altura_cm ?? null, " cm")),
-    linha("IMC", an.imc ? `${nf(an.imc, " kg/m²")}${an.classificacao ? ` · ${esc(an.classificacao)}` : ""}` : "—"),
-    linha("Peso ideal (IMC 22)", nf(an.peso_ideal ?? null, " kg")),
-    linha("Circunferência do braço", nf(an.cb_cm ?? null, " cm")),
-    linha("Circunferência da panturrilha", nf(an.cp_cm ?? null, " cm")),
+    linha("Altura", an.altura_cm ? `${(Number(an.altura_cm) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m` : "—"),
+    linha("IMC · Peso ideal", `${nf(an.imc ?? null, " kg/m²")}${an.classificacao ? ` (${esc(an.classificacao)})` : ""} · ${nf(an.peso_ideal ?? null, " kg")}`),
+    linha("CB · CP", `${nf(an.cb_cm ?? null, " cm")} · ${nf(an.cp_cm ?? null, " cm")}`),
+    linha("Início da TN", dmy(anx.inicio_tn ?? null)),
   ].join("")}</table>`;
 
-  const exame = `<table class="na-kv">${[
-    linha("Depleção muscular", v(ex.deplecao)), linha("Edema", v(ex.edema)), linha("LPP sacral", v(ex.lpp)), linha("Distensão abdominal", v(ex.distensao)),
-    ...(ex.observacao ? [linha("Observação", v(ex.observacao))] : []),
+  // 3. Exame fisico
+  const s3 = `<table class="na-kv">${[
+    linha("Depleção de gordura e massa muscular", v(ex.deplecao)), linha("Edema", v(ex.edema)), linha("LPP sacral", v(ex.lpp)),
+    linha("Ascite · Icterícia", `${v(exx.ascite)} · ${v(exx.ictericia)}`), linha("Distensão abdominal", v(ex.distensao)), linha("Outros", v(ex.observacao)),
   ].join("")}</table>`;
 
-  const nec = `<table class="na-kv">${[
-    linha("Peso usado no cálculo", nf(a.peso_usado_kg, " kg")),
-    linha("Energia", a.meta_kcal_kg ? `${nf(a.meta_kcal_kg)} kcal/kg/dia · GET <b>${nf(a.get_kcal, " kcal")}</b>` : "—"),
-    linha("Proteína", a.meta_ptn_g_kg ? `${nf(a.meta_ptn_g_kg)} g/kg/dia · <b>${nf(a.meta_ptn_g, " g")}</b>` : "—"),
-    linha("Via", v(a.via)),
-    linha("Dieta prescrita (prescrição médica)", v(a.dieta_prescrita)),
+  // 4. Diagnostico e necessidades
+  const s4 = `<table class="na-kv">${[
+    linha("Diagnóstico", `<b>${v(a.diagnostico_nutricional)}</b>`),
+    linha("GET", a.get_kcal ? `<b>${nf(a.get_kcal, " kcal")}</b> (${nf(a.meta_kcal_kg)} kcal/kg)` : "—"),
+    linha("Necessidade proteica", a.meta_ptn_g ? `<b>${nf(a.meta_ptn_g, " g")}</b> (${a.meta_ptn_g_kg === null ? "—" : Number(a.meta_ptn_g_kg).toLocaleString("pt-BR", { minimumFractionDigits: 1 })} g/kg/dia)` : "—"),
+    linha("Peso de referência", a.peso_usado_kg ? `${nf(a.peso_usado_kg, " kg")}${an.peso_origem ? ` · ${esc(an.peso_origem)}` : ""}` : "—"),
+    linha("Via · dieta prescrita", `${v(a.via)} · ${v(a.dieta_prescrita)}`),
   ].join("")}</table>`;
 
+  // 5. Monitoramento em TN: linhas = itens, colunas = ultimos 7 dias
   const curva = curvaEvolutiva(monit, 7);
-  const tab = curva.length
-    ? `<table class="na-grid"><thead><tr><th>Dia</th><th>Infundido</th><th>% kcal</th><th>% proteína</th><th>Resíduo</th><th>Glicemia máx.</th><th>Situação</th></tr></thead><tbody>${
-        curva.map((p) => `<tr><td>${dmy(p.data).slice(0, 5)}</td><td>${p.jejum ? "Jejum" : nf(p.infundidoMl, " mL")}</td><td>${nf(p.kcalPct, "%")}</td><td>${nf(p.ptnPct, "%")}</td><td>${nf(p.residuoMl, " mL")}</td><td>${nf(p.glicemiaMax)}</td><td>${p.confirmado ? "Confirmado" : "Rascunho"}</td></tr>`).join("")
-      }</tbody></table>`
+  const cel = (f: (p: (typeof curva)[number]) => string) => curva.map((p) => `<td>${f(p)}</td>`).join("");
+  const s5 = curva.length
+    ? `<table class="na-grid"><thead><tr><th class="na-item">Item</th>${curva.map((p) => `<th>${dmy(p.data).slice(0, 5)}</th>`).join("")}</tr></thead><tbody>
+      <tr><th class="na-item">Enteral prescrito (mL)</th>${cel((p) => nf(p.prescritoMl))}</tr>
+      <tr><th class="na-item">Enteral infundido (mL)</th>${cel((p) => (p.jejum ? "Zero" : nf(p.infundidoMl)))}</tr>
+      <tr><th class="na-item">Gotejamento (mL/h)</th>${cel((p) => nf(p.vazaoMlH))}</tr>
+      <tr><th class="na-item">Resíduo gástrico (mL)</th>${cel((p) => nf(p.residuoMl))}</tr>
+      <tr><th class="na-item">Zero / pausas (motivo · tempo)</th>${cel((p) => (p.pausasH > 0 ? `${esc(p.motivosPausa.join(", ") || "Pausa")} · ${nf(p.pausasH)}h` : p.jejum ? "Jejum" : "—"))}</tr>
+      <tr><th class="na-item">Meta kcal / ptn (%)</th>${cel((p) => `${nf(p.kcalPct)} / ${nf(p.ptnPct)}`)}</tr>
+      <tr><th class="na-item">Glicemia máx.</th>${cel((p) => nf(p.glicemiaMax))}</tr>
+      <tr><th class="na-item">Situação</th>${cel((p) => (p.confirmado ? "Conf." : "Rasc."))}</tr>
+    </tbody></table>`
     : `<p class="na-p">Sem monitoramento registrado.</p>`;
 
   const anul = a.anulado_em ? `<div class="na-anulada">AVALIAÇÃO ANULADA — ${v(a.motivo_anulacao)}</div>` : "";
@@ -70,11 +84,11 @@ export function buildAvaliacaoNutricionalBody(a: AvaliacaoDoc, monit: Monitorame
   const meta = `<div class="na-meta">${a.tipo === "reavaliacao" ? "Reavaliação" : "Avaliação inicial"} em ${isNaN(quando.getTime()) ? "—" : esc(quando.toLocaleString("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }))} · ${v(a.registrado_por_nome)}</div>`;
 
   return `${anul}${meta}
-    <div class="na-cols">${sec("Triagem de risco nutricional (NRS-2002)", nrs)}${sec("Antropometria", antro)}</div>
-    <div class="na-cols">${sec("Exame físico", exame)}${sec("Necessidades e terapia", nec)}</div>
-    ${sec("Diagnóstico nutricional", `<p class="na-p"><b>${v(a.diagnostico_nutricional)}</b></p>`)}
-    ${sec("Conduta", `<p class="na-p">${v(a.conduta)}</p>`)}
-    ${sec("Monitoramento dos últimos dias (% da meta)", tab)}`;
+    ${sec("1. Triagem de risco nutricional · NRS 2002", s1)}
+    <div class="na-cols">${sec("2. Nível de assistência e antropometria", s2)}${sec("3. Exame físico", s3)}</div>
+    ${sec("4. Diagnóstico nutricional e necessidades", s4)}
+    ${sec("5. Monitoramento em terapia nutricional", s5)}
+    ${sec("6. Conduta", `<p class="na-p">${v(a.conduta)}</p>`)}`;
 }
 
 export const AVALIACAO_NUTRICIONAL_STYLES = `
@@ -90,4 +104,5 @@ export const AVALIACAO_NUTRICIONAL_STYLES = `
   .na-grid { width: 100%; border-collapse: collapse; font-size: 8pt; }
   .na-grid th, .na-grid td { border: .5pt solid #cbd5e1; padding: 1.5pt 3pt; text-align: center; }
   .na-grid th { background: #f1f5f9; }
+  .na-grid th.na-item { text-align: left; width: 26%; }
 `;
