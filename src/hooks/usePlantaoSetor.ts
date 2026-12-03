@@ -124,7 +124,7 @@ export function usePlantaoSetor(ids: string[], janela: ValidityWindow, turno: Tu
     if (!chave) return;
     const filtro = `internacao_id=in.(${chave})`;
     let ch = supabase.channel(`plantao-${Math.random().toString(36).slice(2, 10)}`);
-    for (const table of ["aprazamentos", "administracoes", "sinais_vitais", "balanco_hidrico_lancamentos", "balanco_hidrico_fechamentos", "plantao_leitos", "prescricoes", "anotacoes_enfermagem", "classificacoes_cuidado"]) {
+    for (const table of ["aprazamentos", "administracoes", "sinais_vitais", "balanco_hidrico_lancamentos", "balanco_hidrico_fechamentos", "plantao_leitos", "prescricoes", "anotacoes_enfermagem", "classificacoes_cuidado", "bundle_pav_registros"]) {
       ch = ch.on("postgres_changes", { event: "*", schema: "public", table, filter: filtro }, () => {
         qc.invalidateQueries({ queryKey: ["plantao-setor"] });
       });
