@@ -33,6 +33,7 @@ import {
 import { CultureRequestDialog } from "@/components/CultureRequestDialog";
 import { printCultureRequest, type CultureRequestData } from "@/components/PrintableCultureRequest";
 import { categoriasDaAba } from "@/lib/culturaSolicitacao";
+import { RegulacaoEtapaChip } from "@/components/regulacao/RegulacaoEtapaChip";
 import { RegulacaoExternaWizard } from "@/components/regulacao/RegulacaoExternaWizard";
 import { printRegulacaoExterna } from "@/lib/printRegulacaoExterna";
 import type { RegulacaoExternaData } from "@/lib/regulacaoExterna";
@@ -4112,6 +4113,9 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult, on
               ))}
               {items.length > 6 && <Badge variant="secondary" className="text-xs">+{items.length - 6}</Badge>}
             </div>
+            {(request as { document_payload?: { kind?: string } }).document_payload?.kind === "regulacao_externa" && (
+              <RegulacaoEtapaChip solicitacaoId={request.id} />
+            )}
             {showResult && request.results && (
               <div className="mt-2 p-2 bg-muted/30 rounded-lg text-xs text-foreground whitespace-pre-wrap line-clamp-3">
                 {request.results}
