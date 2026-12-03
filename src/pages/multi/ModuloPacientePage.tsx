@@ -6,12 +6,13 @@ import { ModulePatientStrip } from "@/components/multi/ModulePatientStrip";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePesoReferencia } from "@/hooks/usePesoReferencia";
 import { NutricaoPaciente } from "@/components/nutricao/NutricaoPaciente";
+import { FisioPaciente } from "@/components/fisioterapia/FisioPaciente";
 import { canWriteModule, getMultiModule, visibleMultiModules, type MultiModuleKey } from "@/config/multiModules";
 
 /** O que cada modulo vai receber nas proximas etapas (mostrado enquanto em construcao). */
 const ROADMAP: Record<MultiModuleKey, string[]> = {
   nutricao: [],
-  fisioterapia: ["Evolução com procedimento SIGTAP", "Bundle PAV por turno", "Dias de VM a partir dos dispositivos", "PDF Norma Zero FIS-EVO"],
+  fisioterapia: [],
   enfermagem: ["Prescrição de enfermagem com checagem de cuidados", "Dispositivos no SBAR (tabela de dispositivos)"],
 };
 
@@ -47,6 +48,13 @@ export default function ModuloPacientePage({ moduleKey }: { moduleKey: MultiModu
           <NutricaoPaciente
             patientId={patientId}
             podeRegistrar={podeRegistrar}
+            base={{ name: searchParams.get("patientName"), bed: searchParams.get("patientBed"), sector: searchParams.get("patientSector") }}
+          />
+        ) : moduleKey === "fisioterapia" ? (
+          <FisioPaciente
+            patientId={patientId}
+            podeRegistrar={podeRegistrar}
+            podeBundle={podeRegistrar || role === "enfermeiro"}
             base={{ name: searchParams.get("patientName"), bed: searchParams.get("patientBed"), sector: searchParams.get("patientSector") }}
           />
         ) : (

@@ -359,6 +359,108 @@ export type Database = {
           },
         ]
       }
+      bundle_pav_registros: {
+        Row: {
+          id: string
+          internacao_id: string
+          data: string
+          turno: string
+          itens: Json
+          conforme: number
+          total: number
+          registrado_por: string
+          registrado_por_nome: string | null
+          criado_em: string
+          atualizado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data: string
+          turno: string
+          itens: Json
+          conforme?: number
+          total?: number
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data?: string
+          turno?: string
+          itens?: Json
+          conforme?: number
+          total?: number
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Relationships: []
+      }
+      evolucoes_fisioterapia: {
+        Row: {
+          id: string
+          internacao_id: string
+          data_hora: string
+          turno: string
+          avaliacao: Json | null
+          ventilacao: Json | null
+          condutas: Json | null
+          procedimentos_sigtap: string[]
+          texto_gerado: string | null
+          status: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          doc_code: string | null
+          anulado_em: string | null
+          anulado_por: string | null
+          motivo_anulacao: string | null
+          criado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data_hora: string
+          turno: string
+          avaliacao?: Json | null
+          ventilacao?: Json | null
+          condutas?: Json | null
+          procedimentos_sigtap?: string[]
+          texto_gerado?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data_hora?: string
+          turno?: string
+          avaliacao?: Json | null
+          ventilacao?: Json | null
+          condutas?: Json | null
+          procedimentos_sigtap?: string[]
+          texto_gerado?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Relationships: []
+      }
       avaliacoes_nutricionais: {
         Row: {
           id: string

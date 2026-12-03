@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useDepartment } from "@/contexts/DepartmentContext";
 import { usePatients } from "@/hooks/usePatients";
 import { NutricaoLista } from "@/components/nutricao/NutricaoLista";
+import { FisioMapa } from "@/components/fisioterapia/FisioMapa";
 import { getMultiModule, visibleMultiModules, MEU_PLANTAO_PATH, type MultiModuleKey } from "@/config/multiModules";
 
 /**
@@ -62,6 +63,11 @@ export default function ModuloSetorPage({ moduleKey, meuPlantao = false }: { mod
           <div className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">Nenhum leito ocupado neste setor.</div>
         ) : moduleKey === "nutricao" && !meuPlantao ? (
           <NutricaoLista
+            pacientes={ocupados.map((p) => ({ id: p.id, bedNumber: p.bedNumber ?? null, name: p.name, age: p.age ?? null }))}
+            onAbrir={(x) => { const p = ocupados.find((o) => o.id === x.id); if (p) abrir(p); }}
+          />
+        ) : moduleKey === "fisioterapia" && !meuPlantao ? (
+          <FisioMapa
             pacientes={ocupados.map((p) => ({ id: p.id, bedNumber: p.bedNumber ?? null, name: p.name, age: p.age ?? null }))}
             onAbrir={(x) => { const p = ocupados.find((o) => o.id === x.id); if (p) abrir(p); }}
           />
