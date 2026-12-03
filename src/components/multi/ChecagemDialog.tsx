@@ -16,7 +16,8 @@ const fmtHora = (d: Date) => { const p = fortalezaParts(d); return `${pad(p.hour
 
 export interface AlvoChecagem {
   internacaoId: string;
-  prescricaoId: string;
+  /** origem: prescricao medica OU de enfermagem (etapa 4e) */
+  prescricaoId: string | null;
   /** horario aprazado; null = dose S/N/avulsa */
   apz: AprazamentoRow | null;
   item: ItemAprazavel | null;
@@ -74,7 +75,8 @@ export function ChecagemDialog({
     acoes.checar.mutate({
       internacaoId: alvo.internacaoId,
       aprazamentoId: apz?.id ?? null,
-      prescricaoId: apz?.prescricao_id ?? alvo.prescricaoId,
+      prescricaoId: apz ? apz.prescricao_id : alvo.prescricaoId,
+      prescricaoEnfermagemId: apz ? apz.prescricao_enfermagem_id ?? null : item?.prescricaoEnfermagemId ?? null,
       itemId: apz?.item_id ?? item!.itemId,
       itemNome: apz?.item_nome ?? item!.nome,
       status,

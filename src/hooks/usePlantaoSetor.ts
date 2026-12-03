@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { AprazamentoRow, AdministracaoRow, PrescricaoAtiva } from "@/hooks/useAprazamento";
 import type { SinaisVitaisRow, Turno } from "@/lib/plantaoEnfermagem";
 import { itensAprazaveis, type ItemAprazavel } from "@/lib/aprazamentoItens";
+import { itensDaPrescricaoEnfermagem, type PrescricaoEnfermagemRow } from "@/lib/prescricaoEnfermagem";
 import { itensSemAprazamento, resumoLeito, type DoseFila, type ResumoLeito, type SituacaoBH } from "@/lib/plantaoEnfermagem";
 import type { ValidityWindow } from "@/lib/prescriptionValidity";
 import type { Periodo } from "@/lib/fluidBalance";
@@ -46,6 +47,8 @@ export interface DadosSetor {
   fechamentosAnteriores: Map<string, BhFechRow>;
   lancamentosTurno: BhLancTurnoRow[];
   plantao: PlantaoLeitoRow[];
+  /** prescricao de enfermagem ativa (etapa 4e); vazio se a tabela nao existir */
+  prescricoesEnfermagem: PrescricaoEnfermagemRow[];
 }
 
 const HOUR_MS = 3_600_000;
@@ -83,6 +86,8 @@ export function usePlantaoSetor(ids: string[], janela: ValidityWindow, turno: Tu
         supabase.from("classificacoes_cuidado").select("id, internacao_id, data, escore, categoria, respostas, registrado_por_nome, atualizado_em").in("internacao_id", lista).eq("data", hojeLocal),
       ]);
       for (const r of [presc, apz, adm, ssvv, fech, lanc, pl, anot, fug]) if (r.error) throw r.error;
+      // migration 4e pode nao estar aplicada: sem a tabela, segue sem a prescricao de enfermagem
+      const penf = await supabase.from("prescricoes_enfermagem").select("*").in("internacao_id", lista).is("suspenso_em", null);
       const fugulinHoje = new Map<string, FugulinRow>();
       for (const f of (fug.data ?? []) as FugulinRow[]) fugulinHoje.set(f.internacao_id, f);
       const prescricoes = new Map<string, PrescricaoAtiva>();
@@ -103,6 +108,7 @@ export function usePlantaoSetor(ids: string[], janela: ValidityWindow, turno: Tu
         fechamentosAnteriores,
         lancamentosTurno: ((lanc.data ?? []) as BhLancTurnoRow[]).map((l) => ({ ...l, volume_ml: Number(l.volume_ml) })),
         plantao: (pl.data ?? []) as PlantaoLeitoRow[],
+        prescricoesEnfermagem: penf.error ? [] : (penf.data ?? []) as PrescricaoEnfermagemRow[],
       };
     },
   });
@@ -118,7 +124,13 @@ export function usePlantaoSetor(ids: string[], janela: ValidityWindow, turno: Tu
       });
     }
     ch.subscribe();
-    return () => { supabase.removeChannel(ch); };
+    // canal separado: se a tabela da etapa 4e faltar, o erro nao derruba o canal principal
+    const chEnf = supabase.channel(`plantao-enf-${Math.random().toString(36).slice(2, 10)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "prescricoes_enfermagem", filter: filtro }, () => {
+        qc.invalidateQueries({ queryKey: ["plantao-setor"] });
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(ch); supabase.removeChannel(chEnf); };
   }, [chave, qc]);
 
   return { dados: q.data ?? null, carregando: q.isLoading, erro: q.error as Error | null };
@@ -207,7 +219,9 @@ export interface LeitoEnfermagem {
 
 export function derivarLeito(dados: DadosSetor, internacaoId: string, agora: Date, janela: ValidityWindow, janelaAtual: boolean, turnoInicio: Date = new Date(agora.getTime() - 12 * HOUR_MS)): LeitoEnfermagem {
   const presc = dados.prescricoes.get(internacaoId) ?? null;
-  const itens = presc ? itensAprazaveis(presc.itens, agora) : [];
+  const itens = presc
+    ? [...itensAprazaveis(presc.itens, agora), ...itensDaPrescricaoEnfermagem((dados.prescricoesEnfermagem ?? []).filter((r) => r.internacao_id === internacaoId))]
+    : [];
   const horarios = dados.horarios.filter((h) => h.internacao_id === internacaoId);
   const checagens = dados.checagens.filter((c) => c.internacao_id === internacaoId && !c.anulado_em);
   const porApz = new Map(checagens.filter((c) => c.aprazamento_id).map((c) => [c.aprazamento_id as string, c]));

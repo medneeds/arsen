@@ -23,6 +23,8 @@ import {
   type ItemAprazavel, type StatusDose,
 } from "@/lib/aprazamentoItens";
 import { categoriaLabel } from "@/lib/fluidBalance";
+import { itensDaPrescricaoEnfermagem } from "@/lib/prescricaoEnfermagem";
+import { PrescricaoEnfermagemCard } from "@/components/multi/PrescricaoEnfermagemCard";
 import { fortalezaParts } from "@/lib/docPrefixes";
 import { printAprazamento } from "@/lib/printAprazamento";
 import type { LinhaDoc, OcorrenciaDoc } from "@/lib/aprazamentoDoc";
@@ -69,7 +71,11 @@ export default function AprazamentoPage() {
   const apz = useAprazamento(patientId, janela);
   const meuProf = useMeuProfissionalId();
 
-  const itens = useMemo(() => itensAprazaveis(apz.prescricao?.itens, agora), [apz.prescricao, agora]);
+  const penfSemTabela = apz.prescricaoEnfermagem === null;
+  const itens = useMemo(
+    () => [...itensAprazaveis(apz.prescricao?.itens, agora), ...itensDaPrescricaoEnfermagem(apz.prescricaoEnfermagem)],
+    [apz.prescricao, apz.prescricaoEnfermagem, agora],
+  );
   const itemPorId = useMemo(() => new Map(itens.map((i) => [i.itemId, i])), [itens]);
   const checagemPorApz = useMemo(() => {
     const m = new Map<string, AdministracaoRow>();
@@ -96,7 +102,7 @@ export default function AprazamentoPage() {
     new Set(itens.map((i) => i.itemId)),
     agora,
   ), [apz.horarios, itens, agora, checagemPorApz]);
-  const prescricaoMudou = !!apz.prescricao && apz.horarios.some((h) => !h.cancelado_em && h.prescricao_id !== apz.prescricao!.id);
+  const prescricaoMudou = !!apz.prescricao && apz.horarios.some((h) => !h.cancelado_em && !!h.prescricao_id && h.prescricao_id !== apz.prescricao!.id);
 
   // ── Escolhas do enfermeiro (por item) ──
   const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});
@@ -128,7 +134,9 @@ export default function AprazamentoPage() {
     if (!apz.prescricao) return;
     const prescricaoId = apz.prescricao.id;
     const linhas: NovoHorario[] = selecionados.flatMap((r) => r.horarios.map((h) => ({
-      prescricaoId, itemId: r.item.itemId, itemNome: r.item.nome, itemResumo: r.item.resumo, horario: h,
+      prescricaoId: r.item.prescricaoEnfermagemId ? null : prescricaoId,
+      prescricaoEnfermagemId: r.item.prescricaoEnfermagemId ?? null,
+      itemId: r.item.itemId, itemNome: r.item.nome, itemResumo: r.item.resumo, horario: h,
       modo: r.modo, motivo: r.motivo, mav: r.item.mav, volumeMl: r.item.volumeMl, bhCategoria: r.item.bhCategoria,
     })));
     apz.aprazar.mutate(linhas, { onSuccess: () => setEscolhas({}) });
@@ -154,7 +162,8 @@ export default function AprazamentoPage() {
   const [cancelando, setCancelando] = useState<string[] | null>(null);
   const abrirChecagem = (h: AprazamentoRow | null, item: ItemAprazavel | null) => {
     if (!patientId || !apz.prescricao) return;
-    setAlvo({ internacaoId: patientId, prescricaoId: h?.prescricao_id ?? apz.prescricao.id, apz: h, item });
+    const enf = h ? !!h.prescricao_enfermagem_id : !!item?.prescricaoEnfermagemId;
+    setAlvo({ internacaoId: patientId, prescricaoId: enf ? null : h?.prescricao_id ?? apz.prescricao.id, apz: h, item });
   };
   const checagemAberta = alvo?.apz ? checagemPorApz.get(alvo.apz.id) ?? null : null;
 
@@ -276,6 +285,7 @@ export default function AprazamentoPage() {
                       <div className="min-w-[14rem] flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground">
                           {r.item.mav && <span className="rounded border border-destructive/60 px-1 text-[10px] font-bold text-destructive">MAV</span>}
+                          {r.item.categoria === "nursing" && <span className="rounded border border-primary/50 px-1 text-[10px] font-semibold text-primary">Enfermagem</span>}
                           {r.item.categoria === "care" && <span className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground">Cuidado</span>}
                           {r.item.nome}
                           {r.item.novoAntibiotico && <span className="rounded bg-primary/10 px-1 text-[10px] font-bold text-primary">ATB novo</span>}
@@ -382,12 +392,24 @@ export default function AprazamentoPage() {
                 ))}
                 {orientacoes.map((i) => (
                   <li key={i.itemId} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-                    <div className="min-w-[14rem] flex-1 text-sm"><span className="font-semibold"><span className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground">Cuidado</span> <span className="ml-1">{i.nome}</span></span><span className="block text-xs text-muted-foreground">{[i.resumo, i.nota ?? "orientação, sem horário a checar"].filter(Boolean).join(" · ")}</span></div>
+                    <div className="min-w-[14rem] flex-1 text-sm"><span className="font-semibold">{i.categoria === "nursing"
+                      ? <span className="rounded border border-primary/50 px-1 text-[10px] font-semibold text-primary">Enfermagem</span>
+                      : <span className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground">Cuidado</span>} <span className="ml-1">{i.nome}</span></span><span className="block text-xs text-muted-foreground">{[i.resumo, i.nota ?? "orientação, sem horário a checar"].filter(Boolean).join(" · ")}</span></div>
                   </li>
                 ))}
               </ul>
             </section>
           )}
+
+          <PrescricaoEnfermagemCard
+            linhas={apz.prescricaoEnfermagem ?? []}
+            semTabela={penfSemTabela}
+            podePrescrever={ehEnfermeiro && ehAtual && !!meuProf}
+            onPrescrever={(p, ok) => meuProf && apz.prescreverEnf.mutate({ p, profissionalId: meuProf }, { onSuccess: ok })}
+            prescrevendo={apz.prescreverEnf.isPending}
+            onSuspender={(id, motivo, ok) => apz.suspenderEnf.mutate({ id, motivo }, { onSuccess: ok })}
+            suspendendo={apz.suspenderEnf.isPending}
+          />
 
           {ocorrencias.length > 0 && (
             <section className="rounded-lg border border-border bg-card">

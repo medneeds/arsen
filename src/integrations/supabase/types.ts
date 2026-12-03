@@ -642,7 +642,8 @@ export type Database = {
           mav: boolean
           motivo: string | null
           motivo_anulacao: string | null
-          prescricao_id: string
+          prescricao_enfermagem_id: string | null
+          prescricao_id: string | null
           realizado_em: string
           registrado_por: string
           registrado_por_nome: string | null
@@ -665,7 +666,8 @@ export type Database = {
           mav?: boolean
           motivo?: string | null
           motivo_anulacao?: string | null
-          prescricao_id: string
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
           realizado_em: string
           registrado_por?: string
           registrado_por_nome?: string | null
@@ -688,7 +690,8 @@ export type Database = {
           mav?: boolean
           motivo?: string | null
           motivo_anulacao?: string | null
-          prescricao_id?: string
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
           realizado_em?: string
           registrado_por?: string
           registrado_por_nome?: string | null
@@ -825,7 +828,8 @@ export type Database = {
           modo: string
           motivo: string | null
           motivo_cancelamento: string | null
-          prescricao_id: string
+          prescricao_enfermagem_id: string | null
+          prescricao_id: string | null
           volume_ml: number | null
         }
         Insert: {
@@ -847,7 +851,8 @@ export type Database = {
           modo: string
           motivo?: string | null
           motivo_cancelamento?: string | null
-          prescricao_id: string
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
           volume_ml?: number | null
         }
         Update: {
@@ -869,7 +874,8 @@ export type Database = {
           modo?: string
           motivo?: string | null
           motivo_cancelamento?: string | null
-          prescricao_id?: string
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
           volume_ml?: number | null
         }
         Relationships: []
@@ -2681,6 +2687,57 @@ export type Database = {
           profissional_id?: string
           profissional_nome?: string | null
           turno_inicio?: string
+        }
+        Relationships: []
+      }
+      prescricoes_enfermagem: {
+        Row: {
+          criado_em: string
+          cuidado: string
+          diagnostico: string | null
+          frequencia: string
+          id: string
+          internacao_id: string
+          motivo_suspensao: string | null
+          observacao: string | null
+          origem: string
+          prescrito_por: string
+          prescrito_por_nome: string | null
+          suspenso_em: string | null
+          suspenso_por: string | null
+          suspenso_por_nome: string | null
+        }
+        Insert: {
+          criado_em?: string
+          cuidado: string
+          diagnostico?: string | null
+          frequencia: string
+          id?: string
+          internacao_id: string
+          motivo_suspensao?: string | null
+          observacao?: string | null
+          origem?: string
+          prescrito_por: string
+          prescrito_por_nome?: string | null
+          suspenso_em?: string | null
+          suspenso_por?: string | null
+          suspenso_por_nome?: string | null
+        }
+        Update: {
+          criado_em?: string
+          cuidado?: string
+          diagnostico?: string | null
+          frequencia?: string
+          id?: string
+          internacao_id?: string
+          motivo_suspensao?: string | null
+          observacao?: string | null
+          origem?: string
+          prescrito_por?: string
+          prescrito_por_nome?: string | null
+          suspenso_em?: string | null
+          suspenso_por?: string | null
+          suspenso_por_nome?: string | null
         }
         Relationships: []
       }

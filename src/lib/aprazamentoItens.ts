@@ -40,6 +40,8 @@ export interface ItemAprazavel {
   mav: boolean;
   /** observacao de exibicao (cuidados): por que o item nao tem grade ou como checar */
   nota: string | null;
+  /** origem prescricao de enfermagem (etapa 4e): grava em prescricao_enfermagem_id */
+  prescricaoEnfermagemId?: string | null;
 }
 
 interface RawItem {
@@ -101,8 +103,8 @@ export interface ClasseCuidado { tipo: TipoAprazamento; mav: boolean; nota: stri
  * entra como dose S/N, sempre MAV, para cada aplicacao ser checada com a
  * indicacao (HGT e unidades). Medidas de controle nao viram checagem horaria.
  */
-export function classificarCuidado(nome: string, frequencia: Frequencia): ClasseCuidado {
-  if (INSULINA_RE.test(nome)) return { tipo: "sn", mav: true, nota: "aplicação conforme HGT: registre a glicemia e as unidades" };
+export function classificarCuidado(nome: string, frequencia: Frequencia, opts: { insulina?: boolean } = {}): ClasseCuidado {
+  if (opts.insulina !== false && INSULINA_RE.test(nome)) return { tipo: "sn", mav: true, nota: "aplicação conforme HGT: registre a glicemia e as unidades" };
   if (OUTRA_EQUIPE_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "executado pela equipe responsável, sem checagem da enfermagem" };
   if (REGISTRO_CONTROLES_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "registrado nos controles (sinais vitais, glicemia, balanço hídrico)" };
   switch (frequencia.tipo) {
