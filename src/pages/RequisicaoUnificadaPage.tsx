@@ -31,6 +31,8 @@ import {
   type SatPrintData, type Product, type WoundClass, type VaccinationStatus,
 } from "@/components/SatRequestDialog";
 import { CultureRequestDialog } from "@/components/CultureRequestDialog";
+import { printCultureRequest, type CultureRequestData } from "@/components/PrintableCultureRequest";
+import { categoriasDaAba } from "@/lib/culturaSolicitacao";
 import { AihFormDialog } from "@/components/AihFormDialog";
 import { OPMEDialog } from "@/components/OPMEDialog";
 
@@ -583,15 +585,11 @@ const RequisicaoUnificadaPage = () => {
     if (!internacaoId) { setRequests([]); return; }
     setLoading(true);
     try {
-      // Algumas categorias agregam sub-fluxos que persistem com categoria própria:
-      //   terapeutico → hemocomponente + sat (diálogos especializados)
-      //   regulacao   → regulacao + transferencia + vaga + externo
-      // A aba precisa buscar TODAS as categorias relacionadas para o rastro aparecer.
-      const CATEGORY_GROUPS: Record<string, string[]> = {
-        terapeutico: ["terapeutico", "hemocomponente", "sat"],
-        regulacao: ["regulacao", "transferencia", "vaga", "externo"],
-      };
-      const categoriesToFetch = CATEGORY_GROUPS[activeCategory] || [activeCategory];
+      // Algumas categorias agregam sub-fluxos que persistem com categoria própria
+      // (laboratorio → + cultura; terapeutico → + hemocomponente, sat; regulacao →
+      // + transferencia, vaga, externo). Fonte única: categoriasDaAba (ARS-01 — a
+      // cultura gravava com categoria "cultura" e a aba Laboratório não a buscava).
+      const categoriesToFetch = categoriasDaAba(activeCategory);
 
       const { data, error } = await supabase
         .from("solicitacoes_exame")
@@ -1973,6 +1971,7 @@ const RequisicaoUnificadaPage = () => {
         patientName={formPatientName}
         patientBed={formPatientBed}
         patientSector={formPatientSector}
+        onSaved={() => { void fetchRequests(); }}
       />
 
       {/* SAT — Soro Antitetânico / IGHAT */}
@@ -4125,6 +4124,25 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult }: 
               */
               const snap = (request as { document_payload?: { kind?: string; data?: Record<string, unknown> } }).document_payload;
               const temLaudoApac = snap?.kind === "apac" && !!snap.data;
+
+              // ARS-01: cultura com snapshot reimprime a propria guia de microbiologia.
+              // Culturas antigas (sem snapshot) seguem pela guia generica abaixo.
+              if (snap?.kind === "cultura" && snap.data) {
+                return (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void printCultureRequest(snap.data as unknown as CultureRequestData);
+                    }}
+                    title="Imprimir solicitação de cultura"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                  </Button>
+                );
+              }
 
               const imprimirGuia = (e: React.MouseEvent) => {
                 e.stopPropagation();
