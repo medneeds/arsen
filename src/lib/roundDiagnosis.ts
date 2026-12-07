@@ -1,7 +1,7 @@
 /**
  * Busca em LOTE o CID (seed) e as hipoteses diagnosticas por internacao, a partir
  * da evolucao/admissao MAIS RECENTE que tenha soap.__cid_primary /
- * __diagnostic_hypotheses (mesma regra do PrintableRound). Usado pelo impresso do
+ * __diagnostic_hypotheses (mesma regra do impresso do round do paciente). Usado pelo impresso do
  * round de setor (folhas multiplas) para preencher o cabecalho sem N requisicoes.
  *
  * Retorna { [internacaoId]: { cid, hypotheses } }. Tolerante a falha: devolve o que
