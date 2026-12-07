@@ -1,7 +1,11 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { resolveSectorCode } from "@/config/sectorCoverage";
 import { ClipboardCheck, Search, Save, Printer, ChevronDown, ChevronRight, User, Calendar, BedDouble, Stethoscope, Target, MessageSquare, CheckCircle2, RefreshCw } from "lucide-react";
-import PrintableRound from "@/components/PrintableRound";
+import { printRoundDocument, type RoundPrintItem } from "@/lib/printRound";
+import { fetchNumerosAtendimento } from "@/lib/internacaoComPaciente";
+import { fetchRoundDiagnosisByInternacao } from "@/lib/roundDiagnosis";
+import { withTimeout } from "@/lib/resolvePatientHeader";
+import { asUuidOrNull } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -346,15 +350,47 @@ export default function RoundPage() {
     }
   };
 
-  const printRef = useRef<HTMLDivElement>(null);
-
-  const handlePrintPDF = () => {
-    if (!selectedPatient || !printRef.current) return;
-    printRef.current.style.display = "block";
-    window.print();
-    setTimeout(() => {
-      if (printRef.current) printRef.current.style.display = "none";
-    }, 500);
+  // Impresso no modelo do painel clinico (printRound): mesmo layout do round de
+  // setor e do round do paciente, com atendimento, CID e hipoteses da evolucao
+  // mais recente, e as marcacoes/metas/observacoes JA PREENCHIDAS desta tela.
+  // Diagnostico: hipotese do soap (mesma fonte dos outros impressos); fallback
+  // para internacoes.hipotese_diagnostica. Teto de tempo: se a consulta pendurar,
+  // imprime com o que tiver.
+  const [printing, setPrinting] = useState(false);
+  const handlePrintPDF = async () => {
+    if (!selectedPatient || printing) return;
+    setPrinting(true);
+    try {
+      const internacaoId = asUuidOrNull(selectedPatient.id);
+      const ids = internacaoId ? [internacaoId] : [];
+      const [atendMap, diagMap] = await Promise.all([
+        withTimeout(fetchNumerosAtendimento(ids), 6000, {} as Record<string, string>),
+        withTimeout(fetchRoundDiagnosisByInternacao(ids), 6000, {} as Awaited<ReturnType<typeof fetchRoundDiagnosisByInternacao>>),
+      ]);
+      const diag = internacaoId ? diagMap[internacaoId] : undefined;
+      const hyp = diag?.hypotheses?.trim();
+      const fallbackDiag = selectedPatient.diagnoses?.trim();
+      const item: RoundPrintItem = {
+        patientName: selectedPatient.name,
+        patientSector: selectedPatient.id.startsWith("manual_") ? selectedPatient.sector : getSectorLabel(selectedPatient.sector),
+        patientBed: selectedPatient.bed_number,
+        patientAge: selectedPatient.age,
+        patientRecord: selectedPatient.record,
+        patientAtendimento: internacaoId ? atendMap[internacaoId] ?? null : null,
+        patientCid: diag?.cid || null,
+        patientDiagnoses: hyp ? [hyp] : fallbackDiag ? [fallbackDiag] : null,
+        roundDate,
+        responses,
+        goals,
+        observations,
+      };
+      printRoundDocument([item], false);
+    } catch (err) {
+      console.error("[RoundPage] falha ao gerar impresso:", err);
+      toast.error("Não foi possível gerar o PDF do round.");
+    } finally {
+      setPrinting(false);
+    }
   };
 
   return (
@@ -379,7 +415,7 @@ export default function RoundPage() {
           />
           {selectedPatient && (
             <>
-              <Button size="sm" variant="outline" onClick={handlePrintPDF} className="text-xs gap-2">
+              <Button size="sm" variant="outline" onClick={handlePrintPDF} disabled={printing} className="text-xs gap-2">
                 <Printer className="h-3.5 w-3.5" />
                 PDF
               </Button>
@@ -663,7 +699,7 @@ export default function RoundPage() {
 
             {/* Footer actions */}
             <div className="flex justify-end gap-2 pb-4">
-              <Button variant="outline" onClick={handlePrintPDF} className="text-xs gap-2">
+              <Button variant="outline" onClick={handlePrintPDF} disabled={printing} className="text-xs gap-2">
                 <Printer className="h-3.5 w-3.5" />
                 Imprimir PDF
               </Button>
@@ -682,23 +718,6 @@ export default function RoundPage() {
         </div>
       )}
 
-      {/* Printable layout */}
-      {selectedPatient && (
-        <PrintableRound
-          ref={printRef}
-          patientName={selectedPatient.name}
-          patientSector={selectedPatient.id.startsWith("manual_") ? selectedPatient.sector : getSectorLabel(selectedPatient.sector)}
-          patientBed={selectedPatient.bed_number}
-          patientAge={selectedPatient.age}
-          patientRecord={selectedPatient.record}
-          patientId={selectedPatient.id}
-          diagnosis={selectedPatient.diagnoses}
-          roundDate={roundDate}
-          responses={responses}
-          goals={goals}
-          observations={observations}
-        />
-      )}
     </div>
   );
 }
