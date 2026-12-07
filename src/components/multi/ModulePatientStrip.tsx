@@ -9,9 +9,10 @@ import { cn } from "@/lib/utils";
  * sub-cabecalho do Monitoramento: leito, nome, setor, nascimento, prontuario,
  * atendimento), ancorado em internacao_id.
  *
- * Duas linhas:
- *  1. identidade do paciente, com a largura inteira, e o rotulo do modulo a direita;
- *  2. indicadores do modulo (ex.: peso de referencia, meta do dia, dieta vigente).
+ * Mesma apresentacao do cabecalho das demais telas (ex.: Requisicoes): nome, e
+ * abaixo setor, idade, nascimento, prontuario e atendimento; rotulo e subtitulo
+ * do modulo a direita. Os indicadores do modulo (ex.: peso de referencia, meta
+ * do dia, dieta vigente) ficam numa faixa propria, abaixo da identidade.
  * Antes os indicadores ficavam na mesma linha da identidade, sem encolher; um
  * valor longo (dieta vigente) espremia e quebrava nome, nascimento e prontuario.
  *
@@ -28,11 +29,13 @@ export interface StripTile {
 export function ModulePatientStrip({
   patientId,
   moduleLabel,
+  moduleSubtitle,
   tiles = [],
   actions,
 }: {
   patientId: string | null;
   moduleLabel: string;
+  moduleSubtitle?: string;
   tiles?: StripTile[];
   actions?: ReactNode;
 }) {
@@ -40,11 +43,13 @@ export function ModulePatientStrip({
     <div className="print:hidden rounded-lg border border-border bg-card/60 px-3 py-3 space-y-3">
       <PatientIdentityBar
         patientId={patientId}
-        inline
         rightSlot={
-          <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground leading-tight">
-            {moduleLabel}
-          </p>
+          <>
+            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground leading-tight">
+              {moduleLabel}
+            </p>
+            {moduleSubtitle && <p className="text-xs text-muted-foreground mt-1">{moduleSubtitle}</p>}
+          </>
         }
       />
       {(tiles.length > 0 || actions) && (
@@ -54,7 +59,10 @@ export function ModulePatientStrip({
               key={t.label}
               title={t.hint}
               className={cn(
-                "min-w-[9rem] max-w-full flex-1 basis-[12rem] rounded-md border px-2.5 py-1.5",
+                "max-w-full rounded-md border px-2.5 py-1.5",
+                // Proporcional ao conteudo: valor curto (peso, meta) fica do
+                // tamanho do texto; valor longo (dieta vigente) ocupa o resto.
+                t.value.length > 24 ? "min-w-[12rem] flex-1" : "min-w-[8rem] flex-none",
                 t.tone === "critical" && "border-critical/40 bg-critical-soft",
                 t.tone === "warning" && "border-warning/40 bg-warning-soft",
                 (!t.tone || t.tone === "neutral") && "border-border bg-background",

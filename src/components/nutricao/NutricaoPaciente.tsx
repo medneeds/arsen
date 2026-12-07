@@ -93,7 +93,7 @@ export function NutricaoPaciente({ patientId, podeRegistrar, base }: { patientId
 
   return (
     <div className="space-y-4">
-      <ModulePatientStrip patientId={patientId} moduleLabel="Nutrição" tiles={tiles} />
+      <ModulePatientStrip patientId={patientId} moduleLabel="Nutrição" moduleSubtitle="Avaliação e terapia nutricional" tiles={tiles} />
       <div role="tablist" aria-label="Nutrição" className="flex flex-wrap gap-1 border-b border-border">
         {([["mon", "Monitoramento do dia"], ["aval", "Avaliação / Reavaliação"], ["curva", "Curva evolutiva"]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={aba === k} type="button" onClick={() => setAba(k)}

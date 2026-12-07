@@ -44,12 +44,6 @@ interface PatientIdentityBarProps {
    *    da pessoa atraves dos atendimentos (leito/setor mudam com realocacao).
    */
   scope?: "encounter" | "registry";
-  /**
-   * Nome e dados (setor, idade, nascimento, prontuario, atendimento) numa linha
-   * so, quebrando apenas se faltar largura. Usado pela faixa dos modulos multi,
-   * que poe os indicadores do modulo numa segunda linha.
-   */
-  inline?: boolean;
 }
 
 function formatBirth(bd: string | null | undefined): string {
@@ -64,7 +58,7 @@ function formatBirth(bd: string | null | undefined): string {
   }
 }
 
-export function PatientIdentityBar({ patientId, patientRegistryId, rightSlot, className, scope = "encounter", inline = false }: PatientIdentityBarProps) {
+export function PatientIdentityBar({ patientId, patientRegistryId, rightSlot, className, scope = "encounter" }: PatientIdentityBarProps) {
   const { patient } = usePatientLive(patientId || null);
   const { currentHospital } = useHospital();
   const ids = usePatientIdentifiers(patientId || null, patient?.name || null, currentHospital?.id || null);
@@ -94,16 +88,13 @@ export function PatientIdentityBar({ patientId, patientRegistryId, rightSlot, cl
             <span className="text-xl font-bold text-primary leading-none mt-0.5">{bed}</span>
           </div>
         )}
-        <div className={cn("min-w-0", inline && "flex flex-wrap items-center gap-y-1")}>
-          <p className={cn(
-            "text-base font-semibold text-foreground uppercase tracking-wide leading-tight",
-            inline ? "pr-3" : "truncate",
-          )}>
+        <div className="min-w-0">
+          <p className="text-base font-semibold text-foreground uppercase tracking-wide leading-tight truncate">
             {name}
           </p>
           {/* Informacoes separadas por divisores finos (mesmo estilo da linha de abas
               do cabecalho): sem caixinhas e sem "·". Cada item e um segmento. */}
-          <div className={cn("flex items-stretch flex-wrap gap-y-1", inline ? "border-l border-border" : "mt-1.5")}>
+          <div className="flex items-stretch flex-wrap mt-1.5 gap-y-1">
             {(registryOnly
               ? [
                   age && <span key="age" className="text-xs font-semibold text-foreground">{age}</span>,
@@ -122,7 +113,7 @@ export function PatientIdentityBar({ patientId, patientRegistryId, rightSlot, cl
               .map((seg, i) => (
                 <div
                   key={i}
-                  className={cn("flex items-center px-3", i === 0 ? (inline ? "" : "pl-0") : "border-l border-border")}
+                  className={cn("flex items-center px-3", i === 0 ? "pl-0" : "border-l border-border")}
                 >
                   {seg}
                 </div>

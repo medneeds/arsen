@@ -62,6 +62,7 @@ export default function ModuloPacientePage({ moduleKey }: { moduleKey: MultiModu
             <ModulePatientStrip
               patientId={patientId}
               moduleLabel={mod.label}
+              moduleSubtitle={mod.key === "enfermagem" ? "Cuidados, aprazamento e balanço hídrico" : undefined}
               tiles={[{ label: "Peso de referência", value: peso.texto, hint: "internacoes.peso_kg — mesma fonte da evolução e dos impressos" }]}
             />
             <div className="flex items-center gap-2 text-xs text-muted-foreground">

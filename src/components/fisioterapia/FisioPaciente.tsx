@@ -145,7 +145,7 @@ export function FisioPaciente({ patientId, podeRegistrar, podeBundle, base }: { 
 
   return (
     <div className="space-y-4">
-      <ModulePatientStrip patientId={patientId} moduleLabel="Fisioterapia" tiles={tiles} />
+      <ModulePatientStrip patientId={patientId} moduleLabel="Fisioterapia" moduleSubtitle="Via aérea, ventilação e reabilitação" tiles={tiles} />
       <div className="flex flex-wrap items-center gap-2">
         <div role="tablist" aria-label="Fisioterapia" className="flex flex-1 flex-wrap gap-1 border-b border-border">
           {([["mapa", "Mapa do turno"], ["evol", "Evolução e procedimento SIGTAP"], ["pav", "Bundle PAV"]] as const).map(([k, l]) => (
