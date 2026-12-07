@@ -380,6 +380,8 @@ export function AppSidebar() {
       ];
     }
     // Equipe Multi: sidebar multiprofissional
+    // Mapa (e Inicio/Painel) ficam so no bloco "Setor Ativo" do topo; o item
+    // "Mapa de Leitos" aqui repetia o mesmo /mapa (Direcao Clinica, 07/12/2026).
     if (accessProfile === "multi") {
       // Capitulo multiprofissional (staging): com a chave ligada, itens reais por
       // papel (definicao unica em config/multiModules). Desligada, menu de antes.
@@ -388,13 +390,11 @@ export function AppSidebar() {
         const itens = multiVisiveis.map((m) => ({ name: m.sectorLabel, link: m.sectorPath, profiles: ["multi"] as string[], badge: "Novo" }));
         if (role === "tecnico" || role === "enfermeiro") itens.unshift({ name: "Meu plantão", link: MEU_PLANTAO_PATH, profiles: ["multi"], badge: "Novo" });
         return [
-          { title: "Mapa de Leitos", icon: LayoutDashboard, link: "/mapa", profiles: ["multi"] },
           { title: "Equipe Multi", icon: HeartPulse, profiles: ["multi"], items: itens },
           { title: "Round Multiprofissional", icon: ClipboardCheck, link: "/round", profiles: ["multi"] },
         ];
       }
       return [
-        { title: "Mapa de Leitos", icon: LayoutDashboard, link: "/mapa", profiles: ["multi"] },
         { title: "Equipe Multi", icon: HeartPulse, profiles: ["multi"], items: [
           { name: "Enfermagem", link: "/mapa", profiles: ["multi"], badge: "Ativo" },
           { name: "Nutrição", link: "/mapa", profiles: ["multi"], badge: "Em breve" },
@@ -432,8 +432,6 @@ export function AppSidebar() {
           ? "Coord. Enfermagem"
           : "Coord. Multi";
       return [
-        { title: "Mapa de Leitos", icon: LayoutDashboard, link: "/mapa", profiles: [accessProfile] },
-        { title: "Painel Clínico", icon: ClipboardCheck, link: "/painel-clinico", profiles: [accessProfile] },
         { title: coordLabel, icon: Shield, profiles: [accessProfile], items: [
           // "Histórico de Paciente" apontava para /global-search, rota inexistente
           // (caía no NotFound). O histórico é aberto pela busca "Buscar Paciente"
