@@ -29,14 +29,24 @@ export function NutricaoLista({ pacientes, onAbrir }: { pacientes: PacienteLista
     refetchInterval: 60_000,
     queryFn: async () => {
       const desde = new Date(Date.now() - 4 * 86_400_000).toISOString().slice(0, 10);
-      const [int, av, mon, pr] = await Promise.all([
+      // Prescricao vigente = a mais recente nao-rascunho por criado_em (mesma regra
+      // de useNutricao). Antes vinham TODAS as prescricoes historicas com itens
+      // (~2 MB para 10 leitos, a cada 60 s) para usar so a primeira de cada
+      // internacao. Agora: lista leve (sem itens) para achar a vigente, e os itens
+      // so dessas.
+      const [int, av, mon, prIdx] = await Promise.all([
         supabase.from("internacoes").select("id, data_entrada").in("id", ids),
         supabase.from("avaliacoes_nutricionais").select("internacao_id, data_hora, proxima_reavaliacao, anulado_em").in("internacao_id", ids).is("anulado_em", null).order("data_hora", { ascending: false }),
         supabase.from("monitoramentos_nutricionais").select("internacao_id, data, adequacao_pct, status").in("internacao_id", ids).gte("data", desde).order("data", { ascending: false }),
-        supabase.from("prescricoes").select("internacao_id, itens, criado_em").in("internacao_id", ids).neq("status", "draft").order("criado_em", { ascending: false }),
+        supabase.from("prescricoes").select("id, internacao_id, criado_em").in("internacao_id", ids).neq("status", "draft").order("criado_em", { ascending: false }),
       ]);
-      for (const r of [int, av, mon, pr]) if (r.error) throw r.error;
+      for (const r of [int, av, mon, prIdx]) if (r.error) throw r.error;
       const primeiro = <T extends { internacao_id: string }>(rows: T[]) => { const m = new Map<string, T>(); for (const r of rows) if (!m.has(r.internacao_id)) m.set(r.internacao_id, r); return m; };
+      const vigentes = [...primeiro((prIdx.data ?? []) as { id: string; internacao_id: string }[]).values()].map((r) => r.id);
+      const pr = vigentes.length
+        ? await supabase.from("prescricoes").select("internacao_id, itens").in("id", vigentes)
+        : { data: [], error: null };
+      if (pr.error) throw pr.error;
       return {
         entrada: new Map(((int.data ?? []) as { id: string; data_entrada: string | null }[]).map((r) => [r.id, r.data_entrada])),
         av: primeiro((av.data ?? []) as { internacao_id: string; data_hora: string; proxima_reavaliacao: string | null }[]),
