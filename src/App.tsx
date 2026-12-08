@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { Routes, Route, Navigate, useSearchParams, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { homeDoPapel } from "@/config/multiModules";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/MainLayout";
 import { IpRestricted } from "@/components/IpRestricted";
@@ -158,6 +159,11 @@ function ProfileHomeRedirect() {
   if (rawProfile === "nir") return <Navigate to="/nir" replace />;
   if (rawProfile === "gestor") return <Navigate to="/painel-gestor" replace />;
   if (rawProfile === "farmacia") return <Navigate to="/validacao-farmaceutica" replace />;
+
+  // Equipe multiprofissional: Inicio e o ambiente do proprio papel (nutricao,
+  // fisioterapia, painel do enfermeiro, Meu plantao), nao o panorama medico.
+  const homeMulti = homeDoPapel(role);
+  if (homeMulti) return <Navigate to={homeMulti} replace />;
 
   // Admin de hospital SEM perfil clinico/operacional ativo → Painel Administrativo.
   if (role === "admin" && (rawProfile === "" || rawProfile === "admin")) {

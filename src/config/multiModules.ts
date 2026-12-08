@@ -82,3 +82,22 @@ export function getMultiModule(key: MultiModuleKey): MultiModuleDef {
 
 /** Rota de setor exclusiva do tecnico de enfermagem. */
 export const MEU_PLANTAO_PATH = "/enfermagem/meu-plantao";
+
+/**
+ * Tela inicial do ambiente de cada papel multiprofissional (Direcao Clinica,
+ * 07/12/2026): ao escolher o setor e no botao Inicio, a equipe vai direto para
+ * o seu ambiente, e nao para o panorama clinico (medico). O Painel clinico
+ * continua acessivel pelo bloco Setor Ativo, para consulta.
+ * null = papel sem ambiente proprio (medico, gestao etc.): segue como antes.
+ */
+const HOME_POR_PAPEL: Record<string, string> = {
+  nutricionista: "/nutricao/lista",
+  fisioterapeuta: "/fisioterapia/mapa",
+  enfermeiro: "/enfermagem/setor",
+  tecnico: MEU_PLANTAO_PATH,
+};
+
+export function homeDoPapel(role: string | null | undefined): string | null {
+  if (!multiModulesEnabled() || !role) return null;
+  return HOME_POR_PAPEL[role] ?? null;
+}

@@ -17,6 +17,7 @@ import {
 } from "@/contexts/DepartmentContext";
 import { isDepartmentLocked, LOCKED_TOOLTIP } from "@/config/lockedSectors";
 import { SECTOR_ROUTES } from "@/config/clinicalSectors";
+import { homeDoPapel } from "@/config/multiModules";
 import { useSectorNavigation } from "@/hooks/useSectorNavigation";
 import { whitelabel } from "@/config/whitelabel";
 import { ArsenMark } from "@/components/brand/ArsenMark";
@@ -37,7 +38,7 @@ import { cn } from "@/lib/utils";
  */
 export default function SectorLauncherPage() {
   const navigate = useNavigate();
-  const { loading: authLoading, signOut, user } = useAuth();
+  const { loading: authLoading, signOut, user, role } = useAuth();
   const { setCurrentDepartment } = useDepartment();
   const [escolhido, setEscolhido] = useState<Department | null>(null);
   // Setores DIRETO DO BANCO NOVO (alas → setores), agrupados por ala — mesma
@@ -75,7 +76,8 @@ export default function SectorLauncherPage() {
     setEscolhido(setor);
     setCurrentDepartment(setor);
     // Deixa o contexto assentar antes de trocar de rota.
-    window.setTimeout(() => navigate(SECTOR_ROUTES[setor] ?? "/"), 120);
+    // Equipe multi vai direto ao ambiente do papel no setor escolhido.
+    window.setTimeout(() => navigate(homeDoPapel(role) ?? SECTOR_ROUTES[setor] ?? "/"), 120);
   };
 
   const { irParaSetorDoPaciente, irParaPaciente } = usePatientSearchNavigation({
