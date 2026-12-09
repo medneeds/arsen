@@ -11,7 +11,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { CheckCircle2, XCircle, Clock, Plus, Loader2 } from "lucide-react";
+import { CheckCircle2, XCircle, Clock, Plus, Loader2, History } from "lucide-react";
+import {
+  aplicarEvento, lerAcompanhamento, proximasAcoes, ENCERRAMENTOS,
+  type EventoRegulacao,
+} from "@/lib/regulacaoAcompanhamento";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SlaBadge } from "@/components/sla/SlaBadge";
@@ -78,33 +82,69 @@ export function NirRequestActions({ requests, typeFilter, defaultRequestType }: 
     });
   };
 
-  // MIGRAÇÃO: regulacoes só tem `status` (sem regulator_id/regulator_name/approved_at/
-  // completed_at/cancellation_reason/canceled_at) → transições gravam apenas o status;
-  // os metadados de transição são DEGRADADOS.
-  const updateStatus = async (id: string, newStatus: string, _extra: Record<string, any> = {}) => {
-    const { error } = await supabase
-      .from("regulacoes")
-      .update({ status: newStatus } as any)
-      .eq("id", id);
-    if (error) {
-      toast({ title: "Erro", description: error.message, variant: "destructive" });
-      return;
-    }
-    toast({ title: `Solicitação ${newStatus}` });
-    refresh();
+  // C1c/ARS-05: transicoes pela linha do tempo (regulacoes.acompanhamento).
+  // Antes gravava so o status e usava "em_analise"/"negada", que o CHECK do banco
+  // recusa (os botoes "Em análise" e "Negar" falhavam). Agora cada acao acrescenta
+  // um evento datado com autor e grava so status validos; codigo SISREG e unidade
+  // de destino vao nas colunas proprias. Leitura fresca + trava otimista em
+  // atualizado_em evitam que dois operadores sobrescrevam a linha do tempo.
+  type ReqNir = { id: string; patient_name?: string; codigo_sisreg?: string | null; destination_sector?: string | null };
+  type LinhaReg = { acompanhamento: unknown; status: string; codigo_sisreg: string | null; unidade_destino: string | null; atualizado_em: string };
+  const [acao, setAcao] = useState<{ req: ReqNir; evento: EventoRegulacao } | null>(null);
+  const [dados, setDados] = useState({ codigoSisreg: "", unidadeDestino: "", motivo: "" });
+  const [verHist, setVerHist] = useState<string | null>(null);
+
+  const abrirAcao = (req: ReqNir, evento: EventoRegulacao) => {
+    setDados({ codigoSisreg: req.codigo_sisreg ?? "", unidadeDestino: req.destination_sector ?? "", motivo: "" });
+    setAcao({ req, evento });
   };
 
-  const approve = (id: string) => updateStatus(id, "aprovada");
-  const complete = (id: string) => updateStatus(id, "concluida");
-  const deny = (id: string) => {
-    // MIGRAÇÃO: motivo da negação sem coluna em regulacoes → apenas confirma e degrada o motivo.
-    const reason = window.prompt("Motivo da negação:") || "";
-    if (!reason.trim()) return;
-    updateStatus(id, "negada");
+  const registrar = async () => {
+    if (!acao || busy) return;
+    setBusy(true);
+    try {
+      const { data: atual, error: e1 } = await supabase
+        .from("regulacoes")
+        .select("acompanhamento, status, codigo_sisreg, unidade_destino, atualizado_em")
+        .eq("id", acao.req.id)
+        .maybeSingle();
+      if (e1 || !atual) throw new Error(e1?.message ?? "Regulação não encontrada");
+      const linha = atual as unknown as LinhaReg;
+      let por: string | null = null;
+      if (user?.id) {
+        const { data: prof } = await supabase.from("profissionais").select("nome").eq("user_id", user.id).maybeSingle();
+        por = (prof as { nome?: string } | null)?.nome ?? user.email ?? null;
+      }
+      const r = aplicarEvento(linha, acao.evento, { ...dados, por, agora: new Date() });
+      if (!r.update) {
+        toast({ title: "Não registrado", description: r.erros.join("; "), variant: "destructive" });
+        return;
+      }
+      const { data: gravado, error } = await supabase
+        .from("regulacoes")
+        .update(r.update as unknown as Record<string, never>)
+        .eq("id", acao.req.id)
+        .eq("atualizado_em", linha.atualizado_em)
+        .select("id");
+      if (error) throw new Error(error.message);
+      if (!gravado || gravado.length === 0) {
+        toast({ title: "Regulação alterada por outro operador", description: "A lista foi atualizada; confira e registre de novo.", variant: "destructive" });
+        refresh();
+        return;
+      }
+      toast({ title: `Registrado: ${acao.evento}` });
+      setAcao(null);
+      refresh();
+    } catch (e) {
+      toast({ title: "Erro ao registrar", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
   };
-  const cancel = (id: string) => {
-    if (!window.confirm("Cancelar esta solicitação?")) return;
-    updateStatus(id, "cancelada");
+
+  const fmt = (iso: string) => {
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? iso : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   };
 
   return (
@@ -149,6 +189,8 @@ export function NirRequestActions({ requests, typeFilter, defaultRequestType }: 
                       {req.origin_sector && <span>De: {sectorLabelFromCode(req.origin_sector)}</span>}
                       {req.destination_sector && <span>→ {req.destination_sector}</span>}
                       {req.cid_primary && <span>· CID {req.cid_primary}</span>}
+                      {req.codigo_sisreg && <span>· SISREG {req.codigo_sisreg}</span>}
+                      {req.etapa && <span>· Etapa: {req.etapa}</span>}
                     </div>
                     {req.reason && <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{req.reason}</p>}
                     {req.clinical_summary && (
@@ -156,42 +198,37 @@ export function NirRequestActions({ requests, typeFilter, defaultRequestType }: 
                     )}
                   </div>
                   <div className="flex flex-col gap-2 shrink-0">
-                    {req.status === "pendente" && (
-                      <>
-                        <Button size="sm" variant="outline" className="h-7 text-xs"
-                          onClick={() => updateStatus(req.id, "em_analise")}>
-                          <Clock className="h-3 w-3 mr-1" /> Em análise
+                    {proximasAcoes(lerAcompanhamento(req.acompanhamento), req.db_status).map((ev) => {
+                      const fim = (ENCERRAMENTOS as readonly string[]).includes(ev);
+                      return (
+                        <Button key={ev} size="sm" className="h-7 text-xs"
+                          variant={ev === "Cancelada" ? "outline" : fim ? "destructive" : "default"}
+                          onClick={() => abrirAcao(req, ev)}>
+                          {fim ? <XCircle className="h-3 w-3 mr-1" /> : ev === "Recebido pelo NIR" ? <Clock className="h-3 w-3 mr-1" /> : <CheckCircle2 className="h-3 w-3 mr-1" />}
+                          {ev}
                         </Button>
-                        <Button size="sm" className="h-7 text-xs" onClick={() => approve(req.id)}>
-                          <CheckCircle2 className="h-3 w-3 mr-1" /> Aprovar
-                        </Button>
-                        <Button size="sm" variant="destructive" className="h-7 text-xs" onClick={() => deny(req.id)}>
-                          <XCircle className="h-3 w-3 mr-1" /> Negar
-                        </Button>
-                      </>
-                    )}
-                    {req.status === "em_analise" && (
-                      <>
-                        <Button size="sm" className="h-7 text-xs" onClick={() => approve(req.id)}>
-                          <CheckCircle2 className="h-3 w-3 mr-1" /> Aprovar
-                        </Button>
-                        <Button size="sm" variant="destructive" className="h-7 text-xs" onClick={() => deny(req.id)}>
-                          <XCircle className="h-3 w-3 mr-1" /> Negar
-                        </Button>
-                      </>
-                    )}
-                    {req.status === "aprovada" && (
-                      <>
-                        <Button size="sm" className="h-7 text-xs" onClick={() => complete(req.id)}>
-                          <CheckCircle2 className="h-3 w-3 mr-1" /> Concluir
-                        </Button>
-                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => cancel(req.id)}>
-                          Cancelar
-                        </Button>
-                      </>
-                    )}
+                      );
+                    })}
+                    <Button size="sm" variant="ghost" className="h-7 text-xs"
+                      onClick={() => setVerHist(verHist === req.id ? null : req.id)}>
+                      <History className="h-3 w-3 mr-1" /> Linha do tempo
+                    </Button>
                   </div>
                 </div>
+                {verHist === req.id && (
+                  <ol className="mt-3 border-l border-border pl-3 space-y-1">
+                    {lerAcompanhamento(req.acompanhamento).length === 0 ? (
+                      <li className="text-xs text-muted-foreground">Sem eventos registrados (regulação anterior ao acompanhamento).</li>
+                    ) : lerAcompanhamento(req.acompanhamento).map((a, i) => (
+                      <li key={i} className="text-xs">
+                        <span className="tabular-nums text-muted-foreground">{fmt(a.data_hora)}</span>{" "}
+                        <span className="font-medium">{a.evento}</span>
+                        {a.detalhe && <span className="text-muted-foreground"> — {a.detalhe}</span>}
+                        {a.por && <span className="text-muted-foreground"> · {a.por}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </CardContent>
             </Card>
           ))
@@ -264,6 +301,45 @@ export function NirRequestActions({ requests, typeFilter, defaultRequestType }: 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Registro de etapa do acompanhamento */}
+      <Dialog open={!!acao} onOpenChange={(o) => { if (!o) setAcao(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{acao?.evento}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground"><span className="patient-id">{acao?.req.patient_name}</span></p>
+            {acao?.evento === "Inserido na CRLM/SISREG" && (
+              <div>
+                <Label className="text-xs">Código SISREG / CRLM</Label>
+                <Input value={dados.codigoSisreg} onChange={(e) => setDados({ ...dados, codigoSisreg: e.target.value })} autoFocus />
+              </div>
+            )}
+            {acao?.evento === "Vaga autorizada" && (
+              <div>
+                <Label className="text-xs">Unidade de destino</Label>
+                <Input value={dados.unidadeDestino} onChange={(e) => setDados({ ...dados, unidadeDestino: e.target.value })} autoFocus />
+              </div>
+            )}
+            {acao && (ENCERRAMENTOS as readonly string[]).includes(acao.evento) && (
+              <div>
+                <Label className="text-xs">Motivo</Label>
+                <Textarea value={dados.motivo} onChange={(e) => setDados({ ...dados, motivo: e.target.value })} className="min-h-[70px]" autoFocus />
+              </div>
+            )}
+            {acao && !["Inserido na CRLM/SISREG", "Vaga autorizada", ...ENCERRAMENTOS].includes(acao.evento) && (
+              <p className="text-xs text-muted-foreground">Será registrado com data, hora e seu nome na linha do tempo.</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAcao(null)}>Voltar</Button>
+            <Button onClick={registrar} disabled={busy}>
+              {busy && <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />} Registrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
+

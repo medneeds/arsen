@@ -31,6 +31,12 @@ import {
   type SatPrintData, type Product, type WoundClass, type VaccinationStatus,
 } from "@/components/SatRequestDialog";
 import { CultureRequestDialog } from "@/components/CultureRequestDialog";
+import { printCultureRequest, type CultureRequestData } from "@/components/PrintableCultureRequest";
+import { categoriasDaAba } from "@/lib/culturaSolicitacao";
+import { RegulacaoEtapaChip } from "@/components/regulacao/RegulacaoEtapaChip";
+import { RegulacaoExternaWizard } from "@/components/regulacao/RegulacaoExternaWizard";
+import { printRegulacaoExterna } from "@/lib/printRegulacaoExterna";
+import type { RegulacaoExternaData } from "@/lib/regulacaoExterna";
 import { AihFormDialog } from "@/components/AihFormDialog";
 import { OPMEDialog } from "@/components/OPMEDialog";
 
@@ -511,6 +517,8 @@ const RequisicaoUnificadaPage = () => {
   const [aihRegulacaoOpen, setAihRegulacaoOpen] = useState(false);
   const [opmeOpen, setOpmeOpen] = useState(false);
   const [regulacaoType, setRegulacaoType] = useState<"transferencia" | "vaga" | "externo" | null>(null);
+  const [aihReprint, setAihReprint] = useState<Record<string, unknown> | null>(null);
+  const [regExterna, setRegExterna] = useState<"transferencia" | "vaga" | null>(null);
 
   // ── Result dialog ──
   const [viewingRequest, setViewingRequest] = useState<any | null>(null);
@@ -583,15 +591,11 @@ const RequisicaoUnificadaPage = () => {
     if (!internacaoId) { setRequests([]); return; }
     setLoading(true);
     try {
-      // Algumas categorias agregam sub-fluxos que persistem com categoria própria:
-      //   terapeutico → hemocomponente + sat (diálogos especializados)
-      //   regulacao   → regulacao + transferencia + vaga + externo
-      // A aba precisa buscar TODAS as categorias relacionadas para o rastro aparecer.
-      const CATEGORY_GROUPS: Record<string, string[]> = {
-        terapeutico: ["terapeutico", "hemocomponente", "sat"],
-        regulacao: ["regulacao", "transferencia", "vaga", "externo"],
-      };
-      const categoriesToFetch = CATEGORY_GROUPS[activeCategory] || [activeCategory];
+      // Algumas categorias agregam sub-fluxos que persistem com categoria própria
+      // (laboratorio → + cultura; terapeutico → + hemocomponente, sat; regulacao →
+      // + transferencia, vaga, externo). Fonte única: categoriasDaAba (ARS-01 — a
+      // cultura gravava com categoria "cultura" e a aba Laboratório não a buscava).
+      const categoriesToFetch = categoriasDaAba(activeCategory);
 
       const { data, error } = await supabase
         .from("solicitacoes_exame")
@@ -1059,7 +1063,8 @@ const RequisicaoUnificadaPage = () => {
           activePending.map(req => (
             <RequestCard key={req.id} request={req} category={activeCategory}
               onViewResult={() => openRequestViewer(req)}
-              onCancel={() => handleCancelRequest(req.id)} />
+              onCancel={() => handleCancelRequest(req.id)}
+              onReprintAih={setAihReprint} />
           ))
         )}
       </TabsContent>
@@ -1072,6 +1077,7 @@ const RequisicaoUnificadaPage = () => {
           activeCompleted.map(req => (
             <RequestCard key={req.id} request={req} category={activeCategory}
               onViewResult={() => openRequestViewer(req)}
+              onReprintAih={setAihReprint}
               showResult />
           ))
         )}
@@ -1087,9 +1093,9 @@ const RequisicaoUnificadaPage = () => {
 
   return (
     <div>
-      <div className="print:hidden">
-        <ClinicalHeader moduleLabel="Requisições" />
-      </div>
+      {/* ARS-04: sem div envolvendo — o sticky so gruda dentro do pai; o
+          AppHeader ja e print:hidden. */}
+      <ClinicalHeader moduleLabel="Requisições" sticky />
       <div className="flex print:block">
         <div className="flex-1 min-w-0 p-4 md:p-6 space-y-4 print:p-0 print:m-0">
           <SapsPendingAlert
@@ -1303,7 +1309,11 @@ const RequisicaoUnificadaPage = () => {
                   type="button"
                   onClick={() => {
                     setRegulacaoType(key);
-                    setAihRegulacaoOpen(true);
+                    // C1b/ARS-05: transferencia externa e vaga de maior complexidade
+                    // abrem o fluxo guiado (pacote CRLM + AIH + Ficha HMDM);
+                    // procedimento/exame externo segue so com o Laudo AIH.
+                    if (key === "externo") setAihRegulacaoOpen(true);
+                    else setRegExterna(key);
                   }}
                   className={cn(
                     "flex flex-col gap-3 p-4 rounded-lg border-2 text-left transition-all",
@@ -1320,7 +1330,7 @@ const RequisicaoUnificadaPage = () => {
                     <p className="text-xs text-muted-foreground mt-1 leading-snug">{desc}</p>
                   </div>
                   <span className="text-xs font-medium text-warning-on-soft mt-auto">
-                    Abre formulário AIH →
+                    {key === "externo" ? "Abre formulário AIH →" : "Abre pacote CRLM + AIH + Ficha HMDM →"}
                   </span>
                 </button>
               ))}
@@ -1973,6 +1983,7 @@ const RequisicaoUnificadaPage = () => {
         patientName={formPatientName}
         patientBed={formPatientBed}
         patientSector={formPatientSector}
+        onSaved={() => { void fetchRequests(); }}
       />
 
       {/* SAT — Soro Antitetânico / IGHAT */}
@@ -1993,6 +2004,29 @@ const RequisicaoUnificadaPage = () => {
         patientName={formPatientName}
         origin="regulacao"
         regulacaoType={regulacaoType ?? undefined}
+        onSaved={() => { void fetchRequests(); }}
+      />
+
+      {/* C1b/ARS-05: regulacao externa — fluxo guiado de 8 etapas */}
+      {regExterna && (
+        <RegulacaoExternaWizard
+          open={regExterna != null}
+          onOpenChange={(o) => { if (!o) { setRegExterna(null); setRegulacaoType(null); } }}
+          tipo={regExterna}
+          patientId={asUuidOrNull(formPatientId)}
+          patientName={formPatientName}
+          onSaved={() => { void fetchRequests(); }}
+        />
+      )}
+
+      {/* C1a/ARS-05: 2a via do Laudo AIH pelo historico (snapshot gravado no envio) */}
+      <AihFormDialog
+        open={aihReprint != null}
+        onOpenChange={(o) => { if (!o) setAihReprint(null); }}
+        patientId={formPatientId || ""}
+        patientName={formPatientName}
+        origin="regulacao"
+        reprintSnapshot={aihReprint ?? undefined}
       />
 
       {/* OPME — Registro de Órtese, Prótese e Material Especial */}
@@ -4024,12 +4058,14 @@ function EmptyState({ icon: Icon, message }: { icon: any; message: string }) {
   );
 }
 
-function RequestCard({ request, category, onViewResult, onCancel, showResult }: {
+function RequestCard({ request, category, onViewResult, onCancel, showResult, onReprintAih }: {
   request: any;
   category: CategoryKey;
   onViewResult: () => void;
   onCancel?: () => void;
   showResult?: boolean;
+  /** C1a/ARS-05: abre a 2a via do Laudo AIH com o snapshot gravado. */
+  onReprintAih?: (snapshotData: Record<string, unknown>) => void;
 }) {
   const statusCfg = STATUS_CONFIG[request.status] || STATUS_CONFIG.pending;
   const StatusIcon = statusCfg.icon;
@@ -4077,6 +4113,9 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult }: 
               ))}
               {items.length > 6 && <Badge variant="secondary" className="text-xs">+{items.length - 6}</Badge>}
             </div>
+            {(request as { document_payload?: { kind?: string } }).document_payload?.kind === "regulacao_externa" && (
+              <RegulacaoEtapaChip solicitacaoId={request.id} />
+            )}
             {showResult && request.results && (
               <div className="mt-2 p-2 bg-muted/30 rounded-lg text-xs text-foreground whitespace-pre-wrap line-clamp-3">
                 {request.results}
@@ -4125,6 +4164,56 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult }: 
               */
               const snap = (request as { document_payload?: { kind?: string; data?: Record<string, unknown> } }).document_payload;
               const temLaudoApac = snap?.kind === "apac" && !!snap.data;
+
+              // C1b/ARS-05: pacote de regulacao externa reimprime as 5 paginas com o mesmo codigo.
+              if (snap?.kind === "regulacao_externa" && snap.data) {
+                const dados = snap.data as unknown as RegulacaoExternaData & { docCode?: string; emissao?: string };
+                return (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => { e.stopPropagation(); void printRegulacaoExterna(dados, { docCode: dados.docCode || "REQ-REG", emissao: dados.emissao || "" }); }}
+                    title="Reimprimir pacote de regulação (REQ-REG)"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Pacote
+                  </Button>
+                );
+              }
+
+              // C1a/ARS-05: regulacao com Laudo AIH gravado reabre o laudo (2a via).
+              if (snap?.kind === "aih" && snap.data && onReprintAih) {
+                return (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => { e.stopPropagation(); onReprintAih(snap.data as Record<string, unknown>); }}
+                    title="Reimprimir Laudo AIH"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> AIH
+                  </Button>
+                );
+              }
+
+              // ARS-01: cultura com snapshot reimprime a propria guia de microbiologia.
+              // Culturas antigas (sem snapshot) seguem pela guia generica abaixo.
+              if (snap?.kind === "cultura" && snap.data) {
+                return (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void printCultureRequest(snap.data as unknown as CultureRequestData);
+                    }}
+                    title="Imprimir solicitação de cultura"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                  </Button>
+                );
+              }
 
               const imprimirGuia = (e: React.MouseEvent) => {
                 e.stopPropagation();

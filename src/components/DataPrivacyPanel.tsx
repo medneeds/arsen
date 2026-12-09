@@ -18,6 +18,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { montarExportacaoLgpd, nomeArquivoExportacaoLgpd } from "@/lib/exportacaoLgpd";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -110,25 +111,91 @@ export function DataPrivacyPanel() {
 
     setRequestingExport(true);
     try {
-      // MIGRAÇÃO: data_requests → solicitacoes_dados_lgpd.
-      // DEGRADADO: a edge function "export-user-data" não existe no backend novo
-      // (não consta na lista de functions migradas). O fluxo de geração+download
-      // imediato foi degradado para apenas registrar a solicitação, que será
-      // processada pela equipe de conformidade (mesmo modelo da exclusão).
+      // A edge function "export-user-data" nao existe no backend novo. O arquivo e
+      // montado aqui, com as permissoes (RLS) do proprio usuario, e baixado na hora.
+      // Dado de paciente fica fora (ver src/lib/exportacaoLgpd.ts).
+      const geradoEm = new Date();
+      const lerLista = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>, nome: string) => {
+        const { data, error } = await q;
+        if (error) throw new Error(`${nome}: ${error.message}`);
+        return (data ?? []) as Record<string, unknown>[];
+      };
+
+      const { data: prof, error: profErr } = await supabase
+        .from("profissionais")
+        .select("*")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (profErr) throw new Error(`cadastro: ${profErr.message}`);
+      const profissionalId = (prof as { id?: string } | null)?.id ?? null;
+
+      const porProfissional = (tabela: string, colunas: string) =>
+        profissionalId
+          ? lerLista(supabase.from(tabela as never).select(colunas).eq("profissional_id", profissionalId) as never, tabela)
+          : Promise.resolve([] as Record<string, unknown>[]);
+
+      const [consentimentos, solicitacoes, logs, passagens, notas, favoritos, sessoesRecepcao] = await Promise.all([
+        lerLista(supabase.from("consentimentos_usuario").select("*").eq("usuario_id", user.id) as never, "consentimentos"),
+        lerLista(supabase.from("solicitacoes_dados_lgpd").select("*").eq("usuario_id", user.id) as never, "solicitacoes"),
+        lerLista(
+          supabase.from("logs_auditoria" as never)
+            .select("criado_em, tipo_evento, acao, nome_tabela, papel_ator, email_ator, ip, user_agent, session_id")
+            .eq("ator_user_id", user.id)
+            .order("criado_em", { ascending: false }) as never,
+          "logs",
+        ),
+        lerLista(
+          supabase.from("passagens_plantao" as never)
+            .select("criado_em, tipo_turno, total_pacientes, leitos_ocupados")
+            .eq("criado_por", user.id) as never,
+          "passagens",
+        ),
+        lerLista(
+          supabase.from("notas_lembretes" as never)
+            .select("criado_em, atualizado_em, tipo, concluido, ativo, horario_lembrete")
+            .eq("criado_por", user.id) as never,
+          "notas",
+        ),
+        porProfissional("medicamentos_favoritos", "medicamento_id, contagem_uso, ultimo_uso_em, criado_em"),
+        porProfissional("sessoes_recepcao", "ponto_recepcao, iniciado_em, finalizado_em, ultimo_heartbeat_em"),
+      ]);
+
+      const conteudo = montarExportacaoLgpd({
+        usuarioId: user.id,
+        email: user.email ?? null,
+        geradoEm,
+        profissional: (prof as Record<string, unknown> | null) ?? null,
+        consentimentos, solicitacoes, logs, passagens, notas, favoritos, sessoesRecepcao,
+      });
+
+      const blob = new Blob([JSON.stringify(conteudo, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nomeArquivoExportacaoLgpd(geradoEm);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      // Registro do atendimento ao direito de acesso (trilha LGPD). Falha aqui nao
+      // invalida o arquivo ja baixado, mas e avisada.
       const { error } = await supabase.from("solicitacoes_dados_lgpd").insert({
         usuario_id: user.id,
         tipo_solicitacao: "export",
-        status: "pending",
-        observacoes: "Solicitação de portabilidade de dados conforme Art. 18 LGPD",
+        status: "completed",
+        processado_em: geradoEm.toISOString(),
+        observacoes: "Exportação gerada e baixada pelo próprio usuário (Art. 18, II e V, LGPD)",
       });
-
-      if (error) throw error;
-
-      toast.success("Solicitação de exportação registrada. Será processada pela equipe de conformidade.");
+      if (error) {
+        toast.warning("Arquivo baixado, mas o registro da solicitação falhou.", { description: error.message });
+      } else {
+        toast.success("Seus dados foram exportados.");
+      }
       fetchPrivacyData();
     } catch (error) {
       console.error("Erro ao solicitar exportação:", error);
-      toast.error("Erro ao registrar solicitação. Tente novamente.");
+      toast.error("Não foi possível exportar seus dados. Tente novamente.", { description: error instanceof Error ? error.message : undefined });
     } finally {
       setRequestingExport(false);
     }
@@ -276,7 +343,7 @@ export function DataPrivacyPanel() {
             Portabilidade de Dados (Art. 18 LGPD)
           </CardTitle>
           <CardDescription>
-            Solicite uma cópia dos seus dados pessoais armazenados no sistema
+            Baixe uma cópia dos seus dados pessoais armazenados no sistema (arquivo JSON)
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -287,29 +354,29 @@ export function DataPrivacyPanel() {
                   {requestingExport ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Solicitando...
+                      Gerando arquivo...
                     </>
                   ) : (
                     <>
                       <Download className="mr-2 h-4 w-4" />
-                      Solicitar Exportação
+                      Exportar meus dados
                     </>
                   )}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Solicitar Exportação de Dados</AlertDialogTitle>
+                  <AlertDialogTitle>Exportar meus dados</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Você está solicitando uma cópia de todos os seus dados pessoais armazenados 
-                    no sistema. O arquivo será preparado e você será notificado quando estiver 
-                    disponível para download. Deseja continuar?
+                    O sistema vai gerar agora um arquivo com os seus dados pessoais: cadastro,
+                    consentimentos, solicitações, registros de acesso e uso. Dados clínicos de
+                    pacientes não entram no arquivo, porque não são dados seus. Deseja continuar?
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancelar</AlertDialogCancel>
                   <AlertDialogAction onClick={handleRequestExport}>
-                    Confirmar Solicitação
+                    Gerar e baixar
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>

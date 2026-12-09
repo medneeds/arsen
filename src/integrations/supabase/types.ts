@@ -359,6 +359,589 @@ export type Database = {
           },
         ]
       }
+      bundle_pav_registros: {
+        Row: {
+          id: string
+          internacao_id: string
+          data: string
+          turno: string
+          itens: Json
+          conforme: number
+          total: number
+          registrado_por: string
+          registrado_por_nome: string | null
+          criado_em: string
+          atualizado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data: string
+          turno: string
+          itens: Json
+          conforme?: number
+          total?: number
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data?: string
+          turno?: string
+          itens?: Json
+          conforme?: number
+          total?: number
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Relationships: []
+      }
+      evolucoes_fisioterapia: {
+        Row: {
+          id: string
+          internacao_id: string
+          data_hora: string
+          turno: string
+          avaliacao: Json | null
+          ventilacao: Json | null
+          condutas: Json | null
+          procedimentos_sigtap: string[]
+          texto_gerado: string | null
+          status: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          doc_code: string | null
+          anulado_em: string | null
+          anulado_por: string | null
+          motivo_anulacao: string | null
+          criado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data_hora: string
+          turno: string
+          avaliacao?: Json | null
+          ventilacao?: Json | null
+          condutas?: Json | null
+          procedimentos_sigtap?: string[]
+          texto_gerado?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data_hora?: string
+          turno?: string
+          avaliacao?: Json | null
+          ventilacao?: Json | null
+          condutas?: Json | null
+          procedimentos_sigtap?: string[]
+          texto_gerado?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Relationships: []
+      }
+      avaliacoes_nutricionais: {
+        Row: {
+          id: string
+          internacao_id: string
+          data_hora: string
+          tipo: string
+          nrs2002: Json | null
+          nrs_escore: number | null
+          nivel_assistencia: string | null
+          proxima_reavaliacao: string | null
+          antropometria: Json | null
+          exame_fisico: Json | null
+          peso_usado_kg: number | null
+          meta_kcal_kg: number | null
+          meta_ptn_g_kg: number | null
+          get_kcal: number | null
+          meta_kcal: number | null
+          meta_ptn_g: number | null
+          via: string | null
+          dieta_prescrita: string | null
+          diagnostico_nutricional: string | null
+          conduta: string | null
+          status: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          doc_code: string | null
+          anulado_em: string | null
+          anulado_por: string | null
+          motivo_anulacao: string | null
+          criado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data_hora: string
+          tipo?: string
+          nrs2002?: Json | null
+          nrs_escore?: number | null
+          nivel_assistencia?: string | null
+          proxima_reavaliacao?: string | null
+          antropometria?: Json | null
+          exame_fisico?: Json | null
+          peso_usado_kg?: number | null
+          meta_kcal_kg?: number | null
+          meta_ptn_g_kg?: number | null
+          get_kcal?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          via?: string | null
+          dieta_prescrita?: string | null
+          diagnostico_nutricional?: string | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data_hora?: string
+          tipo?: string
+          nrs2002?: Json | null
+          nrs_escore?: number | null
+          nivel_assistencia?: string | null
+          proxima_reavaliacao?: string | null
+          antropometria?: Json | null
+          exame_fisico?: Json | null
+          peso_usado_kg?: number | null
+          meta_kcal_kg?: number | null
+          meta_ptn_g_kg?: number | null
+          get_kcal?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          via?: string | null
+          dieta_prescrita?: string | null
+          diagnostico_nutricional?: string | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          doc_code?: string | null
+          anulado_em?: string | null
+          anulado_por?: string | null
+          motivo_anulacao?: string | null
+          criado_em?: string
+        }
+        Relationships: []
+      }
+      balanco_hidrico_fechamentos: {
+        Row: {
+          balanco_ml: number
+          criado_em: string
+          diurese_ml_kg_h: number | null
+          doc_code: string | null
+          fechado_em: string
+          fechado_por: string
+          id: string
+          incluir_insensiveis: boolean
+          internacao_id: string
+          periodo_fim: string
+          periodo_inicio: string
+          perdas_insensiveis_ml: number | null
+          peso_usado_kg: number | null
+          snapshot: Json
+          total_ganhos_ml: number
+          total_perdas_ml: number
+          validado_em: string | null
+          validado_por: string | null
+        }
+        Insert: {
+          balanco_ml: number
+          criado_em?: string
+          diurese_ml_kg_h?: number | null
+          doc_code?: string | null
+          fechado_em?: string
+          fechado_por?: string
+          id?: string
+          incluir_insensiveis?: boolean
+          internacao_id: string
+          periodo_fim: string
+          periodo_inicio: string
+          perdas_insensiveis_ml?: number | null
+          peso_usado_kg?: number | null
+          snapshot: Json
+          total_ganhos_ml: number
+          total_perdas_ml: number
+          validado_em?: string | null
+          validado_por?: string | null
+        }
+        Update: {
+          balanco_ml?: number
+          criado_em?: string
+          diurese_ml_kg_h?: number | null
+          doc_code?: string | null
+          fechado_em?: string
+          fechado_por?: string
+          id?: string
+          incluir_insensiveis?: boolean
+          internacao_id?: string
+          periodo_fim?: string
+          periodo_inicio?: string
+          perdas_insensiveis_ml?: number | null
+          peso_usado_kg?: number | null
+          snapshot?: Json
+          total_ganhos_ml?: number
+          total_perdas_ml?: number
+          validado_em?: string | null
+          validado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "balanco_hidrico_fechamentos_internacao_id_fkey"
+            columns: ["internacao_id"]
+            isOneToOne: false
+            referencedRelation: "internacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      administracoes: {
+        Row: {
+          anulado_em: string | null
+          anulado_por: string | null
+          aprazamento_id: string | null
+          bh_categoria: string | null
+          criado_em: string
+          dupla_checagem_em: string | null
+          dupla_checagem_por: string | null
+          dupla_checagem_por_nome: string | null
+          id: string
+          internacao_id: string
+          item_id: string
+          item_nome: string
+          mav: boolean
+          motivo: string | null
+          motivo_anulacao: string | null
+          prescricao_enfermagem_id: string | null
+          prescricao_id: string | null
+          realizado_em: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          status: string
+          volume_ml: number | null
+        }
+        Insert: {
+          anulado_em?: string | null
+          anulado_por?: string | null
+          aprazamento_id?: string | null
+          bh_categoria?: string | null
+          criado_em?: string
+          dupla_checagem_em?: string | null
+          dupla_checagem_por?: string | null
+          dupla_checagem_por_nome?: string | null
+          id?: string
+          internacao_id: string
+          item_id: string
+          item_nome: string
+          mav?: boolean
+          motivo?: string | null
+          motivo_anulacao?: string | null
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
+          realizado_em: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          status: string
+          volume_ml?: number | null
+        }
+        Update: {
+          anulado_em?: string | null
+          anulado_por?: string | null
+          aprazamento_id?: string | null
+          bh_categoria?: string | null
+          criado_em?: string
+          dupla_checagem_em?: string | null
+          dupla_checagem_por?: string | null
+          dupla_checagem_por_nome?: string | null
+          id?: string
+          internacao_id?: string
+          item_id?: string
+          item_nome?: string
+          mav?: boolean
+          motivo?: string | null
+          motivo_anulacao?: string | null
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
+          realizado_em?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          status?: string
+          volume_ml?: number | null
+        }
+        Relationships: []
+      }
+      anotacoes_enfermagem: {
+        Row: {
+          anulado_em: string | null
+          anulado_por: string | null
+          ciencia_conduta: string | null
+          ciencia_em: string | null
+          ciencia_por: string | null
+          ciencia_por_nome: string | null
+          conteudo: Json
+          criado_em: string
+          data_hora: string
+          doc_code: string | null
+          id: string
+          internacao_id: string
+          motivo_anulacao: string | null
+          registrado_por: string
+          registrado_por_nome: string | null
+          status: string
+          texto_gerado: string
+          tipo: string
+          validado_em: string | null
+          validado_por: string | null
+        }
+        Insert: {
+          anulado_em?: string | null
+          anulado_por?: string | null
+          ciencia_conduta?: string | null
+          ciencia_em?: string | null
+          ciencia_por?: string | null
+          ciencia_por_nome?: string | null
+          conteudo: Json
+          criado_em?: string
+          data_hora: string
+          doc_code?: string | null
+          id?: string
+          internacao_id: string
+          motivo_anulacao?: string | null
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          status?: string
+          texto_gerado: string
+          tipo: string
+          validado_em?: string | null
+          validado_por?: string | null
+        }
+        Update: {
+          anulado_em?: string | null
+          anulado_por?: string | null
+          ciencia_conduta?: string | null
+          ciencia_em?: string | null
+          ciencia_por?: string | null
+          ciencia_por_nome?: string | null
+          conteudo?: Json
+          criado_em?: string
+          data_hora?: string
+          doc_code?: string | null
+          id?: string
+          internacao_id?: string
+          motivo_anulacao?: string | null
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          status?: string
+          texto_gerado?: string
+          tipo?: string
+          validado_em?: string | null
+          validado_por?: string | null
+        }
+        Relationships: []
+      }
+      classificacoes_cuidado: {
+        Row: {
+          atualizado_em: string
+          categoria: string
+          criado_em: string
+          data: string
+          escore: number
+          id: string
+          internacao_id: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          respostas: Json
+        }
+        Insert: {
+          atualizado_em?: string
+          categoria: string
+          criado_em?: string
+          data: string
+          escore: number
+          id?: string
+          internacao_id: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          respostas: Json
+        }
+        Update: {
+          atualizado_em?: string
+          categoria?: string
+          criado_em?: string
+          data?: string
+          escore?: number
+          id?: string
+          internacao_id?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          respostas?: Json
+        }
+        Relationships: []
+      }
+      aprazamentos: {
+        Row: {
+          aprazado_em: string
+          aprazado_por: string
+          aprazado_por_nome: string | null
+          bh_categoria: string | null
+          cancelado_em: string | null
+          cancelado_por: string | null
+          cancelado_por_nome: string | null
+          horario: string
+          id: string
+          internacao_id: string
+          item_id: string
+          item_nome: string
+          item_resumo: string | null
+          janela_inicio: string
+          mav: boolean
+          modo: string
+          motivo: string | null
+          motivo_cancelamento: string | null
+          prescricao_enfermagem_id: string | null
+          prescricao_id: string | null
+          volume_ml: number | null
+        }
+        Insert: {
+          aprazado_em?: string
+          aprazado_por?: string
+          aprazado_por_nome?: string | null
+          bh_categoria?: string | null
+          cancelado_em?: string | null
+          cancelado_por?: string | null
+          cancelado_por_nome?: string | null
+          horario: string
+          id?: string
+          internacao_id: string
+          item_id: string
+          item_nome: string
+          item_resumo?: string | null
+          janela_inicio: string
+          mav?: boolean
+          modo: string
+          motivo?: string | null
+          motivo_cancelamento?: string | null
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
+          volume_ml?: number | null
+        }
+        Update: {
+          aprazado_em?: string
+          aprazado_por?: string
+          aprazado_por_nome?: string | null
+          bh_categoria?: string | null
+          cancelado_em?: string | null
+          cancelado_por?: string | null
+          cancelado_por_nome?: string | null
+          horario?: string
+          id?: string
+          internacao_id?: string
+          item_id?: string
+          item_nome?: string
+          item_resumo?: string | null
+          janela_inicio?: string
+          mav?: boolean
+          modo?: string
+          motivo?: string | null
+          motivo_cancelamento?: string | null
+          prescricao_enfermagem_id?: string | null
+          prescricao_id?: string | null
+          volume_ml?: number | null
+        }
+        Relationships: []
+      }
+      balanco_hidrico_lancamentos: {
+        Row: {
+          anulado_em: string | null
+          anulado_por: string | null
+          categoria: string
+          criado_em: string
+          data_hora: string
+          descricao: string | null
+          dispositivo_id: string | null
+          id: string
+          internacao_id: string
+          motivo_anulacao: string | null
+          origem: string
+          origem_id: string | null
+          registrado_por: string
+          sentido: string
+          volume_ml: number
+        }
+        Insert: {
+          anulado_em?: string | null
+          anulado_por?: string | null
+          categoria: string
+          criado_em?: string
+          data_hora: string
+          descricao?: string | null
+          dispositivo_id?: string | null
+          id?: string
+          internacao_id: string
+          motivo_anulacao?: string | null
+          origem?: string
+          origem_id?: string | null
+          registrado_por?: string
+          sentido: string
+          volume_ml: number
+        }
+        Update: {
+          anulado_em?: string | null
+          anulado_por?: string | null
+          categoria?: string
+          criado_em?: string
+          data_hora?: string
+          descricao?: string | null
+          dispositivo_id?: string | null
+          id?: string
+          internacao_id?: string
+          motivo_anulacao?: string | null
+          origem?: string
+          origem_id?: string | null
+          registrado_por?: string
+          sentido?: string
+          volume_ml?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "balanco_hidrico_lancamentos_internacao_id_fkey"
+            columns: ["internacao_id"]
+            isOneToOne: false
+            referencedRelation: "internacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       catalogo_medicamentos: {
         Row: {
           alta_vigilancia: boolean
@@ -649,6 +1232,90 @@ export type Database = {
           },
         ]
       }
+      documentos_medicos: {
+        Row: {
+          assinado_por: string | null
+          assinado_por_nome: string | null
+          atualizado_em: string
+          cid: string | null
+          corpo: string
+          criado_em: string
+          crm_assinatura: string | null
+          dias: number | null
+          hospital_id: string | null
+          id: string
+          internacao_id: string | null
+          numero_atendimento: string | null
+          paciente_cns: string | null
+          paciente_cpf: string | null
+          paciente_data_nascimento: string | null
+          paciente_endereco: string | null
+          paciente_id: string | null
+          paciente_leito: string | null
+          paciente_nome: string
+          paciente_nome_mae: string | null
+          paciente_prontuario: string | null
+          paciente_setor: string | null
+          paciente_sexo: string | null
+          paciente_telefone: string | null
+          tipo: string
+        }
+        Insert: {
+          assinado_por?: string | null
+          assinado_por_nome?: string | null
+          atualizado_em?: string
+          cid?: string | null
+          corpo?: string
+          criado_em?: string
+          crm_assinatura?: string | null
+          dias?: number | null
+          hospital_id?: string | null
+          id?: string
+          internacao_id?: string | null
+          numero_atendimento?: string | null
+          paciente_cns?: string | null
+          paciente_cpf?: string | null
+          paciente_data_nascimento?: string | null
+          paciente_endereco?: string | null
+          paciente_id?: string | null
+          paciente_leito?: string | null
+          paciente_nome: string
+          paciente_nome_mae?: string | null
+          paciente_prontuario?: string | null
+          paciente_setor?: string | null
+          paciente_sexo?: string | null
+          paciente_telefone?: string | null
+          tipo: string
+        }
+        Update: {
+          assinado_por?: string | null
+          assinado_por_nome?: string | null
+          atualizado_em?: string
+          cid?: string | null
+          corpo?: string
+          criado_em?: string
+          crm_assinatura?: string | null
+          dias?: number | null
+          hospital_id?: string | null
+          id?: string
+          internacao_id?: string | null
+          numero_atendimento?: string | null
+          paciente_cns?: string | null
+          paciente_cpf?: string | null
+          paciente_data_nascimento?: string | null
+          paciente_endereco?: string | null
+          paciente_id?: string | null
+          paciente_leito?: string | null
+          paciente_nome?: string
+          paciente_nome_mae?: string | null
+          paciente_prontuario?: string | null
+          paciente_setor?: string | null
+          paciente_sexo?: string | null
+          paciente_telefone?: string | null
+          tipo?: string
+        }
+        Relationships: []
+      }
       evolucoes: {
         Row: {
           atualizado_em: string
@@ -909,6 +1576,7 @@ export type Database = {
         Row: {
           admissao_validada_em: string | null
           agenda: string | null
+          altura_cm: number | null
           atualizado_em: string
           conduta_inicial: string | null
           criado_em: string
@@ -923,7 +1591,9 @@ export type Database = {
           paciente_id: string
           paliativo: boolean
           pendencias: string | null
+          peso_aferido_em: string | null
           peso_kg: number | null
+          peso_origem: string | null
           precaucao_isolamento: string | null
           previsao_alta: string | null
           previsao_alta_hospitalar: string | null
@@ -935,6 +1605,7 @@ export type Database = {
         Insert: {
           admissao_validada_em?: string | null
           agenda?: string | null
+          altura_cm?: number | null
           atualizado_em?: string
           conduta_inicial?: string | null
           criado_em?: string
@@ -949,7 +1620,9 @@ export type Database = {
           paciente_id: string
           paliativo?: boolean
           pendencias?: string | null
+          peso_aferido_em?: string | null
           peso_kg?: number | null
+          peso_origem?: string | null
           precaucao_isolamento?: string | null
           previsao_alta?: string | null
           previsao_alta_hospitalar?: string | null
@@ -961,6 +1634,7 @@ export type Database = {
         Update: {
           admissao_validada_em?: string | null
           agenda?: string | null
+          altura_cm?: number | null
           atualizado_em?: string
           conduta_inicial?: string | null
           criado_em?: string
@@ -975,7 +1649,9 @@ export type Database = {
           paciente_id?: string
           paliativo?: boolean
           pendencias?: string | null
+          peso_aferido_em?: string | null
           peso_kg?: number | null
+          peso_origem?: string | null
           precaucao_isolamento?: string | null
           previsao_alta?: string | null
           previsao_alta_hospitalar?: string | null
@@ -1669,6 +2345,78 @@ export type Database = {
           },
         ]
       }
+      monitoramentos_nutricionais: {
+        Row: {
+          id: string
+          internacao_id: string
+          data: string
+          dieta: Json | null
+          tgi: Json | null
+          glicemias: Json | null
+          pausas: Json | null
+          volume_infundido_ml: number | null
+          kcal_ofertada: number | null
+          ptn_ofertada_g: number | null
+          meta_kcal: number | null
+          meta_ptn_g: number | null
+          adequacao_pct: number | null
+          adequacao_ptn_pct: number | null
+          conduta: string | null
+          status: string
+          registrado_por: string
+          registrado_por_nome: string | null
+          confirmado_em: string | null
+          criado_em: string
+          atualizado_em: string
+        }
+        Insert: {
+          id?: string
+          internacao_id: string
+          data: string
+          dieta?: Json | null
+          tgi?: Json | null
+          glicemias?: Json | null
+          pausas?: Json | null
+          volume_infundido_ml?: number | null
+          kcal_ofertada?: number | null
+          ptn_ofertada_g?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          adequacao_pct?: number | null
+          adequacao_ptn_pct?: number | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          confirmado_em?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Update: {
+          id?: string
+          internacao_id?: string
+          data?: string
+          dieta?: Json | null
+          tgi?: Json | null
+          glicemias?: Json | null
+          pausas?: Json | null
+          volume_infundido_ml?: number | null
+          kcal_ofertada?: number | null
+          ptn_ofertada_g?: number | null
+          meta_kcal?: number | null
+          meta_ptn_g?: number | null
+          adequacao_pct?: number | null
+          adequacao_ptn_pct?: number | null
+          conduta?: string | null
+          status?: string
+          registrado_por?: string
+          registrado_por_nome?: string | null
+          confirmado_em?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Relationships: []
+      }
       pacientes: {
         Row: {
           alergias: string | null
@@ -1911,6 +2659,87 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      plantao_leitos: {
+        Row: {
+          criado_em: string
+          encerrado_em: string | null
+          id: string
+          internacao_id: string
+          profissional_id: string
+          profissional_nome: string | null
+          turno_inicio: string
+        }
+        Insert: {
+          criado_em?: string
+          encerrado_em?: string | null
+          id?: string
+          internacao_id: string
+          profissional_id?: string
+          profissional_nome?: string | null
+          turno_inicio: string
+        }
+        Update: {
+          criado_em?: string
+          encerrado_em?: string | null
+          id?: string
+          internacao_id?: string
+          profissional_id?: string
+          profissional_nome?: string | null
+          turno_inicio?: string
+        }
+        Relationships: []
+      }
+      prescricoes_enfermagem: {
+        Row: {
+          criado_em: string
+          cuidado: string
+          diagnostico: string | null
+          frequencia: string
+          id: string
+          internacao_id: string
+          motivo_suspensao: string | null
+          observacao: string | null
+          origem: string
+          prescrito_por: string
+          prescrito_por_nome: string | null
+          suspenso_em: string | null
+          suspenso_por: string | null
+          suspenso_por_nome: string | null
+        }
+        Insert: {
+          criado_em?: string
+          cuidado: string
+          diagnostico?: string | null
+          frequencia: string
+          id?: string
+          internacao_id: string
+          motivo_suspensao?: string | null
+          observacao?: string | null
+          origem?: string
+          prescrito_por: string
+          prescrito_por_nome?: string | null
+          suspenso_em?: string | null
+          suspenso_por?: string | null
+          suspenso_por_nome?: string | null
+        }
+        Update: {
+          criado_em?: string
+          cuidado?: string
+          diagnostico?: string | null
+          frequencia?: string
+          id?: string
+          internacao_id?: string
+          motivo_suspensao?: string | null
+          observacao?: string | null
+          origem?: string
+          prescrito_por?: string
+          prescrito_por_nome?: string | null
+          suspenso_em?: string | null
+          suspenso_por?: string | null
+          suspenso_por_nome?: string | null
+        }
+        Relationships: []
       }
       prescricoes: {
         Row: {
@@ -2339,6 +3168,10 @@ export type Database = {
       }
       regulacoes: {
         Row: {
+          acompanhamento: Json
+          especialidade_destino: string | null
+          pacote_doc_code: string | null
+          solicitacao_id: string | null
           atualizado_em: string
           cid_primario: string | null
           codigo_sisreg: string | null
@@ -2353,6 +3186,10 @@ export type Database = {
           unidade_destino: string | null
         }
         Insert: {
+          acompanhamento?: Json
+          especialidade_destino?: string | null
+          pacote_doc_code?: string | null
+          solicitacao_id?: string | null
           atualizado_em?: string
           cid_primario?: string | null
           codigo_sisreg?: string | null
@@ -2367,6 +3204,10 @@ export type Database = {
           unidade_destino?: string | null
         }
         Update: {
+          acompanhamento?: Json
+          especialidade_destino?: string | null
+          pacote_doc_code?: string | null
+          solicitacao_id?: string | null
           atualizado_em?: string
           cid_primario?: string | null
           codigo_sisreg?: string | null
@@ -2744,6 +3585,11 @@ export type Database = {
       }
       sinais_vitais: {
         Row: {
+          dor_escala: number | null
+          fio2: number | null
+          glicemia_capilar: number | null
+          o2_suplementar: boolean | null
+          pvc: number | null
           criado_em: string
           data_hora: string
           freq_cardiaca: number | null
@@ -2759,6 +3605,11 @@ export type Database = {
           temperatura: number | null
         }
         Insert: {
+          dor_escala?: number | null
+          fio2?: number | null
+          glicemia_capilar?: number | null
+          o2_suplementar?: boolean | null
+          pvc?: number | null
           criado_em?: string
           data_hora?: string
           freq_cardiaca?: number | null
@@ -2774,6 +3625,11 @@ export type Database = {
           temperatura?: number | null
         }
         Update: {
+          dor_escala?: number | null
+          fio2?: number | null
+          glicemia_capilar?: number | null
+          o2_suplementar?: boolean | null
+          pvc?: number | null
           criado_em?: string
           data_hora?: string
           freq_cardiaca?: number | null
@@ -3385,6 +4241,8 @@ export type Database = {
         | "visitante"
         | "coordenador"
         | "dev"
+        | "nutricionista"
+        | "fisioterapeuta"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -3533,6 +4391,8 @@ export const Constants = {
         "visitante",
         "coordenador",
         "dev",
+        "nutricionista",
+        "fisioterapeuta",
       ],
     },
   },

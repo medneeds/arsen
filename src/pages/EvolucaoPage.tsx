@@ -31,9 +31,11 @@ import { useHospital } from "@/contexts/HospitalContext";
 import { useEvolutions, EvolutionRecord } from "@/hooks/useEvolutions";
 import { buildDiagnosticsSlots, toHypothesesList } from "@/components/evolution/diagnosticsSlots";
 import { toEditableList } from "@/lib/internacaoDiagnosticContext";
+import { usePesoReferencia } from "@/hooks/usePesoReferencia";
 import { usePatientCid } from "@/hooks/usePatientCid";
 import { usePatientLive } from "@/hooks/usePatientLive";
 import { mergeLiveIntoLocal, diffPendencyToggles, pendencyKeys } from "@/lib/pendenciasSync";
+import { pruneStaleDonePendencies } from "@/lib/pendencyMarker";
 import { togglePendencyRemote } from "@/lib/pendenciasRemote";
 import { usePatientIdentifiers } from "@/hooks/usePatientIdentifiers";
 import { usePatientDiagnosticContext } from "@/hooks/usePatientDiagnosticContext";
@@ -295,11 +297,11 @@ const EvolucaoPage = () => {
   // paciente real, esses campos ficavam SEMPRE vazios no cabeçalho impresso,
   // não só às vezes. Busca dedicada de peso, mesmo padrão do
   // PrescricaoPage.tsx (patients.uti_weight_kg).
-  // MIGRAÇÃO: patients.uti_weight_kg não tem equivalente no schema novo
-  // (pacientes não guarda peso; sinais_vitais é por evento). Peso degradado:
-  // sempre "" e considerado carregado (não bloqueia o aviso de impressão).
-  const [utiWeightKg] = useState<string>("");
-  const [weightLoaded] = useState(true);
+  // Peso: fonte unica internacoes.peso_kg (mesma da prescricao e dos impressos),
+  // via usePesoReferencia — antes ficava degradado (sempre "") desde a migracao.
+  const { peso: pesoRef, loading: pesoLoading } = usePesoReferencia(initialPatientId || null);
+  const utiWeightKg = pesoRef.kg != null ? String(pesoRef.kg).replace(".", ",") : "";
+  const weightLoaded = !initialPatientId || !pesoLoading;
 
   // hasPatient ancora no patientId (fonte da verdade), nao so no patientName da
   // URL: uma navegacao que passa patientId sem patientName (ou com o nome ainda
@@ -380,6 +382,9 @@ const EvolucaoPage = () => {
       antecedentes.filter(Boolean),
       planItems.filter(Boolean),
       pendenciasItems.filter(Boolean),
+      // So substitui a fonte (inclusive com lista vazia) quando a lista foi
+      // carregada dela; sem isso, salvar antes do carregamento apagaria tudo.
+      { syncPendencias: !!livePatient },
     );
     // Reseta baseline após salvar para que isDirty volte a false
     baselineRef.current = serializeForm();
@@ -413,6 +418,9 @@ const EvolucaoPage = () => {
       antecedentes.filter(Boolean),
       planItems.filter(Boolean),
       pendenciasItems.filter(Boolean),
+      // So substitui a fonte (inclusive com lista vazia) quando a lista foi
+      // carregada dela; sem isso, salvar antes do carregamento apagaria tudo.
+      { syncPendencias: !!livePatient },
     );
     setCreating(false);
     if (result) {
@@ -506,7 +514,15 @@ const EvolucaoPage = () => {
 
     // Plano — da admissao: itens estruturados ou quebrados do texto (via normalizador).
     setPlanItems(norm ? norm.planItems : (Array.isArray(srcPlanItems) ? srcPlanItems.filter(Boolean) : []));
-    setPendenciasItems(Array.isArray(srcPendencias) ? srcPendencias : []);
+    // Pendencias: a fonte unica e internacoes.pendencias (livePatient, ja sem as
+    // concluidas em dia anterior). Copiar a lista da evolucao de ONTEM trazia de
+    // volta as concluidas e as excluidas depois dela — era o que as fazia voltar
+    // todo dia. Sem a fonte carregada, cai na lista da origem, tambem podada.
+    setPendenciasItems(
+      livePatient
+        ? (livePatient.pendencies ?? []).filter(Boolean)
+        : Array.isArray(srcPendencias) ? pruneStaleDonePendencies(srcPendencias) : [],
+    );
 
     // Hipóteses diagnósticas.
     if (norm) {
@@ -665,7 +681,7 @@ const EvolucaoPage = () => {
     <div className="print:p-2">
       {dischargeAlert}
       {headerLoadingWarning}
-      <ClinicalHeader moduleLabel="Evolução Clínica" />
+      <ClinicalHeader moduleLabel="Evolução Clínica" sticky />
 
       <div className="flex print:hidden">
         <div className="flex-1 min-w-0 p-3 sm:p-4 space-y-3 sm:space-y-4">

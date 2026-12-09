@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { BreadcrumbBar } from "@/components/BreadcrumbBar";
 import { cn } from "@/lib/utils";
 
@@ -56,8 +56,26 @@ export function AppHeader({
   sticky = false,
   className,
 }: AppHeaderProps) {
+  // ARS-04: com o cabecalho fixo, publica a altura real dele em
+  // --clinical-header-h para o Cockpit (tambem sticky) ficar logo abaixo, sem
+  // ser coberto. A altura muda (quebra de linha no iPad, tabs de modulo), por
+  // isso ResizeObserver. Sem cabecalho fixo a variavel nao existe e o Cockpit
+  // usa o valor padrao de antes.
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!sticky || !el || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const publicar = () => root.style.setProperty("--clinical-header-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    publicar();
+    const ro = new ResizeObserver(publicar);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--clinical-header-h"); };
+  }, [sticky]);
+
   return (
     <header
+      ref={headerRef}
       className={cn(
         "print:hidden px-2 sm:px-4",
         sticky && "sticky top-0 z-30 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/60",

@@ -1,3 +1,4 @@
+import { pruneStaleDonePendencies } from "@/lib/pendencyMarker";
 import { useState, useEffect } from "react";
 import { resolveSectorCode } from "@/config/sectorCoverage";
 import { MainLayout } from "@/components/MainLayout";
@@ -51,8 +52,9 @@ import {
 const EMERGENCY_SECTORS = [
   { key: "sala_vermelha", label: "Sala Vermelha", color: "bg-critical", description: "Estabilização" },
   { key: "sala_laranja", label: "Sala Laranja", color: "bg-warning", description: "Observação clínica completa" },
-  { key: "ue_vertical", label: "UE Vertical", color: "bg-primary", description: "Atendimento rápido" },
-  { key: "ue_horizontal", label: "UE Horizontal", color: "bg-primary", description: "Observação estendida" },
+  // D1 (03/12/2026): os setores da urgencia que existem no banco. UE Vertical
+  // esta fora do escopo e UE Horizontal e agrupamento, nao setor com leitos.
+  { key: "internacao_ue", label: "Posto de Internação", color: "bg-primary", description: "Internação da urgência" },
 ];
 
 // Sectors with full clinical logic (like UTI)
@@ -441,7 +443,9 @@ export default function EmergenciaSectorPage() {
   const { currentHospital, currentState } = useHospital();
   const { currentDepartment } = useDepartment();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
+  // D1: enfermeiro e NIR veem a lista; Admitir/Evoluir abrem documentos medicos.
+  const semAtoMedico = ["enfermeiro", "tecnico", "nir", "regulador"].includes(role ?? "");
   const isMobile = useIsMobile();
 
   const [activeSector, setActiveSector] = useState<string>(() => {
@@ -506,7 +510,8 @@ export default function EmergenciaSectorPage() {
           diagnoses: active.hipotese_diagnostica || "",
           medical_history: active.historia_clinica || "",
           relevant_exams: active.exames_relevantes || "",
-          pendencies: active.pendencias || "",
+          // Concluidas em dia anterior somem (regra do dia seguinte, ver pendencyMarker).
+          pendencies: pruneStaleDonePendencies((active.pendencias || "").split("\n").filter(Boolean)).join("\n"),
           schedule: active.agenda || "",
           admission_date: active.data_entrada || undefined,
           medical_record: pac.prontuario || undefined,
@@ -663,21 +668,21 @@ export default function EmergenciaSectorPage() {
                   <BedDouble className="h-12 w-12 text-muted-foreground/30 mb-3" />
                   <h3 className="text-sm font-medium text-muted-foreground">Nenhum paciente neste setor</h3>
                   <p className="text-xs text-muted-foreground/60 mt-1">
-                    Pacientes serão exibidos aqui quando forem admitidos na {sectorConfig?.label}
+                    Pacientes serão exibidos aqui quando forem admitidos em {sectorConfig?.label}
                   </p>
                 </div>
               ) : isFullLogic ? (
                 // Full clinical cards for Obs. Laranja
                 <div className="space-y-3">
                   {filteredPatients.map(patient => (
-                    <FullPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={() => openModule("admissao", patient)} onEvolve={() => openModule("evolucao", patient)} />
+                    <FullPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={semAtoMedico ? undefined : () => openModule("admissao", patient)} onEvolve={semAtoMedico ? undefined : () => openModule("evolucao", patient)} />
                   ))}
                 </div>
               ) : (
                 // Simplified grid for Sala Vermelha, UE Vertical/Horizontal
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                   {filteredPatients.map(patient => (
-                    <SimplifiedPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={() => openModule("admissao", patient)} onEvolve={() => openModule("evolucao", patient)} />
+                    <SimplifiedPatientCard key={patient.id} patient={patient} onView={() => handleViewPatient(patient)} onAdmit={semAtoMedico ? undefined : () => openModule("admissao", patient)} onEvolve={semAtoMedico ? undefined : () => openModule("evolucao", patient)} />
                   ))}
                 </div>
               )}

@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useHospital } from "@/contexts/HospitalContext";
 import { asUuidOrNull } from "@/lib/utils";
 import { registrarSolicitacao } from "@/lib/registrarSolicitacao";
+import { montarSnapshotAih, lerSnapshotAih } from "@/lib/aihSnapshot";
 import { PostValidationPrintDialog } from "@/components/PostValidationPrintDialog";
 import { toast } from "sonner";
 import {
@@ -62,9 +63,19 @@ interface AihFormDialogProps {
   /** 'internacao' (padrão) | 'regulacao' — distingue o contexto do laudo */
   origin?: "internacao" | "regulacao";
   regulacaoType?: "transferencia" | "vaga" | "externo";
+  /**
+   * 2a via pelo historico (C1a/ARS-05): dados gravados no snapshot da AIH. Com
+   * ele, o laudo abre com o que FOI enviado (sem recarregar do banco) e sem o
+   * botao de enviar — reimprimir nao cria outra solicitacao.
+   */
+  reprintSnapshot?: unknown;
+  /** Chamado depois de registrar a solicitacao de regulacao (a pagina recarrega o historico). */
+  onSaved?: () => void;
 }
 
-export function AihFormDialog({ open, onOpenChange, patientId, patientName, origin = "internacao", regulacaoType }: AihFormDialogProps) {
+export function AihFormDialog({ open, onOpenChange, patientId, patientName, origin = "internacao", regulacaoType, reprintSnapshot, onSaved }: AihFormDialogProps) {
+  const modoSegundaVia = reprintSnapshot != null;
+  const segundaVia = useMemo(() => (reprintSnapshot != null ? lerSnapshotAih(reprintSnapshot) : null), [reprintSnapshot]);
   const { user } = useAuth();
   const { currentHospital, currentState } = useHospital();
   const printRef = useRef<HTMLDivElement>(null);
@@ -125,10 +136,29 @@ export function AihFormDialog({ open, onOpenChange, patientId, patientName, orig
   // Auto-load patient data + doctor profile
   useEffect(() => {
     if (!open) return;
+    if (reprintSnapshot != null) {
+      // 2a via: o documento emitido, nao o cadastro de hoje.
+      const { form } = segundaVia ?? lerSnapshotAih(reprintSnapshot);
+      setDoctorName(form.doctorName); setDoctorCRM(form.doctorCRM); setDoctorCPF(form.doctorCPF);
+      setDoctorDocType(form.doctorDocType as "CPF" | "CNS");
+      setAihPatientName(form.aihPatientName || patientName); setPatientRecord(form.patientRecord);
+      setPatientCNS(form.patientCNS); setPatientDOB(form.patientDOB); setPatientSex(form.patientSex);
+      setPatientMotherName(form.patientMotherName); setPatientPhone(form.patientPhone);
+      setPatientAddress(form.patientAddress); setPatientCity(form.patientCity); setPatientUF(form.patientUF);
+      setPatientCEP(form.patientCEP); setSignsSymptoms(form.signsSymptoms); setConditions(form.conditions);
+      setExamResults(form.examResults); setDiagnosisInitial(form.diagnosisInitial); setCidPrimary(form.cidPrimary);
+      setCidSecondary(form.cidSecondary); setCidAssociated(form.cidAssociated);
+      setProcedureDescription(form.procedureDescription); setProcedureCode(form.procedureCode);
+      setClinica(form.clinica); setCaraterInternacao(form.caraterInternacao as "eletiva" | "urgencia");
+      setShowExternalCauses(form.showExternalCauses); setAcidenteTransito(form.acidenteTransito);
+      setAcidenteTrabalhoTipico(form.acidenteTrabalhoTipico); setAcidenteTrabalhoTrajeto(form.acidenteTrabalhoTrajeto);
+      setCnpjSeguradora(form.cnpjSeguradora); setCnpjEmpresa(form.cnpjEmpresa); setVinculoPrevidencia(form.vinculoPrevidencia);
+      return;
+    }
     setAihPatientName(patientName);
     loadPatientData();
     loadDoctorProfile();
-  }, [open, patientId, patientName]);
+  }, [open, patientId, patientName, reprintSnapshot]);
 
   const loadDoctorProfile = async () => {
     if (!user) return;
@@ -326,15 +356,18 @@ export function AihFormDialog({ open, onOpenChange, patientId, patientName, orig
           campos e vai mudar. Sem a versao, acrescentar um campo depois
           quebraria a reimpressao de tudo que ja foi gravado.
         */
-        documentPayload: {
-          kind: "aih",
-          version: 1,
-          data: {
-            aihPatientName, procedureCode, procLabel, tipoLabel,
-            diagnosisInitial, caraterInternacao, requesterName,
-          },
-        },
+        // v2 (C1a/ARS-05): o formulario INTEIRO, para a 2a via sair igual.
+        documentPayload: montarSnapshotAih({
+          doctorName, doctorCRM, doctorCPF, doctorDocType,
+          aihPatientName, patientRecord, patientCNS, patientDOB, patientSex, patientMotherName,
+          patientPhone, patientAddress, patientCity, patientUF, patientCEP,
+          signsSymptoms, conditions, examResults, diagnosisInitial, cidPrimary, cidSecondary, cidAssociated,
+          procedureDescription, procedureCode, clinica, caraterInternacao,
+          cnpjSeguradora, cnpjEmpresa, vinculoPrevidencia,
+          showExternalCauses, acidenteTransito, acidenteTrabalhoTipico, acidenteTrabalhoTrajeto,
+        }, { tipoLabel, procLabel, requesterName, regulacaoType: regulacaoType ?? null, emitidoEm: new Date().toISOString() }),
       });
+      onSaved?.();
       return true;
     } catch (err) {
       toast.error("Não foi possível registrar a solicitação", {
@@ -386,6 +419,7 @@ export function AihFormDialog({ open, onOpenChange, patientId, patientName, orig
                   : regulacaoType === "externo" ? "AIH — Procedimento/Exame Externo"
                   : "AIH — Regulação")
                 : "Laudo para Solicitação de AIH"}
+            {modoSegundaVia && " — 2ª via"}
           </DialogTitle>
           <DialogDescription>
             Autorização de Internação Hospitalar — {aihPatientName}
@@ -566,6 +600,15 @@ export function AihFormDialog({ open, onOpenChange, patientId, patientName, orig
               </Card>
 
               {/* Actions */}
+              {modoSegundaVia ? (
+                <div className="space-y-2">
+                  <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                    2ª via do laudo enviado{segundaVia?.meta.emitidoEm ? ` em ${format(new Date(segundaVia.meta.emitidoEm), "dd/MM/yyyy HH:mm")}` : ""}, com os dados gravados no envio. Reimprimir não cria nova solicitação.
+                    {segundaVia && !segundaVia.completo && " Esta solicitação é anterior ao registro completo do laudo: campos não gravados aparecem em branco."}
+                  </p>
+                  <Button className="w-full text-xs" onClick={() => window.print()}><Printer className="h-3.5 w-3.5 mr-1" /> Imprimir 2ª via</Button>
+                </div>
+              ) : (
               <div className="flex gap-2">
                 <Button variant="outline" className="flex-1 text-xs" onClick={resetForm}><RotateCcw className="h-3.5 w-3.5 mr-1" /> Limpar</Button>
                 <Button className="flex-1 text-xs" onClick={handlePrint}><Send className="h-3.5 w-3.5 mr-1" /> Enviar Requisição</Button>
@@ -584,6 +627,7 @@ export function AihFormDialog({ open, onOpenChange, patientId, patientName, orig
                   className="print:hidden"
                 />
               </div>
+              )}
             </div>
           </div>
         </ScrollArea>

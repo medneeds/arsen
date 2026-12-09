@@ -1,4 +1,22 @@
 -- ════════════════════════════════════════════════════════════════════════
+-- NAO APLICAR — MIGRATION OBSOLETA (esquema antigo, em ingles). ARS-21, 03/12/2026.
+-- ════════════════════════════════════════════════════════════════════════
+-- Escrita para patient_encounters/patients/patient_registry/discharge_documents,
+-- que NAO existem no banco atual (schema em portugues: pacientes -> internacoes
+-- -> leitos). Conferido no banco de teste da staging (api.arsen.com.br).
+-- PERIGOSA: faz CREATE OR REPLACE de public.cancel_transfer_signal, que no banco
+-- ja esta na versao do schema novo (internacoes/logs_auditoria). plpgsql nao
+-- valida tabelas ao criar a funcao: aplicar daria "Success" e trocaria a funcao
+-- boa por uma quebrada. O defeito que ela corrige (reabrir atendimentos de
+-- outros ocupantes do leito) nao existe no modelo novo: a suspensao de alta/obito
+-- reabre so altas.internacao_id e cancel_transfer_signal atua so na internacao.
+-- A trava abaixo aborta a execucao inteira se o arquivo for colado no SQL
+-- Editor (o editor roda tudo numa transacao so). Mantido apenas como historico.
+DO $nao_aplicar$ BEGIN
+  RAISE EXCEPTION 'NAO APLICAR: migration obsoleta do esquema antigo (20260805120000_fix_reopen_only_signaled_encounter.sql). Ver cabecalho.';
+END $nao_aplicar$;
+
+-- ════════════════════════════════════════════════════════════════════════
 -- Suspensao/cancelamento de sinalizacao: reabrir APENAS o atendimento certo
 -- ════════════════════════════════════════════════════════════════════════
 -- 05/08/2026. Relatado: erro ao suspender sinalizacao de OBITO.

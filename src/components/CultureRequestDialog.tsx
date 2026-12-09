@@ -30,6 +30,7 @@ import { SECTOR_DISPLAY } from "@/contexts/DepartmentContext";
 import { usePatientLive } from "@/hooks/usePatientLive";
 import { usePatientIdentifiers } from "@/hooks/usePatientIdentifiers";
 import { toast } from "sonner";
+import { buildCulturaRow } from "@/lib/culturaSolicitacao";
 import {
   PrintableCultureRequest,
   printCultureRequest,
@@ -59,6 +60,8 @@ interface Props {
   patientName?: string;
   patientBed?: string;
   patientSector?: string;
+  /** Chamado apos gravar (insert ou update): a pagina recarrega o historico. */
+  onSaved?: (id: string) => void;
 }
 
 interface CultureItem {
@@ -101,6 +104,7 @@ export function CultureRequestDialog({
   patientName,
   patientBed,
   patientSector,
+  onSaved,
 }: Props) {
   const { user } = useAuth();
   const { currentHospital } = useHospital(); // MIGRAÇÃO: currentState não usado (sem coluna state_id)
@@ -246,40 +250,33 @@ export function CultureRequestDialog({
     }
     try {
       const solicitadoPor = await resolveProfissionalId(user?.id);
-      const payload: any = {
-        categoria: "cultura",
-        internacao_id: internacaoId,
-        prioridade: "rotina",
-        indicacao_clinica: data.clinical_indication || null,
-        itens: items,
-        observacoes: [
-          data.requested_by_name ? `Médico: ${data.requested_by_name}` : null,
-          data.antibiotic_use ? `Uso ATB: ${data.antibiotic_use}` : null,
-          data.hospitalized_last_30d != null
-            ? `Internado 30d: ${data.hospitalized_last_30d ? "Sim" : "Não"}`
-            : null,
-          data.used_antibiotic_last_24h != null
-            ? `ATB 24h: ${data.used_antibiotic_last_24h ? "Sim" : "Não"}${data.antibiotic_name ? " — " + data.antibiotic_name : ""}`
-            : null,
-          isMinor && data.mother_name ? `Mãe: ${data.mother_name}` : null,
-        ].filter(Boolean).join("\n") || null,
-        solicitado_por: solicitadoPor,
-        status: "pendente",
-      };
+      // ARS-01: linha montada em buildCulturaRow (fonte unica, com teste) — inclui o
+      // snapshot { kind: "cultura" } em itens[0] para reimprimir a guia pelo historico.
+      const payload = buildCulturaRow({
+        internacaoId,
+        data: { ...data, items, created_at: data.created_at || new Date().toISOString() },
+        solicitadoPor,
+        menorDeIdade: isMinor,
+      });
 
       if (savedId) {
-        const { error } = await supabase.from("solicitacoes_exame").update(payload).eq("id", savedId);
+        const { data: upd, error } = await supabase.from("solicitacoes_exame").update(payload as never).eq("id", savedId).select("id");
         if (error) throw error;
+        // RLS/filtro sem linha afetada nao da erro: trata como falha (nao some em silencio).
+        if (!upd || upd.length === 0) throw new Error("A solicitação não foi atualizada — registre novamente.");
+        onSaved?.(savedId);
         return savedId;
       }
       const { data: inserted, error } = await supabase
         .from("solicitacoes_exame")
-        .insert(payload)
+        .insert(payload as never)
         .select("id")
         .single();
       if (error) throw error;
-      setSavedId((inserted as { id: string }).id);
-      return (inserted as { id: string }).id;
+      const novoId = (inserted as { id: string }).id;
+      setSavedId(novoId);
+      onSaved?.(novoId);
+      return novoId;
     } catch (e: any) {
       console.error("[CultureRequestDialog] persist error", e);
       toast.error(e?.message || "Erro ao salvar solicitação");
@@ -300,7 +297,9 @@ export function CultureRequestDialog({
 
   const executePrint = async (duplicate: boolean) => {
     setPrintChoiceOpen(false);
-    await persistRequest();
+    // Solicitacao que nao gravou nao aconteceu: sem registro, nao imprime a guia.
+    const id = await persistRequest();
+    if (!id) return;
     printCultureRequest(
       { ...data, patient_id: asUuidOrNull(patientId), items: buildItems(), created_at: new Date().toISOString() },
       undefined,

@@ -24,11 +24,16 @@ dist-ssr
 *.sw?
 .claude/settings.json
 
-# Environment (never commit secrets)
-#!.env
-#.env.local
-#.env.*.local
-#!.env.example
+# Environment (never commit secrets) — ARS-19: regras ativas.
+# O deploy (Dokploy, createEnvFile) gera o proprio .env a partir das variaveis
+# da aplicacao; localmente, copie .env.example para .env.
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Relatorios de seguranca nunca vao para o repositorio publico (ARS-19).
+docs/relatorio-devsecops-*.md
 
 # Security scan artifacts (local only)
 gitleaks-report.json

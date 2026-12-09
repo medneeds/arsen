@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { Routes, Route, Navigate, useSearchParams, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { homeDoPapel } from "@/config/multiModules";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/MainLayout";
 import { IpRestricted } from "@/components/IpRestricted";
@@ -29,6 +30,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { FEATURE_MULTIPROFISSIONAL } from "@/config/featureFlags";
 const SetupPage = lazy(() => import("./pages/SetupPage"));
 
 // Demais páginas: lazy para reduzir bundle inicial e uso de memória
@@ -93,6 +95,15 @@ const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage"));
 const AltaDesfechoPage = lazy(() => import("./pages/AltaDesfechoPage"));
 const EmergenciaSectorPage = lazy(() => import("./pages/EmergenciaSectorPage"));
 const MonitoramentoClinicoPage = lazy(() => import("./pages/MonitoramentoClinicoPage"));
+// Capitulo multiprofissional (staging) — so registrado com FEATURE_MULTIPROFISSIONAL.
+const ModuloPacientePage = lazy(() => import("./pages/multi/ModuloPacientePage"));
+const ModuloSetorPage = lazy(() => import("./pages/multi/ModuloSetorPage"));
+const BalancoHidricoPage = lazy(() => import("./pages/multi/BalancoHidricoPage"));
+const AprazamentoPage = lazy(() => import("./pages/multi/AprazamentoPage"));
+const PainelEnfermeiroPage = lazy(() => import("./pages/multi/PainelEnfermeiroPage"));
+const MeuPlantaoPage = lazy(() => import("./pages/multi/MeuPlantaoPage"));
+const EvolucaoEnfermagemPage = lazy(() => import("./pages/multi/EvolucaoEnfermagemPage"));
+const SbarPage = lazy(() => import("./pages/multi/SbarPage"));
 const RequisicaoImagensPage = lazy(() => import("./pages/RequisicaoImagensPage"));
 const FichaAtendimentoPage = lazy(() => import("./pages/FichaAtendimentoPage"));
 const NirDashboardPage = lazy(() => import("./pages/NirDashboardPage"));
@@ -148,6 +159,11 @@ function ProfileHomeRedirect() {
   if (rawProfile === "nir") return <Navigate to="/nir" replace />;
   if (rawProfile === "gestor") return <Navigate to="/painel-gestor" replace />;
   if (rawProfile === "farmacia") return <Navigate to="/validacao-farmaceutica" replace />;
+
+  // Equipe multiprofissional: Inicio e o ambiente do proprio papel (nutricao,
+  // fisioterapia, painel do enfermeiro, Meu plantao), nao o panorama medico.
+  const homeMulti = homeDoPapel(role);
+  if (homeMulti) return <Navigate to={homeMulti} replace />;
 
   // Admin de hospital SEM perfil clinico/operacional ativo → Painel Administrativo.
   if (role === "admin" && (rawProfile === "" || rawProfile === "admin")) {
@@ -354,6 +370,21 @@ const App = () => {
               <Route path="/requisicao/imagens" element={<ProtectedRoute><MainLayout><RequisicaoUnificadaPage /></MainLayout></ProtectedRoute>} />
               <Route path="/requisicao/parecer" element={<ProtectedRoute><MainLayout><RequisicaoUnificadaPage /></MainLayout></ProtectedRoute>} />
               <Route path="/monitoramento" element={<ProtectedRoute><MainLayout><MonitoramentoClinicoPage /></MainLayout></ProtectedRoute>} />
+              {FEATURE_MULTIPROFISSIONAL && (
+                <>
+                  <Route path="/nutricao" element={<ProtectedRoute><MainLayout><ModuloPacientePage moduleKey="nutricao" /></MainLayout></ProtectedRoute>} />
+                  <Route path="/nutricao/lista" element={<ProtectedRoute><MainLayout><ModuloSetorPage moduleKey="nutricao" /></MainLayout></ProtectedRoute>} />
+                  <Route path="/fisioterapia" element={<ProtectedRoute><MainLayout><ModuloPacientePage moduleKey="fisioterapia" /></MainLayout></ProtectedRoute>} />
+                  <Route path="/fisioterapia/mapa" element={<ProtectedRoute><MainLayout><ModuloSetorPage moduleKey="fisioterapia" /></MainLayout></ProtectedRoute>} />
+                  <Route path="/enfermagem" element={<ProtectedRoute><MainLayout><ModuloPacientePage moduleKey="enfermagem" /></MainLayout></ProtectedRoute>} />
+                  <Route path="/enfermagem/balanco" element={<ProtectedRoute><MainLayout><BalancoHidricoPage /></MainLayout></ProtectedRoute>} />
+                  <Route path="/enfermagem/aprazamento" element={<ProtectedRoute><MainLayout><AprazamentoPage /></MainLayout></ProtectedRoute>} />
+                  <Route path="/enfermagem/setor" element={<ProtectedRoute><MainLayout><PainelEnfermeiroPage /></MainLayout></ProtectedRoute>} />
+                  <Route path="/enfermagem/meu-plantao" element={<ProtectedRoute><MainLayout><MeuPlantaoPage /></MainLayout></ProtectedRoute>} />
+                  <Route path="/enfermagem/evolucao" element={<ProtectedRoute><MainLayout><EvolucaoEnfermagemPage /></MainLayout></ProtectedRoute>} />
+                  <Route path="/enfermagem/sbar" element={<ProtectedRoute><MainLayout><SbarPage /></MainLayout></ProtectedRoute>} />
+                </>
+              )}
               <Route path="/documentos" element={<ProtectedRoute><MainLayout><DocumentosPageWrapper /></MainLayout></ProtectedRoute>} />
               <Route path="/prescricao" element={<ProtectedRoute><MainLayout><PrescricaoPageWrapper /></MainLayout></ProtectedRoute>} />
               <Route path="/evolucao" element={<ProtectedRoute><MainLayout><EvolucaoPageWrapper /></MainLayout></ProtectedRoute>} />

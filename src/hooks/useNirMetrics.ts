@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getSectorCoverage, resolveSectorCode, type SectorGroup, isHighComplexity } from "@/config/sectorCoverage";
+import { marcosDoAcompanhamento, statusPainel } from "@/lib/regulacaoAcompanhamento";
 
 // Sectors classification heuristics — matches existing project structure
 /**
@@ -131,7 +132,7 @@ export function useNirMetrics(hospitalUnitId: string | undefined, filters: NirFi
   // REMOVIDO (escopo por RLS), consistente com os demais hooks migrados.
   const REGULACAO_SELECT = `
     id, status, prioridade, data_hora, criado_em, tipo_solicitacao, unidade_destino,
-    cid_primario, codigo_sisreg,
+    cid_primario, codigo_sisreg, acompanhamento, pacote_doc_code, especialidade_destino, atualizado_em,
     internacao:internacoes(
       paciente:pacientes(nome_completo, nome_social),
       leito:leitos(setor:setores(tipo, nome))
@@ -141,20 +142,30 @@ export function useNirMetrics(hospitalUnitId: string | undefined, filters: NirFi
     const nome = r.internacao?.paciente
       ? (r.internacao.paciente.nome_social || r.internacao.paciente.nome_completo || "")
       : "";
+    const marcos = marcosDoAcompanhamento(r.acompanhamento, r.status);
     return {
       id: r.id,
-      status: r.status,
+      // status de exibicao (em_analise/negada derivados da linha do tempo); db_status e o gravado
+      status: statusPainel(r.status, r.acompanhamento),
+      db_status: r.status,
+      acompanhamento: r.acompanhamento ?? [],
+      etapa: marcos.etapa,
+      codigo_sisreg: r.codigo_sisreg ?? null,
+      pacote_doc_code: r.pacote_doc_code ?? null,
+      atualizado_em: r.atualizado_em ?? null,
       priority: r.prioridade ?? null,
       created_at: r.data_hora ?? r.criado_em,
       request_type: r.tipo_solicitacao,
       origin_sector: resolveSectorCode(r.internacao?.leito?.setor?.nome) ?? null,
       destination_sector: r.unidade_destino ?? null,
+      especialidade_destino: r.especialidade_destino ?? null,
       patient_name: nome,
       cid_primary: r.cid_primario ?? null,
+      // datas e motivo vem da linha do tempo (regulacoes.acompanhamento)
+      approved_at: marcos.approvedAt,
+      completed_at: marcos.completedAt,
+      reason: marcos.reason,
       // DEGRADADOS (sem coluna no schema novo):
-      approved_at: null,
-      completed_at: null,
-      reason: null,
       clinical_summary: null,
       patient_age: null,
     };

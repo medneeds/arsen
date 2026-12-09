@@ -44,3 +44,21 @@ export function normalizeDiagnosisText(raw: string | null | undefined): string {
     return text;
   }
 }
+
+/**
+ * Diagnostico em UMA linha para impressos de requisicao (ex.: hemocomponentes).
+ * Fonte preferida: hipoteses da evolucao/admissao mais recente
+ * (soap.__diagnostic_hypotheses, mesma fonte do impresso do round). Reserva:
+ * internacoes.hipotese_diagnostica, que so e sincronizada na criacao de evolucao
+ * de rotina e pode estar vazia. Uma hipotese por linha vira "a; b; c".
+ */
+export function diagnosisLineForPrint(
+  evolutionHypotheses: string | null | undefined,
+  admissionHypothesis: string | null | undefined,
+): string {
+  for (const raw of [evolutionHypotheses, admissionHypothesis]) {
+    const items = parseDiagnosesText(normalizeDiagnosisText(raw));
+    if (items.length > 0) return items.join("; ");
+  }
+  return "";
+}

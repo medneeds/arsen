@@ -1,0 +1,39 @@
+# ARS-20 — typecheck (linha de base), build e suite de testes em push e PR
+# para a staging. Usa bun (o deploy roda `bun install --frozen-lockfile`);
+# nunca npm install, que reescreve os lockfiles.
+name: testes
+
+on:
+  push:
+    branches: [staging]
+  pull_request:
+    branches: [staging]
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Dependencias (lockfile congelado)
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck contra a linha de base
+        run: bash scripts/typecheck-baseline.sh
+
+      - name: Build
+        run: npx vite build
+
+      - name: Testes (src/tests + transfer-history-simulation)
+        run: bash scripts/testes.sh

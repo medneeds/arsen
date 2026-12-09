@@ -88,6 +88,7 @@ import { useIsCoordenador } from "@/hooks/useIsCoordenador";
 import { SidebarPatientSearch } from "@/components/SidebarPatientSearch";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { safeSetItem } from "@/lib/safeStorage";
+import { visibleMultiModules, MEU_PLANTAO_PATH } from "@/config/multiModules";
 
 function DevConsoleLink({ isCollapsed, onNavigate }: { isCollapsed: boolean; onNavigate: () => void }) {
   const { isDev } = useIsDev();
@@ -199,9 +200,15 @@ export function AppSidebar() {
 
   // ── MENUS POR PERFIL ──
   // MÉDICO: ultra-enxuto. Mapa/Painel acessados via breadcrumb superior.
-  // Round e demais módulos acessados via card do paciente / aba Docs.
+  // Demais módulos acessados via card do paciente / aba Docs.
+  // Urgencia e Emergencia NAO e item avulso da sidebar: e o Bloco III do seletor
+  // de setor (Sala Vermelha, Sala Laranja, Posto de Internacao), ao lado do
+  // Bloco I (Alta Complexidade) e do Bloco II (Enfermarias). O item avulso
+  // aparecia em qualquer setor, inclusive na UTI 2 (Direcao Clinica, 07/12/2026).
   const medicoMenu: any[] = [
     // Trio "Início / Mapa / Painel" agora é renderizado como bloco "Setor Ativo" no topo da sidebar
+    // Round: o medico marca o round do setor e imprime ja preenchido (07/12/2026).
+    { title: "Round", icon: ClipboardCheck, link: "/round", profiles: ["medico"] },
   ];
 
   // GESTOR: organizado em blocos lógicos
@@ -373,9 +380,21 @@ export function AppSidebar() {
       ];
     }
     // Equipe Multi: sidebar multiprofissional
+    // Mapa (e Inicio/Painel) ficam so no bloco "Setor Ativo" do topo; o item
+    // "Mapa de Leitos" aqui repetia o mesmo /mapa (Direcao Clinica, 07/12/2026).
     if (accessProfile === "multi") {
+      // Capitulo multiprofissional (staging): com a chave ligada, itens reais por
+      // papel (definicao unica em config/multiModules). Desligada, menu de antes.
+      const multiVisiveis = visibleMultiModules(role);
+      if (multiVisiveis.length > 0) {
+        const itens = multiVisiveis.map((m) => ({ name: m.sectorLabel, link: m.sectorPath, profiles: ["multi"] as string[], badge: "Novo" }));
+        if (role === "tecnico" || role === "enfermeiro") itens.unshift({ name: "Meu plantão", link: MEU_PLANTAO_PATH, profiles: ["multi"], badge: "Novo" });
+        return [
+          { title: "Equipe Multi", icon: HeartPulse, profiles: ["multi"], items: itens },
+          { title: "Round Multiprofissional", icon: ClipboardCheck, link: "/round", profiles: ["multi"] },
+        ];
+      }
       return [
-        { title: "Mapa de Leitos", icon: LayoutDashboard, link: "/mapa", profiles: ["multi"] },
         { title: "Equipe Multi", icon: HeartPulse, profiles: ["multi"], items: [
           { name: "Enfermagem", link: "/mapa", profiles: ["multi"], badge: "Ativo" },
           { name: "Nutrição", link: "/mapa", profiles: ["multi"], badge: "Em breve" },
@@ -413,8 +432,6 @@ export function AppSidebar() {
           ? "Coord. Enfermagem"
           : "Coord. Multi";
       return [
-        { title: "Mapa de Leitos", icon: LayoutDashboard, link: "/mapa", profiles: [accessProfile] },
-        { title: "Painel Clínico", icon: ClipboardCheck, link: "/painel-clinico", profiles: [accessProfile] },
         { title: coordLabel, icon: Shield, profiles: [accessProfile], items: [
           // "Histórico de Paciente" apontava para /global-search, rota inexistente
           // (caía no NotFound). O histórico é aberto pela busca "Buscar Paciente"
