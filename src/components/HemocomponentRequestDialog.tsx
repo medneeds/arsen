@@ -26,6 +26,8 @@ import { useHospital } from "@/contexts/HospitalContext";
 import { supabase } from "@/integrations/supabase/client";
 import { asUuidOrNull } from "@/lib/utils";
 import { resolvePatientHeader, resolveCurrentBedSector } from "@/lib/resolvePatientHeader";
+import { fetchRoundDiagnosisByInternacao } from "@/lib/roundDiagnosis";
+import { diagnosisLineForPrint } from "@/lib/diagnosesText";
 import { SECTOR_DISPLAY } from "@/contexts/DepartmentContext";
 import { toast } from "sonner";
 import {
@@ -123,7 +125,9 @@ export function HemocomponentRequestDialog({
     //   - patient_weight (uti_weight_kg) → sem coluna equivalente → undefined.
     //   - diagnóstico agora vem de internacoes.hipotese_diagnostica.
     //   - grupo sanguíneo agora vem de pacientes.tipo_sanguineo.
-    const [header, currentBed, internacao] = await Promise.all([
+    //   - diagnóstico: hipóteses da evolução mais recente (mesma fonte do round);
+    //     reserva em internacoes.hipotese_diagnostica, que pode estar vazia.
+    const [header, currentBed, internacao, evolDx] = await Promise.all([
       resolvePatientHeader(validPid, patientName || null, currentHospital?.id || null),
       resolveCurrentBedSector(validPid),
       supabase
@@ -132,10 +136,12 @@ export function HemocomponentRequestDialog({
         .eq("id", validPid)
         .maybeSingle()
         .then((r) => r.data as any),
+      fetchRoundDiagnosisByInternacao([validPid]),
     ]);
 
     const bloodType: string | null = internacao?.paciente?.tipo_sanguineo || null;
-    const diagnosis: string | null = internacao?.hipotese_diagnostica || null;
+    const diagnosis: string | null =
+      diagnosisLineForPrint(evolDx[validPid]?.hypotheses, internacao?.hipotese_diagnostica) || null;
 
     const sectorRaw = currentBed.sector || patientSector || null;
     const sectorCode = sectorRaw && isKnownSectorCode(sectorRaw) ? sectorRaw : null;
