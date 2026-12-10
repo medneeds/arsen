@@ -38,6 +38,7 @@ import { RegulacaoExternaWizard } from "@/components/regulacao/RegulacaoExternaW
 import { printRegulacaoExterna } from "@/lib/printRegulacaoExterna";
 import type { RegulacaoExternaData } from "@/lib/regulacaoExterna";
 import { AihFormDialog } from "@/components/AihFormDialog";
+import { printAihSegundaVia } from "@/lib/aihLaudoHtml";
 import { OPMEDialog } from "@/components/OPMEDialog";
 
 import ExamResultInput, { ResultFile } from "@/components/ExamResultInput";
@@ -517,7 +518,6 @@ const RequisicaoUnificadaPage = () => {
   const [aihRegulacaoOpen, setAihRegulacaoOpen] = useState(false);
   const [opmeOpen, setOpmeOpen] = useState(false);
   const [regulacaoType, setRegulacaoType] = useState<"transferencia" | "vaga" | "externo" | null>(null);
-  const [aihReprint, setAihReprint] = useState<Record<string, unknown> | null>(null);
   const [regExterna, setRegExterna] = useState<"transferencia" | "vaga" | null>(null);
 
   // ── Result dialog ──
@@ -1064,7 +1064,7 @@ const RequisicaoUnificadaPage = () => {
             <RequestCard key={req.id} request={req} category={activeCategory}
               onViewResult={() => openRequestViewer(req)}
               onCancel={() => handleCancelRequest(req.id)}
-              onReprintAih={setAihReprint} />
+              onReprintAih={imprimirSegundaViaAih} />
           ))
         )}
       </TabsContent>
@@ -1077,7 +1077,7 @@ const RequisicaoUnificadaPage = () => {
           activeCompleted.map(req => (
             <RequestCard key={req.id} request={req} category={activeCategory}
               onViewResult={() => openRequestViewer(req)}
-              onReprintAih={setAihReprint}
+              onReprintAih={imprimirSegundaViaAih}
               showResult />
           ))
         )}
@@ -1960,6 +1960,26 @@ const RequisicaoUnificadaPage = () => {
             >
               <Printer className="h-3.5 w-3.5" /> Imprimir Guia
             </Button>
+            {(() => {
+              // 2a via direta do documento gravado no envio (sem reabrir o formulario).
+              const snap = (viewingRequest as { document_payload?: { kind?: string; data?: Record<string, unknown> } } | null)?.document_payload;
+              if (snap?.kind === "aih" && snap.data) {
+                return (
+                  <Button size="sm" className="gap-2 text-xs" onClick={() => imprimirSegundaViaAih(snap.data as Record<string, unknown>)}>
+                    <Printer className="h-3.5 w-3.5" /> Imprimir 2ª via da AIH
+                  </Button>
+                );
+              }
+              if (snap?.kind === "regulacao_externa" && snap.data) {
+                const dados = snap.data as unknown as RegulacaoExternaData & { docCode?: string; emissao?: string };
+                return (
+                  <Button size="sm" className="gap-2 text-xs" onClick={() => { void printRegulacaoExterna(dados, { docCode: dados.docCode || "REQ-REG", emissao: dados.emissao || "" }); }}>
+                    <Printer className="h-3.5 w-3.5" /> Imprimir 2ª via do pacote
+                  </Button>
+                );
+              }
+              return null;
+            })()}
             <Button variant="outline" onClick={() => setViewingRequest(null)}>Fechar</Button>
           </DialogFooter>
         </DialogContent>
@@ -2018,16 +2038,6 @@ const RequisicaoUnificadaPage = () => {
           onSaved={() => { void fetchRequests(); }}
         />
       )}
-
-      {/* C1a/ARS-05: 2a via do Laudo AIH pelo historico (snapshot gravado no envio) */}
-      <AihFormDialog
-        open={aihReprint != null}
-        onOpenChange={(o) => { if (!o) setAihReprint(null); }}
-        patientId={formPatientId || ""}
-        patientName={formPatientName}
-        origin="regulacao"
-        reprintSnapshot={aihReprint ?? undefined}
-      />
 
       {/* OPME — Registro de Órtese, Prótese e Material Especial */}
       <OPMEDialog
@@ -2267,6 +2277,13 @@ const APAC_INSTITUTION = {
 // Mantém o layout SUS oficial (5 colunas, faixas escuras, página A4 única) e
 // é totalmente independente da UI da página — evita que outros painéis
 // vazem para o PDF.
+/** 2a via do Laudo AIH direto do snapshot (historico e "Ver detalhes"). */
+function imprimirSegundaViaAih(snapshotData: Record<string, unknown>) {
+  if (!printAihSegundaVia(snapshotData)) {
+    toast.error("O navegador bloqueou a janela de impressão", { description: "Permita pop-ups para este site e tente de novo." });
+  }
+}
+
 function buildApacHtml(input: {
   institution: { name: string; cnes: string };
   patient: {
@@ -4165,7 +4182,7 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult, on
               const snap = (request as { document_payload?: { kind?: string; data?: Record<string, unknown> } }).document_payload;
               const temLaudoApac = snap?.kind === "apac" && !!snap.data;
 
-              // C1b/ARS-05: pacote de regulacao externa reimprime as 5 paginas com o mesmo codigo.
+              // C1b/ARS-05: pacote de regulacao externa reimprime as 4 paginas com o mesmo codigo.
               if (snap?.kind === "regulacao_externa" && snap.data) {
                 const dados = snap.data as unknown as RegulacaoExternaData & { docCode?: string; emissao?: string };
                 return (
@@ -4189,9 +4206,9 @@ function RequestCard({ request, category, onViewResult, onCancel, showResult, on
                     variant="ghost"
                     className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
                     onClick={(e) => { e.stopPropagation(); onReprintAih(snap.data as Record<string, unknown>); }}
-                    title="Reimprimir Laudo AIH"
+                    title="Imprimir 2ª via do Laudo AIH (como foi enviado)"
                   >
-                    <Printer className="h-3.5 w-3.5" /> AIH
+                    <Printer className="h-3.5 w-3.5" /> 2ª via AIH
                   </Button>
                 );
               }

@@ -20,7 +20,13 @@ export const AIH_CAMPOS_TEXTO = [
   "signsSymptoms", "conditions", "examResults", "diagnosisInitial", "cidPrimary", "cidSecondary", "cidAssociated",
   "procedureDescription", "procedureCode", "clinica", "caraterInternacao",
   "cnpjSeguradora", "cnpjEmpresa", "vinculoPrevidencia",
+  // acrescentado em 12/2026 (CNS e CPF do paciente na mesma linha do laudo).
+  // Fica FORA da checagem de "completo": snapshot v2 anterior nao o tem e
+  // nem por isso esta incompleto — o CPF so sai em branco.
+  "patientCPF",
 ] as const;
+
+const CAMPOS_OPCIONAIS = new Set<string>(["patientCPF"]);
 
 export const AIH_CAMPOS_BOOLEANOS = [
   "showExternalCauses", "acidenteTransito", "acidenteTrabalhoTipico", "acidenteTrabalhoTrajeto",
@@ -65,6 +71,6 @@ export function lerSnapshotAih(data: unknown): { form: AihFormulario; meta: Part
     emitidoEm: typeof d.emitidoEm === "string" ? d.emitidoEm : undefined,
   };
   // v1 so tinha 7 campos: a 2a via sai incompleta e a tela avisa.
-  const completo = AIH_CAMPOS_TEXTO.every((k) => k in d);
+  const completo = AIH_CAMPOS_TEXTO.every((k) => CAMPOS_OPCIONAIS.has(k) || k in d);
   return { form, meta, completo };
 }

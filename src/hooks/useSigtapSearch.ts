@@ -33,13 +33,20 @@ const SINONIMOS: Record<string, string> = {
   us: "ultrassonografia",
   eco: "ecocardiograma",
   rx: "radiografia",
+  // Hemodinamica: o SIGTAP chama o exame de "CATETERISMO CARDIACO"
+  // (02.11.02.001-0); o medico pede como cineangiocoronariografia ou CAT.
+  cineangiocoronariografia: "cateterismo cardiaco",
+  cineangio: "cateterismo cardiaco",
+  cineangiografia: "cateterismo cardiaco",
+  coronariografia: "cateterismo cardiaco",
+  cat: "cateterismo cardiaco",
 };
 
 // Expande um token: contrastado/contrastada/contrastadas -> contraste; aplica
-// sinonimos; senao mantem.
-function expandirToken(tok: string): string {
-  if (/^contrast/.test(tok)) return "contraste";
-  return SINONIMOS[tok] ?? tok;
+// sinonimos (que podem virar mais de uma palavra); senao mantem.
+function expandirToken(tok: string): string[] {
+  if (/^contrast/.test(tok)) return ["contraste"];
+  return (SINONIMOS[tok] ?? tok).split(" ");
 }
 
 // Quebra o termo em tokens uteis (sem acento/caixa, sem stopwords, >=2 chars).
@@ -48,7 +55,7 @@ function tokenizar(q: string): string[] {
     .split(/\s+/)
     .filter(Boolean)
     .filter((t) => !STOPWORDS.has(t))
-    .map(expandirToken)
+    .flatMap(expandirToken)
     .filter((t) => t.length >= 2);
 }
 
