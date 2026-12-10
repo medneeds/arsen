@@ -17,7 +17,7 @@ import {
   prefillRegulacao, conferirRegulacao, podeEnviar, conclusaoTexto, prioridadeRegulacao, prioridadeSolicitacao,
   TIPOS_REGULACAO, CONSCIENCIA, VENTILACAO, HEMODINAMICA, FUNCAO_RENAL, ELIMINACOES, ECOG, PRECAUCAO,
   INDICADORES_GRAVIDADE, TIPOS_LEITO, SINAIS_SRAG, DIAG_PROVAVEL_SRAG, VSR, PRIORIDADES, PROCEDENCIA, DISPOSITIVOS_FICHA, CAUSAS_EXTERNAS,
-  REGULACAO_EXTERNA_VERSAO, type RegulacaoExternaData, type TipoRegulacao,
+  REGULACAO_EXTERNA_VERSAO, type RegulacaoExternaData, type TipoRegulacao, type FontesRegulacao,
 } from "@/lib/regulacaoExterna";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +36,34 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const agoraBR = () => { const d = new Date(); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 type Setter = (fn: (d: RegulacaoExternaData) => void) => void;
+type Fontes = Omit<FontesRegulacao, "agora"> | undefined;
+
+/** Acrescenta o texto puxado ao que ja foi escrito (nunca apaga; nao repete). */
+const anexar = (atual: string, novo: string) => {
+  const a = atual.trim(); const n = novo.trim();
+  if (!n || a.includes(n)) return atual;
+  return a ? `${a}\n${n}` : n;
+};
+
+/** Texto da admissao: historia clinica da internacao; sem ela, a evolucao de admissao; por fim a queixa. */
+const textoAdmissao = (f: Fontes) => (f?.internacao.historia || f?.evolucao?.quadroAdmissao || f?.internacao.motivo || "").trim();
+const textoEvolucao = (f: Fontes) => (f?.evolucao?.quadroEvolucao || "").trim();
+const textoExames = (f: Fontes) => (f?.evolucao?.exames || "").trim();
+
+/** Botoes "puxar de": cada um so aparece habilitado se a fonte tem texto. */
+function Puxar({ opcoes }: { opcoes: { rotulo: string; texto: string; aplicar: (t: string) => void }[] }) {
+  return (
+    <div className="mt-1 flex flex-wrap gap-1.5">
+      {opcoes.map((o) => (
+        <Button key={o.rotulo} type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs"
+          disabled={!o.texto} title={o.texto ? `Acrescenta o texto de: ${o.rotulo}` : "Sem registro para puxar"}
+          onClick={() => { o.aplicar(o.texto); toast.success(`Copiado de: ${o.rotulo}`); }}>
+          <Plus className="h-3 w-3" /> {o.rotulo}
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 function Campo({ id, label, value, onChange, multiline, placeholder, className }: { id: string; label: string; value: string; onChange: (v: string) => void; multiline?: boolean; placeholder?: string; className?: string }) {
   return (
@@ -167,7 +195,7 @@ export function RegulacaoExternaWizard({
       <DialogContent className="max-w-5xl max-h-[92vh] flex flex-col gap-0 p-0">
         <DialogHeader className="border-b px-6 pb-3 pt-5">
           <DialogTitle>Regulação externa — {TIPOS_REGULACAO[tipo].label}</DialogTitle>
-          <DialogDescription>Pacote com os 3 modelos institucionais: Anamnese CRLM, Laudo AIH SUS e Ficha de transferência HMDM. Dados pré-preenchidos do Arsen; confira e complete.</DialogDescription>
+          <DialogDescription>Pacote (4 páginas) com os 3 modelos institucionais: Anamnese CRLM, Laudo AIH SUS e Ficha de transferência HMDM. Dados pré-preenchidos do Arsen; confira e complete.</DialogDescription>
           <nav aria-label="Etapas" className="flex flex-wrap gap-1.5 pt-2">
             {ETAPAS.map((n, i) => (
               <button key={n} type="button" onClick={() => setEtapa(i)} aria-current={etapa === i ? "step" : undefined}
@@ -186,11 +214,11 @@ export function RegulacaoExternaWizard({
           ) : (
             <div className="space-y-4">
               {etapa === 0 && <Etapa1 d={d} set={set} />}
-              {etapa === 1 && <Etapa2 d={d} set={set} />}
+              {etapa === 1 && <Etapa2 d={d} set={set} fontes={fontes.data} />}
               {etapa === 2 && <Etapa3 d={d} set={set} />}
-              {etapa === 3 && <Etapa4 d={d} set={set} />}
-              {etapa === 4 && <Etapa5 d={d} set={set} />}
-              {etapa === 5 && <Etapa6 d={d} set={set} />}
+              {etapa === 3 && <Etapa4 d={d} set={set} fontes={fontes.data} />}
+              {etapa === 4 && <Etapa5 d={d} set={set} fontes={fontes.data} />}
+              {etapa === 5 && <Etapa6 d={d} set={set} fontes={fontes.data} />}
               {etapa === 6 && <Etapa7 d={d} set={set} />}
               {etapa === 7 && (
                 <div className="space-y-4">
@@ -204,11 +232,11 @@ export function RegulacaoExternaWizard({
                           </li>))}</ul>}
                   </section>
                   <section className="rounded-lg border border-border p-4 text-sm">
-                    <h3 className="mb-2 font-semibold">Pacote · 5 páginas</h3>
+                    <h3 className="mb-2 font-semibold">Pacote · 4 páginas</h3>
                     <ol className="list-decimal space-y-0.5 pl-5 text-muted-foreground">
-                      <li>Anamnese para Regulação — CRLM/SEMUS, págs. 1–3 (itens 1 a 8)</li>
-                      <li>Laudo para Solicitação de AIH (SUS), pág. 4 (campos 1–35; 46–52 pela Central)</li>
-                      <li>Ficha de transferência externa — HMDM, pág. 5</li>
+                      <li>Anamnese para Regulação — CRLM/SEMUS, págs. 1–2 (itens 1 a 8; texto longo continua na folha seguinte)</li>
+                      <li>Laudo para Solicitação de AIH (SUS), pág. 3 (campos 1–35; 46–52 pela Central)</li>
+                      <li>Ficha de transferência externa — HMDM, pág. 4</li>
                     </ol>
                     {enviado && <p className="mt-2 font-semibold text-released-on-soft">Enviado ao NIR · {enviado.docCode}</p>}
                   </section>
@@ -256,12 +284,16 @@ function Etapa1({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
   );
 }
 
-function Etapa2({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
+function Etapa2({ d, set, fontes }: { d: RegulacaoExternaData; set: Setter; fontes: Fontes }) {
   return (
     <div className="space-y-3">
       <div className={grid}>
         <Campo id="r-21" className="sm:col-span-2" label="2.1 Motivo/causa da internação" value={d.motivoInternacao} onChange={(v) => set((x) => { x.motivoInternacao = v; })} />
-        <Campo id="r-22" label="2.2 Sintomas associados" value={d.sintomas} onChange={(v) => set((x) => { x.sintomas = v; })} />
+        <div><Campo id="r-22" multiline label="2.2 Sintomas associados" value={d.sintomas} onChange={(v) => set((x) => { x.sintomas = v; })} />
+          <Puxar opcoes={[
+            { rotulo: "Admissão", texto: textoAdmissao(fontes), aplicar: (t) => set((x) => { x.sintomas = anexar(x.sintomas, t); }) },
+            { rotulo: "Evolução", texto: textoEvolucao(fontes), aplicar: (t) => set((x) => { x.sintomas = anexar(x.sintomas, t); }) },
+          ]} /></div>
         <Campo id="r-23" label="2.3 Tempo de início" value={d.tempoInicio} onChange={(v) => set((x) => { x.tempoInicio = v; })} />
       </div>
       <Escolha label="2.4 Nível de consciência" opcoes={CONSCIENCIA} valor={d.consciencia} onChange={(v) => set((x) => { x.consciencia = v as string; })} />
@@ -302,7 +334,7 @@ function Etapa3({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
   );
 }
 
-function Etapa4({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
+function Etapa4({ d, set, fontes }: { d: RegulacaoExternaData; set: Setter; fontes: Fontes }) {
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">Cada exame com o último resultado e a data. Campo vazio sai como “não realizado” no pacote — nunca em branco.</p>
@@ -310,16 +342,25 @@ function Etapa4({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
       <Campo id="r-62" label="6.2 PCR ou procalcitonina" value={d.pcrProcalcitonina} onChange={(v) => set((x) => { x.pcrProcalcitonina = v; })} />
       <Campo id="r-63" label="6.3 Creatinina" value={d.creatinina} onChange={(v) => set((x) => { x.creatinina = v; })} />
       <Campo id="r-64" multiline label="6.4 Imagem relevante" value={d.imagem} onChange={(v) => set((x) => { x.imagem = v; })} />
-      <Campo id="r-65" multiline label="6.5 Outros exames" value={d.outrosExames} onChange={(v) => set((x) => { x.outrosExames = v; })} />
+      <div><Campo id="r-65" multiline label="6.5 Outros exames" value={d.outrosExames} onChange={(v) => set((x) => { x.outrosExames = v; })} />
+        <Puxar opcoes={[{ rotulo: "Exames da evolução", texto: textoExames(fontes), aplicar: (t) => set((x) => { x.outrosExames = anexar(x.outrosExames, t); }) }]} /></div>
     </div>
   );
 }
 
-function Etapa5({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
+function Etapa5({ d, set, fontes }: { d: RegulacaoExternaData; set: Setter; fontes: Fontes }) {
   return (
     <div className="space-y-3">
-      <Campo id="r-7a" multiline label="7. Quadro clínico" value={d.conclusaoQuadro} onChange={(v) => set((x) => { x.conclusaoQuadro = v; })} />
-      <Campo id="r-7b" label="Sinais de gravidade" value={d.conclusaoSinais} onChange={(v) => set((x) => { x.conclusaoSinais = v; })} />
+      <div><Campo id="r-7a" multiline label="7. Quadro clínico" value={d.conclusaoQuadro} onChange={(v) => set((x) => { x.conclusaoQuadro = v; })} />
+        <Puxar opcoes={[
+          { rotulo: "Admissão", texto: textoAdmissao(fontes), aplicar: (t) => set((x) => { x.conclusaoQuadro = anexar(x.conclusaoQuadro, t); }) },
+          { rotulo: "Evolução", texto: textoEvolucao(fontes), aplicar: (t) => set((x) => { x.conclusaoQuadro = anexar(x.conclusaoQuadro, t); }) },
+        ]} /></div>
+      <div><Campo id="r-7b" multiline label="Sinais de gravidade" value={d.conclusaoSinais} onChange={(v) => set((x) => { x.conclusaoSinais = v; })} />
+        <Puxar opcoes={[
+          { rotulo: "Admissão", texto: textoAdmissao(fontes), aplicar: (t) => set((x) => { x.conclusaoSinais = anexar(x.conclusaoSinais, t); }) },
+          { rotulo: "Evolução", texto: textoEvolucao(fontes), aplicar: (t) => set((x) => { x.conclusaoSinais = anexar(x.conclusaoSinais, t); }) },
+        ]} /></div>
       <div className={grid}>
         <Campo id="r-7c" className="sm:col-span-2" label="Necessita de transferência para" value={d.conclusaoDestino} onChange={(v) => set((x) => { x.conclusaoDestino = v; })} />
         <Campo id="r-7d" className="sm:col-span-2" label="Por indicação clínica de" value={d.conclusaoIndicacao} onChange={(v) => set((x) => { x.conclusaoIndicacao = v; x.ficha.motivoTransferencia = x.ficha.motivoTransferencia || v; })} />
@@ -332,7 +373,7 @@ function Etapa5({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
   );
 }
 
-function Etapa6({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
+function Etapa6({ d, set, fontes }: { d: RegulacaoExternaData; set: Setter; fontes: Fontes }) {
   const a = d.aih;
   const c = (k: keyof RegulacaoExternaData["aih"], label: string, extra?: { multiline?: boolean; className?: string }) => (
     <Campo id={`aih-${k}`} label={label} value={String(a[k] ?? "")} multiline={extra?.multiline} className={extra?.className}
@@ -342,15 +383,20 @@ function Etapa6({ d, set }: { d: RegulacaoExternaData; set: Setter }) {
     <div className="space-y-3">
       <div className={grid}>
         {c("estabelecimento", "1 · Estabelecimento solicitante", { className: "sm:col-span-2" })}{c("cnes", "2 · CNES")}{c("cnesExecutante", "4 · CNES executante")}
-        {c("prontuario", "6 · Nº do prontuário")}{c("cns", "7 · CNS")}{c("racaCor", "10 · Raça/cor")}{c("nomeMae", "11 · Nome da mãe")}
+        {c("prontuario", "6 · Nº do prontuário")}{c("cns", "7 · CNS")}{c("cpf", "CPF do paciente")}{c("racaCor", "10 · Raça/cor")}{c("nomeMae", "11 · Nome da mãe")}
         {c("telefone", "12 · Telefone")}{c("responsavel", "13 · Responsável")}{c("telefoneResponsavel", "14 · Telefone do responsável")}{c("endereco", "15 · Endereço")}
         {c("municipio", "16 · Município")}{c("ibge", "17 · Cód. IBGE")}{c("uf", "18 · UF")}{c("cep", "19 · CEP")}
       </div>
-      {c("sinaisSintomas", "20 · Principais sinais e sintomas clínicos", { multiline: true })}
+      <div>{c("sinaisSintomas", "20 · Principais sinais e sintomas clínicos", { multiline: true })}
+        <Puxar opcoes={[
+          { rotulo: "Admissão", texto: textoAdmissao(fontes), aplicar: (t) => set((x) => { x.aih.sinaisSintomas = anexar(x.aih.sinaisSintomas, t); }) },
+          { rotulo: "Evolução", texto: textoEvolucao(fontes), aplicar: (t) => set((x) => { x.aih.sinaisSintomas = anexar(x.aih.sinaisSintomas, t); }) },
+        ]} /></div>
       {c("condicoes", "21 · Condições que justificam a internação", { multiline: true })}
-      {c("resultados", "22 · Principais resultados de provas diagnósticas", { multiline: true })}
+      <div>{c("resultados", "22 · Principais resultados de provas diagnósticas", { multiline: true })}
+        <Puxar opcoes={[{ rotulo: "Exames da evolução", texto: textoExames(fontes), aplicar: (t) => set((x) => { x.aih.resultados = anexar(x.aih.resultados, t); }) }]} /></div>
       <div className={grid}>
-        {c("diagnosticoInicial", "23 · Diagnóstico inicial", { className: "sm:col-span-2" })}{c("cidPrincipal", "24 · CID 10 principal")}{c("cidSecundario", "25 · CID 10 secundário")}
+        {c("diagnosticoInicial", "23 · Diagnóstico (hipóteses diagnósticas da evolução)", { className: "sm:col-span-2" })}{c("cidPrincipal", "24 · CID 10 principal")}{c("cidSecundario", "25 · CID 10 secundário")}
         {c("cidAssociadas", "26 · CID 10 causas associadas")}{c("procedimento", "27 · Procedimento solicitado", { className: "sm:col-span-2" })}{c("codigoProcedimento", "28 · Código SIGTAP")}
         {c("clinica", "29 · Clínica")}{c("docNumero", "32 · Nº documento do profissional")}{c("profissional", "33 · Profissional solicitante")}{c("dataSolicitacao", "34 · Data da solicitação")}
       </div>

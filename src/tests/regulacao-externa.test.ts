@@ -44,7 +44,7 @@ test("pre-preenchimento a partir dos dados do Arsen", () => {
   assert.strictEqual(d.sexo, "Masculino");
   assert.strictEqual(d.admissaoHosp, "22/11/2026");
   assert.strictEqual(d.dataHoraSolicitacao, "03/12/2026 10:42");
-  assert.strictEqual(d.motivoInternacao, "Pneumonia grave com choque séptico");
+  assert.strictEqual(d.motivoInternacao, ""); // em branco por decisao clinica (10/12/2026)
   assert.strictEqual(d.precaucao, "Padrão");
   assert.strictEqual(d.ventilacao, "Ventilação mecânica invasiva"); // TOT em uso prevalece sobre O2
   assert.deepStrictEqual(d.eliminacoes, ["Diurese por SVD"]);
@@ -61,7 +61,10 @@ test("pre-preenchimento a partir dos dados do Arsen", () => {
   assert.strictEqual(d.aih.cidPrincipal, "J18.9");
   assert.strictEqual(d.aih.docTipo, "CPF");
   assert.strictEqual(d.aih.cns, "");
-  assert.strictEqual(d.ficha.diagnostico, "Pneumonia grave com choque séptico · J18.9 / R57.2");
+  // sem evolucao: hipotese da internacao, todas as linhas
+  assert.strictEqual(d.aih.diagnosticoInicial, "Pneumonia grave com choque séptico; IRA");
+  assert.strictEqual(d.ficha.diagnostico, "Pneumonia grave com choque séptico; IRA · J18.9 / R57.2");
+  assert.strictEqual(d.ficha.motivoInternacao, "");
   // sem fontes: nada inventado
   const v = prefillRegulacao("transferencia", { ...fontes, dispositivos: [], ssvv: null, prescricao: [], culturas: [], paciente: { ...fontes.paciente, sexo: null } });
   assert.strictEqual(v.sexo, "");
@@ -75,7 +78,9 @@ test("conferencia: bloqueia sem itens obrigatorios; CNS e exames ausentes so ale
   assert.strictEqual(podeEnviar(d), false);
   const bloq = conferirRegulacao(d).filter((x) => x.nivel === "bloqueia").map((x) => x.texto);
   assert.ok(bloq.some((x) => x.includes("CRLM 7")));
-  assert.ok(bloq.some((x) => x.includes("AIH 28")));
+  // codigo SIGTAP em branco nao bloqueia (a AIH sai sem ele); motivo em branco so alerta
+  assert.ok(!bloq.some((x) => x.includes("AIH 28")));
+  assert.ok(!bloq.some((x) => x.includes("CRLM 2.1")));
   Object.assign(d, { conclusaoQuadro: "x", conclusaoDestino: "hospital com UTI", prioridade: "Prioridade alta" });
   Object.assign(d.aih, { procedimento: "Tratamento de pneumonias", codigoProcedimento: "03.03.14.015-0" });
   assert.strictEqual(podeEnviar(d), true);
@@ -92,13 +97,22 @@ test("conclusao CRLM literal e exame ausente = nao realizado", () => {
   assert.strictEqual(exameOuNaoRealizado("Cr 2,1"), "Cr 2,1");
 });
 
-test("pacote: 5 paginas, codigo, pag n/5, escape e 'nao realizado'", () => {
+test("pacote: 4 paginas, codigo, pag n/4, escape e 'nao realizado'", () => {
   const d = prefillRegulacao("vaga", fontes);
   d.sintomas = "<script>x</script>";
   const html = buildPacoteRegulacaoHtml(d, { docCode: "REQ-REG-20261203-1042", emissao: "03/12/2026 10:42", hospitalNome: fontes.hospitalNome });
-  assert.strictEqual((html.match(/class="rg-page"/g) ?? []).length, 5);
-  for (let p = 1; p <= 5; p++) assert.ok(html.includes(`Pág. ${p}/5`), `pag ${p}`);
-  assert.strictEqual((html.match(/REQ-REG-20261203-1042/g) ?? []).length, 6); // titulo + 5 rodapes
+  assert.strictEqual((html.match(/class="rg-page"/g) ?? []).length, 4);
+  for (let p = 1; p <= 4; p++) assert.ok(html.includes(`Pág. ${p}/4`), `pag ${p}`);
+  assert.strictEqual((html.match(/REQ-REG-20261203-1042/g) ?? []).length, 5); // titulo + 4 rodapes
+  // pagina 1 leva 2.11 e o item 3; a 2 vai do tipo de leito ate a prioridade
+  const [, p1, p2] = html.split('<section class="rg-page">');
+  assert.ok(p1.includes("2.11 Precaução") && p1.includes("3. Indicadores de gravidade"));
+  assert.ok(p2.includes("4. Tipo de leito") && p2.includes("7. Conclusão médica") && p2.includes("8. Classificação de prioridade"));
+  // sexo e documento com as opcoes na mesma linha (sem a regra que empilhava)
+  assert.ok(html.includes('<b class="rg-inl">'));
+  assert.ok(!/\.rg-f span \{/.test(html));
+  // folha nao corta texto longo
+  assert.ok(!html.includes("overflow: hidden"));
   assert.ok(!html.includes("<script>x"));
   assert.ok(html.includes("&lt;script&gt;x"));
   assert.ok(html.includes("não realizado"));
@@ -117,14 +131,37 @@ test("prioridade CRLM -> regulacoes (CHECK eletiva|urgente|emergencia) e solicit
   assert.strictEqual(prioridadeSolicitacao("Prioridade baixa"), "rotina");
 });
 
-test("motivo da internacao: hipotese primeiro; queixa longa vira 1a frase; nome do hospital por extenso", async () => {
+test("motivo da internacao fica em branco; primeiraFrase; nome do hospital por extenso", async () => {
   const { primeiraFrase, nomeInstitucional } = await import("../lib/regulacaoExterna.ts");
   const longa = "Paciente com dor lombar há 2 meses. Evoluiu com febre e piora; foi internado. " + "x".repeat(300);
   assert.strictEqual(primeiraFrase(longa), "Paciente com dor lombar há 2 meses.");
   assert.ok(primeiraFrase("y".repeat(300)).length <= 200);
   assert.strictEqual(primeiraFrase(""), "");
   const d = prefillRegulacao("vaga", { ...fontes, hospitalNome: "HMDM", internacao: { ...fontes.internacao, hipotese: null, motivo: longa } });
-  assert.strictEqual(d.motivoInternacao, "Paciente com dor lombar há 2 meses.");
+  assert.strictEqual(d.motivoInternacao, "");
   assert.strictEqual(d.unidadeSolicitante, "Hospital Municipal Djalma Marques – Socorrão I");
   assert.strictEqual(nomeInstitucional("Hospital X"), "Hospital X");
+});
+
+test("evolucao: comorbidades, hipoteses, CID, dispositivos, culturas e ATB vem da evolucao", () => {
+  const evolucao = {
+    comorbidades: ["HAS", "DM2", "Esquizofrenia"], hipoteses: ["AVC isquêmico", "Pneumonia aspirativa"], cidPrincipal: "I63.9", cidSecundario: "J69.0",
+    dispositivos: [{ id: "cvc", label: "CVC", insertedAt: "22/10/2026" }], exames: "23/10: Hb 10,2", quadroEvolucao: "", quadroAdmissao: "",
+    culturas: [{ data: "21/10", material: "Hemocultura", microrganismo: "Negativa", perfil: "" }],
+    antimicrobianos: [{ nome: "Piperacilina + Tazobactam - DI: 25/10", inicio: "25/10", fim: "" }, { nome: "Metronidazol DI: 26/10", inicio: "26/10", fim: "" }],
+  };
+  const d = prefillRegulacao("transferencia", { ...fontes, culturas: [], evolucao });
+  assert.strictEqual(d.comorbidades, "HAS, DM2, Esquizofrenia");
+  assert.strictEqual(d.aih.diagnosticoInicial, "AVC isquêmico; Pneumonia aspirativa");
+  assert.strictEqual(d.aih.cidPrincipal, "I63.9");
+  assert.strictEqual(d.aih.cidSecundario, "J69.0");
+  assert.deepStrictEqual(d.ficha.dispositivos.map((x) => x.tipo), ["CVC"]);
+  assert.strictEqual(d.ventilacao, "O₂ suplementar em cateter"); // sem TOT na evolucao mais recente
+  assert.deepStrictEqual(d.ficha.culturas, [{ data: "21/10", material: "Hemocultura", microrganismo: "Negativa", perfil: "" }]);
+  // prescricao (piperacilina) + metronidazol da evolucao, sem repetir a piperacilina
+  assert.deepStrictEqual(d.ficha.antimicrobianos.map((x) => x.nome), ["Piperacilina + tazobactam", "Metronidazol DI: 26/10"]);
+  assert.strictEqual(d.motivoInternacao, "");
+  // culturas cadastradas no laboratorio tem prioridade sobre o texto da evolucao
+  const c = prefillRegulacao("transferencia", { ...fontes, evolucao });
+  assert.strictEqual(c.ficha.culturas[0].material, "Secreção traqueal");
 });

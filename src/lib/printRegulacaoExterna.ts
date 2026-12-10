@@ -1,5 +1,5 @@
 /**
- * Impressao do pacote REQ-REG (C1b/ARS-05): 5 paginas A4 com o logo do
+ * Impressao do pacote REQ-REG (C1b/ARS-05): 4 paginas A4 com o logo do
  * Socorrao do repositorio (prepareLogo). O codigo e o gravado no envio — a
  * reimpressao pelo historico sai com o mesmo codigo.
  */

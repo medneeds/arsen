@@ -55,6 +55,9 @@ export const PROCEDENCIA = ["Domicílio", "Home care", "Unidade de saúde", "Out
 export const DISPOSITIVOS_FICHA = ["AVP", "CVC", "SVD", "TOT", "TQT", "Dreno", "Outro"] as const;
 export const CAUSAS_EXTERNAS = ["Acidente de trânsito", "Acidente de trabalho típico", "Acidente de trabalho trajeto"] as const;
 
+import { unirAntimicrobianos, type DadosEvolucao } from "./evolucaoFontes.ts";
+import { normalizeDiagnosisText, parseDiagnosesText } from "./diagnosesText.ts";
+
 export interface DispositivoFicha { tipo: string; inicio: string; fim: string }
 export interface CulturaFicha { data: string; material: string; microrganismo: string; perfil: string }
 export interface AntimicrobianoFicha { nome: string; inicio: string; fim: string }
@@ -86,7 +89,7 @@ export interface RegulacaoExternaData {
   // Laudo AIH (campos 1–35; 46–52 pela Central)
   aih: {
     estabelecimento: string; cnes: string; executante: string; cnesExecutante: string;
-    prontuario: string; cns: string; racaCor: string; nomeMae: string; telefone: string;
+    prontuario: string; cns: string; cpf: string; racaCor: string; nomeMae: string; telefone: string;
     responsavel: string; telefoneResponsavel: string; endereco: string; municipio: string; ibge: string; uf: string; cep: string;
     sinaisSintomas: string; condicoes: string; resultados: string;
     diagnosticoInicial: string; cidPrincipal: string; cidSecundario: string; cidAssociadas: string;
@@ -118,6 +121,8 @@ export interface FontesRegulacao {
   ssvv?: { pas?: number | null; pad?: number | null; fc?: number | null; fr?: number | null; temp?: number | null; spo2?: number | null; o2?: boolean | null; consciencia?: string | null } | null;
   prescricao: { nome: string; categoria: string; atbInicio?: string | null; atbDias?: string | number | null; status?: string }[];
   culturas: { data: string | null; material: string | null; microrganismo: string | null; perfil: string | null; status: string | null }[];
+  /** Campos clinicos da evolucao mais recente que os tenha (comorbidades, hipoteses, exames, culturas, ATB). */
+  evolucao?: DadosEvolucao | null;
 }
 
 const t = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
@@ -181,7 +186,7 @@ export function vazioRegulacao(tipo: TipoRegulacao): RegulacaoExternaData {
     conclusaoQuadro: "", conclusaoSinais: "", conclusaoDestino: "", conclusaoIndicacao: "", prioridade: "",
     aih: {
       estabelecimento: "", cnes: "", executante: "Definido pela Central de Regulação", cnesExecutante: "",
-      prontuario: "", cns: "", racaCor: "", nomeMae: "", telefone: "", responsavel: "", telefoneResponsavel: "",
+      prontuario: "", cns: "", cpf: "", racaCor: "", nomeMae: "", telefone: "", responsavel: "", telefoneResponsavel: "",
       endereco: "", municipio: "", ibge: "", uf: "", cep: "", sinaisSintomas: "", condicoes: "", resultados: "",
       diagnosticoInicial: "", cidPrincipal: "", cidSecundario: "", cidAssociadas: "", procedimento: "", codigoProcedimento: "",
       clinica: "", carater: "Urgência", docTipo: "CNS", docNumero: "", profissional: "", dataSolicitacao: "", causaExterna: [],
@@ -206,15 +211,17 @@ export function prefillRegulacao(tipo: TipoRegulacao, f: FontesRegulacao): Regul
   d.nascimento = dataBR(p.nascimento);
   d.idade = idadeAnos(p.nascimento, agora);
   d.sexo = sexoCadastro(p.sexo);
-  d.comorbidades = t(p.comorbidades);
+  const ev = f.evolucao ?? null;
+  // Comorbidades: antecedentes da evolucao (o cadastro quase nunca as tem).
+  d.comorbidades = ev?.comorbidades.length ? ev.comorbidades.join(", ") : t(p.comorbidades);
   d.admissaoHosp = dataBR(i.dataEntrada);
   d.unidadeSolicitante = nomeInstitucional(f.hospitalNome);
   d.setorOrigem = t(i.setor);
   d.dataHoraSolicitacao = dataHora;
   d.medicoNome = f.medico.nome; d.medicoCrm = f.medico.crm;
-  // 2.1: o diagnostico da internacao (1a linha da hipotese); sem ele, so a 1a
-  // frase da queixa — a queixa costuma trazer a historia inteira.
-  d.motivoInternacao = t(i.hipotese).split("\n")[0].trim() || primeiraFrase(t(i.motivo));
+  // 2.1 Motivo da internacao: em branco, para o medico escrever (decisao do
+  // diretor clinico em 10/12/2026 — o texto automatico nao servia).
+  d.motivoInternacao = "";
   d.precaucao = (() => {
     const s = t(i.precaucao).toLowerCase();
     if (!s || s.startsWith("sem")) return "Padrão";
@@ -223,7 +230,7 @@ export function prefillRegulacao(tipo: TipoRegulacao, f: FontesRegulacao): Regul
   })();
 
   // Dispositivos ativos -> ventilacao, eliminacoes e ficha
-  const disp = f.dispositivos.map((x) => ({ ...x, tipo: DISP_MAP[x.id] ?? x.label }));
+  const disp = (ev?.dispositivos ?? f.dispositivos).map((x) => ({ ...x, tipo: DISP_MAP[x.id] ?? x.label }));
   const temVM = disp.some((x) => (x.tipo === "TOT" || x.tipo === "TQT") && !t(x.removedAt));
   if (temVM) d.ventilacao = "Ventilação mecânica invasiva";
   else if (f.ssvv?.o2 === true) d.ventilacao = "O₂ suplementar em cateter";
@@ -236,7 +243,7 @@ export function prefillRegulacao(tipo: TipoRegulacao, f: FontesRegulacao): Regul
   const dvas = ativos.filter((x) => DVA_RE.test(x.nome)).map((x) => x.nome);
   if (dvas.length) { d.hemodinamica = "Necessita de drogas vasoativas"; d.dva = [...new Set(dvas)].join(", "); }
   const atbs = ativos.filter((x) => x.categoria === "antimicrobial");
-  d.ficha.antimicrobianos = atbs.map((x) => {
+  const atbPrescricao = atbs.map((x) => {
     const ini = dataBR(x.atbInicio);
     let fim = "";
     const dias = Number(x.atbDias);
@@ -247,6 +254,8 @@ export function prefillRegulacao(tipo: TipoRegulacao, f: FontesRegulacao): Regul
     }
     return { nome: x.nome, inicio: ini, fim };
   });
+  // Prescricao + o que a evolucao registra (ATB ja suspensos nos ultimos dias).
+  d.ficha.antimicrobianos = unirAntimicrobianos(atbPrescricao, ev?.antimicrobianos ?? []);
 
   // Sinais vitais
   const v = f.ssvv;
@@ -268,22 +277,28 @@ export function prefillRegulacao(tipo: TipoRegulacao, f: FontesRegulacao): Regul
   d.indicadores = ind;
   if (tipo === "vaga") d.tipoLeito = TIPOS_LEITO[0];
 
-  // Culturas
-  d.ficha.culturas = f.culturas.map((c) => ({
-    data: dataBR(c.data), material: t(c.material), microrganismo: t(c.microrganismo) || (t(c.status) === "concluido" ? "Sem crescimento" : "Em andamento"), perfil: t(c.perfil),
-  }));
+  // Culturas: as cadastradas em resultados_cultura; sem elas, o campo de
+  // culturas da evolucao (texto livre, linha a linha).
+  d.ficha.culturas = f.culturas.length
+    ? f.culturas.map((c) => ({
+      data: dataBR(c.data), material: t(c.material), microrganismo: t(c.microrganismo) || (t(c.status) === "concluido" ? "Sem crescimento" : "Em andamento"), perfil: t(c.perfil),
+    }))
+    : (ev?.culturas ?? []).map((c) => ({ ...c }));
 
   // AIH
   d.aih.estabelecimento = nomeInstitucional(f.hospitalNome);
   d.aih.cnes = t(f.cnesHospital);
   d.aih.prontuario = t(p.prontuario);
   d.aih.cns = t(p.cns);
+  d.aih.cpf = t(p.cpf);
   d.aih.nomeMae = t(p.nomeMae);
   d.aih.telefone = t(p.telefone);
   d.aih.endereco = t(p.endereco);
-  d.aih.diagnosticoInicial = t(i.hipotese).split("\n")[0] || d.motivoInternacao;
-  d.aih.cidPrincipal = t(f.cidPrincipal);
-  d.aih.cidSecundario = t(f.cidSecundario);
+  // Diagnostico: hipoteses diagnosticas da evolucao (mesma fonte do round);
+  // reserva: a hipotese da internacao. Nunca a historia/queixa.
+  d.aih.diagnosticoInicial = diagnosticoDasHipoteses(ev?.hipoteses ?? [], i.hipotese);
+  d.aih.cidPrincipal = t(ev?.cidPrincipal) || t(f.cidPrincipal);
+  d.aih.cidSecundario = t(ev?.cidSecundario) || t(f.cidSecundario);
   d.aih.profissional = f.medico.nome;
   d.aih.docTipo = t(f.medico.cns) ? "CNS" : "CPF";
   d.aih.docNumero = t(f.medico.cns) || t(f.medico.cpf);
@@ -291,8 +306,15 @@ export function prefillRegulacao(tipo: TipoRegulacao, f: FontesRegulacao): Regul
 
   // Ficha HMDM
   d.ficha.diagnostico = [d.aih.diagnosticoInicial, [d.aih.cidPrincipal, d.aih.cidSecundario].filter(Boolean).join(" / ")].filter(Boolean).join(" · ");
-  d.ficha.motivoInternacao = d.motivoInternacao;
+  d.ficha.motivoInternacao = "";
   return d;
+}
+
+/** Hipoteses (uma por item) -> "a; b; c". Sem elas, a hipotese da internacao normalizada. */
+export function diagnosticoDasHipoteses(hipoteses: string[], hipoteseInternacao: string | null | undefined): string {
+  const hs = hipoteses.map((x) => t(x)).filter(Boolean);
+  if (hs.length) return hs.join("; ");
+  return parseDiagnosesText(normalizeDiagnosisText(t(hipoteseInternacao))).join("; ");
 }
 
 // ── Conclusao CRLM (texto-padrao literal) ───────────────────────────────────
@@ -313,14 +335,14 @@ export function conferirRegulacao(d: RegulacaoExternaData): ItemConferencia[] {
   const out: ItemConferencia[] = [];
   const req = (v: string, texto: string) => { if (!t(v)) out.push({ nivel: "bloqueia", texto }); };
   req(d.nome, "CRLM 1: nome do paciente");
-  req(d.motivoInternacao, "CRLM 2.1: motivo da internação");
+  if (!t(d.motivoInternacao)) out.push({ nivel: "atencao", texto: "CRLM 2.1: motivo da internação em branco" });
   req(d.conclusaoQuadro, "CRLM 7: quadro clínico da conclusão médica");
   req(d.conclusaoDestino, "CRLM 7: destino da transferência");
   req(d.prioridade, "CRLM 8: classificação de prioridade");
   req(d.aih.diagnosticoInicial, "AIH 23: diagnóstico inicial");
   req(d.aih.cidPrincipal, "AIH 24: CID 10 principal");
   req(d.aih.procedimento, "AIH 27: procedimento solicitado");
-  req(d.aih.codigoProcedimento, "AIH 28: código do procedimento (SIGTAP)");
+  if (!t(d.aih.codigoProcedimento)) out.push({ nivel: "atencao", texto: "AIH 28: código do procedimento (SIGTAP) em branco — a Central pode pedir" });
   if (d.tipo === "vaga") req(d.tipoLeito, "CRLM 4: tipo de leito");
   if (!t(d.aih.cns)) out.push({ nivel: "atencao", texto: "AIH 7: CNS ausente no cadastro — completar antes de enviar à Central" });
   if (!t(d.aih.cnes)) out.push({ nivel: "atencao", texto: "AIH 2: CNES do estabelecimento solicitante em branco" });
