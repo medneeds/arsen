@@ -32,28 +32,37 @@ const AIH_INSTITUTION = AIH_ESTABELECIMENTO;
 
 // Common internment procedure codes (SIGTAP)
 // Reserva local; a busca principal e no catalogo SIGTAP do banco (useSigtapSearch).
+// Reserva local se o catalogo SIGTAP do banco nao responder.
+// Codigos e nomes CONFERIDOS contra o SIGTAP competencia 202609 (tabela
+// sigtap_procedimentos, 11/12/2026), grafados exatamente como no SIGTAP.
+// A lista anterior tinha codigos de outra competencia ou inexistentes e varios
+// apontavam para o procedimento ERRADO (ex.: "pneumonia" com o codigo de IAM,
+// "TC torax" com o de TC abdome superior) — risco de glosa e de laudo errado.
+// Itens sem equivalente direto no SIGTAP (sepse, ITU, IRA, celulite, erisipela,
+// epilepsia, abdome agudo) sairam da lista: a escolha do codigo nesses casos e
+// decisao do medico/faturamento e continua possivel pela busca no catalogo.
 const AIH_PROCEDURES: { code: string; name: string; busca?: string }[] = [
   { code: "02.11.02.001-0", name: "CATETERISMO CARDIACO", busca: "cineangiocoronariografia coronariografia cat hemodinamica" },
-  { code: "03.03.06.019-0", name: "TRATAMENTO DE PNEUMONIA OU INFLUENZA (GRIPE)" },
-  { code: "03.03.04.014-9", name: "TRATAMENTO DE ACIDENTE VASCULAR CEREBRAL (AVC) ISQUÊMICO OU HEMORRÁGICO AGUDO" },
-  { code: "03.03.06.002-6", name: "TRATAMENTO DE INFECÇÃO DO TRATO URINÁRIO" },
-  { code: "03.03.02.001-4", name: "TRATAMENTO DE INSUFICIÊNCIA CARDÍACA" },
-  { code: "03.03.06.018-2", name: "TRATAMENTO DE SEPTICEMIA" },
-  { code: "03.03.04.001-7", name: "TRATAMENTO DE CRISE HIPERTENSIVA" },
-  { code: "03.03.03.003-0", name: "TRATAMENTO DE DIABETES MELLITUS" },
-  { code: "03.03.10.011-0", name: "TRATAMENTO DE INSUFICIÊNCIA RENAL AGUDA" },
-  { code: "03.03.06.007-7", name: "TRATAMENTO DE CELULITE" },
-  { code: "03.03.02.003-0", name: "TRATAMENTO DE INFARTO AGUDO DO MIOCÁRDIO" },
-  { code: "03.03.07.002-0", name: "TRATAMENTO DE ABDOME AGUDO" },
-  { code: "03.03.06.003-4", name: "TRATAMENTO DE ERISIPELA" },
-  { code: "03.03.04.003-3", name: "TRATAMENTO DE EPILEPSIA" },
-  { code: "03.03.02.004-9", name: "TRATAMENTO DE ANGINA INSTÁVEL" },
-  { code: "03.03.08.004-9", name: "TRATAMENTO DE DOENÇA PULMONAR OBSTRUTIVA CRÔNICA (DPOC)" },
-  { code: "04.08.04.001-4", name: "TRATAMENTO CIRÚRGICO DE FRATURA DO FÊMUR" },
-  { code: "04.07.02.003-3", name: "COLECISTECTOMIA VIDEOLAPAROSCÓPICA" },
-  { code: "04.07.02.010-6", name: "APENDICECTOMIA" },
-  { code: "04.07.02.004-1", name: "HERNIORRAFIA" },
-  { code: "04.12.02.002-1", name: "TRATAMENTO CIRÚRGICO DE FRATURA DO TORNOZELO" },
+  { code: "03.03.14.015-1", name: "TRATAMENTO DE PNEUMONIAS OU INFLUENZA (GRIPE)", busca: "pneumonia gripe influenza pnm" },
+  { code: "03.03.04.014-9", name: "TRATAMENTO DE ACIDENTE VASCULAR CEREBRAL - AVC (ISQUEMICO OU HEMORRAGICO AGUDO)", busca: "avc avci avch derrame" },
+  { code: "03.03.06.021-2", name: "TRATAMENTO DE INSUFICIENCIA CARDIACA", busca: "icc ic insuficiencia cardiaca" },
+  { code: "03.03.06.019-0", name: "TRATAMENTO DE INFARTO AGUDO DO MIOCÁRDIO", busca: "iam infarto" },
+  { code: "03.03.06.028-0", name: "TRATAMENTO DE SINDROME CORONARIANA AGUDA", busca: "sca angina instavel coronariana" },
+  { code: "03.03.06.010-7", name: "TRATAMENTO DE CRISE HIPERTENSIVA", busca: "crise hipertensiva has emergencia hipertensiva" },
+  { code: "03.03.06.013-1", name: "TRATAMENTO DE EDEMA AGUDO DE PULMÃO", busca: "eap edema agudo" },
+  { code: "03.03.06.014-0", name: "TRATAMENTO DE EMBOLIA PULMONAR", busca: "tep embolia tromboembolismo" },
+  { code: "03.03.03.003-8", name: "TRATAMENTO DE DIABETES MELLITUS", busca: "dm diabetes cetoacidose" },
+  { code: "03.03.14.004-6", name: "TRATAMENTO DAS DOENCAS CRONICAS DAS VIAS AEREAS INFERIORES", busca: "dpoc asma" },
+  { code: "04.07.02.003-9", name: "APENDICECTOMIA", busca: "apendicite" },
+  { code: "04.07.03.002-6", name: "COLECISTECTOMIA", busca: "colecistite vesicula" },
+  { code: "04.07.03.003-4", name: "COLECISTECTOMIA VIDEOLAPAROSCÓPICA", busca: "colecistite vesicula video" },
+  { code: "04.07.04.010-2", name: "HERNIOPLASTIA INGUINAL / CRURAL (UNILATERAL)", busca: "hernia herniorrafia inguinal" },
+  { code: "04.07.04.016-1", name: "LAPAROTOMIA EXPLORADORA", busca: "lapa abdome agudo" },
+  { code: "04.04.01.037-7", name: "TRAQUEOSTOMIA", busca: "tqt traqueo" },
+  { code: "04.12.04.016-6", name: "TORACOSTOMIA COM DRENAGEM PLEURAL FECHADA", busca: "dreno de torax drenagem toracica" },
+  { code: "04.08.05.048-9", name: "TRATAMENTO CIRURGICO DE FRATURA / LESAO FISARIA PROXIMAL (COLO) DO FEMUR (SINTESE)", busca: "fratura femur colo" },
+  { code: "04.08.05.057-8", name: "TRATAMENTO CIRÚRGICO DE FRATURA DO TORNOZELO UNIMALEOLAR", busca: "fratura tornozelo" },
+  { code: "04.08.05.049-7", name: "TRATAMENTO CIRÚRGICO DE FRATURA BIMALEOLAR / TRIMALEOLAR / DA FRATURA-LUXAÇÃO DO TORNOZELO", busca: "fratura tornozelo bimaleolar trimaleolar" },
 ];
 
 interface AihFormDialogProps {

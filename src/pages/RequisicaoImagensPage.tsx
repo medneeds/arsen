@@ -25,47 +25,50 @@ interface Procedure {
   category: "TC" | "RM" | "USG" | "DOPPLER" | "RX" | "OUTRO";
 }
 
+// Codigos e nomes CONFERIDOS contra o SIGTAP competencia 202609 (tabela
+// sigtap_procedimentos, 11/12/2026), grafados exatamente como no SIGTAP.
+// A lista anterior tinha codigos de outra competencia ou inexistentes e varios
+// apontavam para o procedimento ERRADO (ex.: "pneumonia" com o codigo de IAM,
+// "TC torax" com o de TC abdome superior) — risco de glosa e de laudo errado.
+// AngioTC e TC de abdome total nao tem codigo proprio (TC da regiao + contraste);
+// os dopplers especificos viraram o unico codigo SIGTAP de doppler de vasos.
 const PROCEDURES: Procedure[] = [
-  // Tomografias
-  { code: "02.06.01.007-9", name: "TOMOGRAFIA COMPUTADORIZADA DO CRÂNIO", category: "TC" },
-  { code: "02.06.01.008-7", name: "TOMOGRAFIA COMPUTADORIZADA DE FACE / SEIOS DA FACE", category: "TC" },
-  { code: "02.06.01.009-5", name: "TOMOGRAFIA COMPUTADORIZADA DE SELA TÚRCICA", category: "TC" },
-  { code: "02.06.02.003-5", name: "TOMOGRAFIA COMPUTADORIZADA DO PESCOÇO", category: "TC" },
-  { code: "02.06.03.001-0", name: "TOMOGRAFIA COMPUTADORIZADA DO TÓRAX", category: "TC" },
-  { code: "02.06.03.002-9", name: "TOMOGRAFIA COMPUTADORIZADA DE ABDOMEN SUPERIOR", category: "TC" },
-  { code: "02.06.03.003-7", name: "TOMOGRAFIA COMPUTADORIZADA DE ABDOMEN INFERIOR", category: "TC" },
-  { code: "02.06.03.004-5", name: "TOMOGRAFIA COMPUTADORIZADA DE ABDOMEN TOTAL", category: "TC" },
-  { code: "02.06.03.005-3", name: "TOMOGRAFIA COMPUTADORIZADA DE PELVE / BACIA", category: "TC" },
-  { code: "02.06.04.001-6", name: "TOMOGRAFIA COMPUTADORIZADA DE COLUNA CERVICAL", category: "TC" },
-  { code: "02.06.04.002-4", name: "TOMOGRAFIA COMPUTADORIZADA DE COLUNA TORÁCICA", category: "TC" },
-  { code: "02.06.04.003-2", name: "TOMOGRAFIA COMPUTADORIZADA DE COLUNA LOMBO-SACRA", category: "TC" },
-  { code: "02.06.05.001-1", name: "TOMOGRAFIA COMPUTADORIZADA DE ARTICULAÇÕES", category: "TC" },
-  { code: "02.06.05.002-0", name: "TOMOGRAFIA COMPUTADORIZADA DE SEGMENTOS APENDICULARES", category: "TC" },
-  // Angiotomografias
-  { code: "02.06.01.001-0", name: "ANGIOTOMOGRAFIA DE ARTÉRIAS CERVICO CEREBRAIS", category: "TC" },
-  { code: "02.06.01.002-8", name: "ANGIOTOMOGRAFIA DE AORTA TORÁCICA", category: "TC" },
-  { code: "02.06.01.003-6", name: "ANGIOTOMOGRAFIA DE AORTA ABDOMINAL", category: "TC" },
-  { code: "02.06.01.004-4", name: "ANGIOTOMOGRAFIA CORONARIANA", category: "TC" },
-  { code: "02.06.01.005-2", name: "ANGIOTOMOGRAFIA DE ARTÉRIAS PULMONARES (TEP)", category: "TC" },
-  // Ressonâncias
-  { code: "02.07.01.001-3", name: "RESSONÂNCIA MAGNÉTICA DE CRÂNIO", category: "RM" },
-  { code: "02.07.01.002-1", name: "RESSONÂNCIA MAGNÉTICA DE SELA TÚRCICA", category: "RM" },
-  { code: "02.07.02.001-9", name: "RESSONÂNCIA MAGNÉTICA DE COLUNA CERVICAL", category: "RM" },
-  { code: "02.07.02.002-7", name: "RESSONÂNCIA MAGNÉTICA DE COLUNA TORÁCICA", category: "RM" },
-  { code: "02.07.02.003-5", name: "RESSONÂNCIA MAGNÉTICA DE COLUNA LOMBO-SACRA", category: "RM" },
-  { code: "02.07.03.001-4", name: "RESSONÂNCIA MAGNÉTICA DE TÓRAX", category: "RM" },
-  { code: "02.07.03.002-2", name: "RESSONÂNCIA MAGNÉTICA DE ABDOMEN SUPERIOR", category: "RM" },
-  { code: "02.07.03.003-0", name: "RESSONÂNCIA MAGNÉTICA DE PELVE", category: "RM" },
-  { code: "02.07.04.001-0", name: "RESSONÂNCIA MAGNÉTICA DE ARTICULAÇÃO", category: "RM" },
-  // Dopplers / USG
-  { code: "02.05.02.001-7", name: "DOPPLER COLORIDO DE VASOS CERVICAIS (CARÓTIDAS E VERTEBRAIS)", category: "DOPPLER" },
-  { code: "02.05.02.002-5", name: "DOPPLER COLORIDO VENOSO DE MEMBROS INFERIORES", category: "DOPPLER" },
-  { code: "02.05.02.003-3", name: "DOPPLER COLORIDO ARTERIAL DE MEMBROS INFERIORES", category: "DOPPLER" },
-  { code: "02.05.02.004-1", name: "DOPPLER COLORIDO VENOSO DE MEMBROS SUPERIORES", category: "DOPPLER" },
-  { code: "02.05.02.005-0", name: "DOPPLER COLORIDO DE AORTA E ARTÉRIAS RENAIS", category: "DOPPLER" },
-  { code: "02.05.01.003-0", name: "ULTRASSONOGRAFIA DE ABDOMEN TOTAL", category: "USG" },
-  { code: "02.05.01.004-8", name: "ULTRASSONOGRAFIA DE TÓRAX", category: "USG" },
-  { code: "02.05.01.005-6", name: "ECOCARDIOGRAMA TRANSTORÁCICO", category: "USG" },
+  { code: "02.06.01.007-9", name: "TOMOGRAFIA COMPUTADORIZADA DO CRANIO", category: "TC" },
+  { code: "02.06.01.004-4", name: "TOMOGRAFIA COMPUTADORIZADA DE FACE / SEIOS DA FACE / ARTICULACOES TEMPORO-MANDIBULARES", category: "TC" },
+  { code: "02.06.01.006-0", name: "TOMOGRAFIA COMPUTADORIZADA DE SELA TURCICA", category: "TC" },
+  { code: "02.06.01.005-2", name: "TOMOGRAFIA COMPUTADORIZADA DO PESCOCO", category: "TC" },
+  { code: "02.06.02.003-1", name: "TOMOGRAFIA COMPUTADORIZADA DE TORAX", category: "TC" },
+  { code: "02.06.03.001-0", name: "TOMOGRAFIA COMPUTADORIZADA DE ABDOMEN SUPERIOR", category: "TC" },
+  { code: "02.06.03.003-7", name: "TOMOGRAFIA COMPUTADORIZADA DE PELVE / BACIA / ABDOMEN INFERIOR", category: "TC" },
+  { code: "02.06.01.001-0", name: "TOMOGRAFIA COMPUTADORIZADA DE COLUNA CERVICAL C/ OU S/ CONTRASTE", category: "TC" },
+  { code: "02.06.01.003-6", name: "TOMOGRAFIA COMPUTADORIZADA DE COLUNA TORACICA C/ OU S/ CONTRASTE", category: "TC" },
+  { code: "02.06.01.002-8", name: "TOMOGRAFIA COMPUTADORIZADA DE COLUNA LOMBO-SACRA C/ OU S/ CONTRASTE", category: "TC" },
+  { code: "02.06.02.001-5", name: "TOMOGRAFIA COMPUTADORIZADA DE ARTICULACOES DE MEMBRO SUPERIOR", category: "TC" },
+  { code: "02.06.03.002-9", name: "TOMOGRAFIA COMPUTADORIZADA DE ARTICULACOES DE MEMBRO INFERIOR", category: "TC" },
+  { code: "02.06.02.002-3", name: "TOMOGRAFIA COMPUTADORIZADA DE SEGMENTOS APENDICULARES - (BRACO, ANTEBRAÇO, MÃO, COXA, PERNA, PÉ)", category: "TC" },
+  { code: "02.06.03.004-5", name: "CONTRASTE PARA TOMOGRAFIA COMPUTADORIZADA", category: "TC" },
+  { code: "02.07.01.006-4", name: "RESSONANCIA MAGNETICA DE CRANIO", category: "RM" },
+  { code: "02.07.01.001-3", name: "ANGIORESSONANCIA CEREBRAL", category: "RM" },
+  { code: "02.07.01.007-2", name: "RESSONANCIA MAGNETICA DE SELA TURCICA", category: "RM" },
+  { code: "02.07.01.003-0", name: "RESSONANCIA MAGNETICA DE COLUNA CERVICAL/PESCOÇO", category: "RM" },
+  { code: "02.07.01.005-6", name: "RESSONANCIA MAGNETICA DE COLUNA TORACICA", category: "RM" },
+  { code: "02.07.01.004-8", name: "RESSONANCIA MAGNETICA DE COLUNA LOMBO-SACRA", category: "RM" },
+  { code: "02.07.02.003-5", name: "RESSONANCIA MAGNETICA DE TORAX", category: "RM" },
+  { code: "02.07.02.001-9", name: "RESSONANCIA MAGNETICA DE CORACAO / AORTA C/ CINE", category: "RM" },
+  { code: "02.07.03.001-4", name: "RESSONANCIA MAGNETICA DE ABDOMEN SUPERIOR", category: "RM" },
+  { code: "02.07.03.002-2", name: "RESSONANCIA MAGNETICA DE BACIA / PELVE / ABDOMEN INFERIOR", category: "RM" },
+  { code: "02.07.03.004-9", name: "RESSONANCIA MAGNETICA DE VIAS BILIARES/COLANGIORRESSONANCIA", category: "RM" },
+  { code: "02.07.02.002-7", name: "RESSONANCIA MAGNETICA DE MEMBRO SUPERIOR (UNILATERAL)", category: "RM" },
+  { code: "02.07.03.003-0", name: "RESSONANCIA MAGNETICA DE MEMBRO INFERIOR (UNILATERAL)", category: "RM" },
+  { code: "02.06.03.005-3", name: "CONTRASTE PARA RESSONÂNCIA MAGNÉTICA", category: "RM" },
+  { code: "02.05.01.004-0", name: "ULTRASSONOGRAFIA DOPPLER COLORIDO DE VASOS", category: "DOPPLER" },
+  { code: "02.05.01.003-2", name: "ECOCARDIOGRAFIA TRANSTORACICA", category: "USG" },
+  { code: "02.05.02.004-6", name: "ULTRASSONOGRAFIA DE ABDOMEN TOTAL", category: "USG" },
+  { code: "02.05.02.003-8", name: "ULTRASSONOGRAFIA DE ABDÔMEN SUPERIOR", category: "USG" },
+  { code: "02.05.02.005-4", name: "ULTRASSONOGRAFIA DE APARELHO URINÁRIO", category: "USG" },
+  { code: "02.05.02.013-5", name: "ULTRASSONOGRAFIA DE TORAX (EXTRACARDIACA)", category: "USG" },
+  { code: "02.05.02.016-0", name: "ULTRASSONOGRAFIA PELVICA (GINECOLOGICA)", category: "USG" },
+  { code: "02.05.02.012-7", name: "ULTRASSONOGRAFIA DE TIREOIDE", category: "USG" },
 ];
 
 /* Quick-access buttons — codigos e nomes CONFERIDOS 1:1 contra o SIGTAP 202609
