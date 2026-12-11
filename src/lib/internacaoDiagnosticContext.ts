@@ -155,7 +155,7 @@ export function diagnosticContextLines(ctx: PatientDiagnosticContext | null | un
   const uti = ctx.utiDischargePrediction.trim();
   const hosp = ctx.hospitalDischargePrediction.trim();
   const iso = ctx.isolationPrecautions.trim();
-  if (uti) lines.push({ label: "Previsão de alta UTI/UCI", value: formatPredictionDate(uti) });
+  if (uti) lines.push({ label: "Previsão de alta do setor", value: formatPredictionDate(uti) });
   if (hosp) lines.push({ label: "Previsão de alta hospitalar", value: formatPredictionDate(hosp) });
   if (iso) lines.push({ label: "Precaução / Isolamento", value: iso });
   lines.push({ label: "Cuidados paliativos", value: ctx.isPalliative ? "Sim" : "Não" });

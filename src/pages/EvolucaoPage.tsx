@@ -49,6 +49,8 @@ import { normalizeAdmissionSoap } from "@/lib/admissionSoapNormalizer";
 import { supabase } from "@/integrations/supabase/client";
 import { calcDIH } from "@/lib/dihCalc";
 import { formatDeviceLabel, deviceAlertTone, type EvolutionDevice } from "@/lib/devicesCatalog";
+import { resolveSectorCode } from "@/config/sectorCoverage";
+import { rotuloAltaSetor } from "@/lib/previsaoAltaSetor";
 interface PatientHeader {
   name: string;
   birthDate: string;
@@ -313,6 +315,11 @@ const EvolucaoPage = () => {
   // previsao de alta / monitorado. A Sala Laranja e semi-UTI (pacientes
   // monitorizados), entao reusa o mesmo fluxo de evolucao da UTI. Checa pelo
   // CODIGO do setor (robusto) e, por seguranca, tambem pelo rotulo.
+  // Setor ATUAL (livePatient acompanha transferencia; a URL pode estar velha):
+  // rotula a alta do setor no painel e na caixa de previsao da validacao.
+  const sectorCodeAtual = resolveSectorCode(livePatient?.sector) || resolveSectorCode(initialPatientSector) || initialPatientSector;
+  const sectorLabelAtual = livePatient?.sector || patient.unit;
+
   const isUtiSector = useMemo(() => {
     const u = (patient.unit || "").toUpperCase();
     const monitoredCode = initialPatientSector === "sala_laranja";
@@ -640,6 +647,7 @@ const EvolucaoPage = () => {
     antecedentes,
     onAntecedentesChange: setAntecedentes,
     showUtiPrediction: isUtiSector,
+    sectorPredictionLabel: rotuloAltaSetor(sectorCodeAtual, sectorLabelAtual),
     replicated: diagnosticsReplicated,
     onClearAll: handleClearDiagnostics,
   });
@@ -885,6 +893,10 @@ const EvolucaoPage = () => {
             diagnosticsSlot={diagnosticsReviewSlot}
             showUtiPrediction={isUtiSector}
             showDevices={isUtiSector}
+            // Setor ATUAL (livePatient acompanha transferencia; a URL pode estar velha)
+            // — rotula a alta do setor na caixa de previsao da validacao.
+            sectorCode={sectorCodeAtual}
+            sectorLabel={sectorLabelAtual}
             onUpdate={updateEvolution}
             onValidate={validateEvolution}
             onSuspend={suspendEvolution}

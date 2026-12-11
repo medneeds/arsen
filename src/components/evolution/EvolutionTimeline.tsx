@@ -29,6 +29,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PasswordConfirmDialog } from "@/components/PasswordConfirmDialog";
+import { PrevisaoAltaDialog, type PrevisaoAltaValores } from "@/components/evolution/PrevisaoAltaDialog";
+import { ehEvolucaoDeRotina, rotuloAltaSetor } from "@/lib/previsaoAltaSetor";
+import { supabase as supabaseClient } from "@/integrations/supabase/client";
 import { buildDiagnosticsSlots, toHypothesesList } from "@/components/evolution/diagnosticsSlots";
 import { toEditableList } from "@/lib/internacaoDiagnosticContext";
 
@@ -75,6 +78,9 @@ interface EvolutionTimelineProps {
   showDevices?: boolean;
   /** Setor UTI/UCI/monitorado: exibe tambem a previsao de alta da UTI (igual a evolucao nova). */
   showUtiPrediction?: boolean;
+  /** Codigo do setor (ja resolvido) e rotulo de exibicao — rotulam a alta do setor na caixa de previsao. */
+  sectorCode?: string;
+  sectorLabel?: string;
   onUpdate: (id: string, updates: any) => Promise<boolean>;
   onValidate: (id: string) => Promise<boolean>;
   onSuspend: (id: string, reason: string) => Promise<boolean>;
@@ -92,7 +98,7 @@ const STATUS_CONFIG = {
 };
 
 export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
-  evolutions, admissionDate, patientRecord, cidPrimary, cidSecondary, patientId, diagnosticsSlot, showDevices = true, showUtiPrediction = false, onUpdate, onValidate, onSuspend, onDelete, onDuplicate, onLocalDirtyChange,
+  evolutions, admissionDate, patientRecord, cidPrimary, cidSecondary, patientId, diagnosticsSlot, showDevices = true, showUtiPrediction = false, sectorCode, sectorLabel, onUpdate, onValidate, onSuspend, onDelete, onDuplicate, onLocalDirtyChange,
 }) => {
   const { user } = useAuth();
   const { currentHospital } = useHospital();
@@ -111,6 +117,8 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
   const [suspendReason, setSuspendReason] = useState("");
   const [deleteDialogId, setDeleteDialogId] = useState<string | null>(null);
   const [validateDialogId, setValidateDialogId] = useState<string | null>(null);
+  // Caixa de previsao de alta: abre ANTES da senha, so na evolucao de rotina.
+  const [previsaoDialogId, setPrevisaoDialogId] = useState<string | null>(null);
   const [justValidatedEvo, setJustValidatedEvo] = useState<EvolutionRecord | null>(null);
 
   // Filters
@@ -200,6 +208,37 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
     });
     setLocalEdits(prev => { const n = { ...prev }; delete n[id]; return n; });
     setSavingId(null);
+  };
+
+  /**
+   * Clique em "Validar e Assinar". Evolucao de rotina passa primeiro pela caixa
+   * de previsao de alta (setor + hospitalar); as demais vao direto para a senha.
+   * Grava o que estava no debounce do painel antes de mostrar os valores atuais.
+   */
+  const iniciarValidacao = async (evo: EvolutionRecord) => {
+    const tipo = (evo.soap_data as { type?: unknown } | undefined)?.type ?? evo.evolution_type;
+    if (!patientId || !ehEvolucaoDeRotina(tipo)) { setValidateDialogId(evo.id); return; }
+    await diagCtx.flush();
+    setPrevisaoDialogId(evo.id);
+  };
+
+  /** Grava as duas previsoes juntas na internacao; falha mantem a caixa aberta. */
+  const confirmarPrevisao = async (v: PrevisaoAltaValores): Promise<boolean> => {
+    const id = previsaoDialogId;
+    if (!id || !patientId) return false;
+    const { error } = await supabaseClient
+      .from("internacoes")
+      .update({ previsao_alta: v.setor || null, previsao_alta_hospitalar: v.hospitalar || null } as never)
+      .eq("id", patientId);
+    if (error) {
+      console.error("[EvolutionTimeline] previsao de alta nao gravada:", error);
+      toast.error("Não foi possível salvar a previsão de alta", { description: error.message });
+      return false;
+    }
+    await diagCtx.refresh();
+    setPrevisaoDialogId(null);
+    setValidateDialogId(id);
+    return true;
   };
 
   const handleValidate = async () => {
@@ -780,7 +819,7 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
                             <Button
                               size="sm"
                               className="h-7 text-xs gap-2 bg-released hover:bg-released"
-                              onClick={() => setValidateDialogId(evo.id)}
+                              onClick={() => { void iniciarValidacao(evo); }}
                               disabled={savingId === evo.id}
                             >
                               <ShieldCheck className="h-3 w-3" /> Validar e Assinar
@@ -826,6 +865,7 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
                         isolationPrecautions: diagCtx.isolationPrecautions,
                         onIsolationChange: diagCtx.updateIsolationPrecautions,
                         showUtiPrediction,
+                        sectorPredictionLabel: rotuloAltaSetor(sectorCode, sectorLabel),
                       }) : null;
                       return (
                         <EvolutionForm
@@ -838,7 +878,7 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
                           onVitalsChange={(k, v) => updateLocal(evo.id, "vitals", k, v)}
                           onPhysicalExamChange={(k, v) => updateLocal(evo.id, "exam", k, v)}
                           onSave={() => handleSave(evo.id)}
-                          onValidate={isEditable ? () => setValidateDialogId(evo.id) : undefined}
+                          onValidate={isEditable ? () => { void iniciarValidacao(evo); } : undefined}
                           saving={savingId === evo.id}
                           readOnly={!isEditable}
                           isValidated={evo.status === "validated"}
@@ -899,6 +939,15 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
           );
         })}
       </div>
+
+      {/* Previsao de alta (setor + hospitalar) — antes da senha, so na evolucao de rotina */}
+      <PrevisaoAltaDialog
+        open={!!previsaoDialogId}
+        rotuloSetor={rotuloAltaSetor(sectorCode, sectorLabel)}
+        atual={{ setor: diagCtx.utiDischargePrediction, hospitalar: diagCtx.hospitalDischargePrediction }}
+        onCancel={() => setPrevisaoDialogId(null)}
+        onConfirm={confirmarPrevisao}
+      />
 
       {/* Validate dialog — exige senha do médico */}
       <PasswordConfirmDialog

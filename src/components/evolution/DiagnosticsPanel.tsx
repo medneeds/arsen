@@ -43,6 +43,12 @@ export interface DiagnosticsPanelProps {
 
   /** Quando true, exibe também o calendário de alta da UTI (setores UTI/UCI). */
   showUtiPrediction?: boolean;
+  /**
+   * Rotulo da alta do SETOR ("Alta da UTI 2", "Alta do setor (Neuro 01)").
+   * Quando informado, o campo aparece em TODOS os setores (decisao 11/12/2026:
+   * sempre alta do setor + alta hospitalar), alinhado com a caixa da validacao.
+   */
+  sectorPredictionLabel?: string;
 
   /** Pré-disposição: callback para limpar todos os campos (replicação anterior). */
   onClearAll?: () => void;
@@ -131,6 +137,7 @@ export function DiagnosticsPanel({
   antecedentes = [],
   onAntecedentesChange,
   showUtiPrediction = false,
+  sectorPredictionLabel,
   onClearAll,
   replicated = false,
   render = "all",
@@ -364,7 +371,7 @@ export function DiagnosticsPanel({
             <div className="leading-tight">
               <p className="text-xs font-medium text-foreground">Tem previsão de alta?</p>
               <p className="text-xs text-muted-foreground">
-                {showUtiPrediction ? "Registra alta da UTI/UCI e/ou alta hospitalar" : "Registra previsão de alta hospitalar"}
+                {sectorPredictionLabel ? "Registra alta do setor e/ou alta hospitalar" : showUtiPrediction ? "Registra alta da UTI/UCI e/ou alta hospitalar" : "Registra previsão de alta hospitalar"}
               </p>
             </div>
           </div>
@@ -376,11 +383,11 @@ export function DiagnosticsPanel({
 
         {predictionEnabled && (
           <>
-            <div className={cn("grid gap-2", showUtiPrediction ? "md:grid-cols-2" : "md:grid-cols-1")}>
-              {showUtiPrediction && (
+            <div className={cn("grid gap-2", (showUtiPrediction || sectorPredictionLabel) ? "md:grid-cols-2" : "md:grid-cols-1")}>
+              {(showUtiPrediction || sectorPredictionLabel) && (
                 <DatePredictionField
                   icon={<Activity className="h-3 w-3" />}
-                  label="Alta da UTI/UCI"
+                  label={sectorPredictionLabel || "Alta da UTI/UCI"}
                   value={utiDischargePrediction}
                   onChange={onUtiDischargePredictionChange}
                   accent="emerald"

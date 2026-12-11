@@ -143,7 +143,7 @@ test("linhas: ordem UTI, hospitalar, precaucao, paliativo; datas em dd/MM/yyyy",
     isolationPrecautions: "Contato + Gotículas",
   });
   assert.deepStrictEqual(lines, [
-    { label: "Previsão de alta UTI/UCI", value: "30/11/2026" },
+    { label: "Previsão de alta do setor", value: "30/11/2026" },
     { label: "Previsão de alta hospitalar", value: "10/12/2026" },
     { label: "Precaução / Isolamento", value: "Contato + Gotículas" },
     { label: "Cuidados paliativos", value: "Sim" },
