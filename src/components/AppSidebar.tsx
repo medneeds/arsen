@@ -58,7 +58,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { ChevronDown, Repeat2 } from "lucide-react";
+import { ChevronDown, Repeat2, UserCheck } from "lucide-react";
 // Sob demanda: so abre quando o usuario troca de perfil, mas era o ULTIMO
 // ponto arrastando framer-motion (127 KB) para o pacote de entrada de toda a
 // aplicacao — baixado antes de a tela de login aparecer.
@@ -209,6 +209,8 @@ export function AppSidebar() {
     // Trio "Início / Mapa / Painel" agora é renderizado como bloco "Setor Ativo" no topo da sidebar
     // Round: o medico marca o round do setor e imprime ja preenchido (07/12/2026).
     { title: "Round", icon: ClipboardCheck, link: "/round", profiles: ["medico"] },
+    // Fila de pareceres da especialidade cadastrada pelo admin (11/12/2026).
+    { title: "Pareceres", icon: UserCheck, link: "/pareceres", profiles: ["medico"] },
   ];
 
   // GESTOR: organizado em blocos lógicos
@@ -383,6 +385,12 @@ export function AppSidebar() {
     // Mapa (e Inicio/Painel) ficam so no bloco "Setor Ativo" do topo; o item
     // "Mapa de Leitos" aqui repetia o mesmo /mapa (Direcao Clinica, 07/12/2026).
     if (accessProfile === "multi") {
+      // Pareceres: fila por especialidade (fonoaudiologia e quem mais tiver
+      // especialidade cadastrada pelo admin). A fono nao tem modulo proprio.
+      const itemPareceres = { title: "Pareceres", icon: UserCheck, link: "/pareceres", profiles: ["multi"] };
+      if (role === "fonoaudiologo") {
+        return [itemPareceres, { title: "Round Multiprofissional", icon: ClipboardCheck, link: "/round", profiles: ["multi"] }];
+      }
       // Capitulo multiprofissional (staging): com a chave ligada, itens reais por
       // papel (definicao unica em config/multiModules). Desligada, menu de antes.
       const multiVisiveis = visibleMultiModules(role);
@@ -391,6 +399,7 @@ export function AppSidebar() {
         if (role === "tecnico" || role === "enfermeiro") itens.unshift({ name: "Meu plantão", link: MEU_PLANTAO_PATH, profiles: ["multi"], badge: "Novo" });
         return [
           { title: "Equipe Multi", icon: HeartPulse, profiles: ["multi"], items: itens },
+          itemPareceres,
           { title: "Round Multiprofissional", icon: ClipboardCheck, link: "/round", profiles: ["multi"] },
         ];
       }
@@ -403,6 +412,7 @@ export function AppSidebar() {
           { name: "Psicologia", link: "/mapa", profiles: ["multi"], badge: "Em breve" },
           { name: "Fonoaudiologia", link: "/mapa", profiles: ["multi"], badge: "Em breve" },
         ]},
+        itemPareceres,
         { title: "Round Multiprofissional", icon: ClipboardCheck, link: "/round", profiles: ["multi"] },
       ];
     }

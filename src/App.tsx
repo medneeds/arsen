@@ -86,6 +86,7 @@ const PainelClinicoPage = lazy(() => import("./pages/PainelClinicoPage"));
 const PacienteHubPage = lazy(() => import("./pages/PacienteHubPage"));
 const SetorImagemPage = lazy(() => import("./pages/SetorImagemPage"));
 const SetorLaboratorioPage = lazy(() => import("./pages/SetorLaboratorioPage"));
+const FilaPareceresPage = lazy(() => import("./pages/FilaPareceresPage"));
 const Saps3Page = lazy(() => import("./pages/Saps3Page"));
 const ClinicalDashboardPage = lazy(() => import("./pages/ClinicalDashboardPage"));
 const SectorLauncherPage = lazy(() => import("./pages/SectorLauncherPage"));
@@ -396,6 +397,7 @@ const App = () => {
               <Route path="/validacao-farmaceutica" element={<ProtectedRoute><MainLayout><IpRestricted moduleKey="validacao_farmaceutica" moduleLabel="Validação Farmacêutica"><ValidacaoFarmaceuticaPage /></IpRestricted></MainLayout></ProtectedRoute>} />
               <Route path="/setor-imagem" element={<ProtectedRoute><MainLayout><SetorImagemPage /></MainLayout></ProtectedRoute>} />
               <Route path="/setor-laboratorio" element={<ProtectedRoute><MainLayout><SetorLaboratorioPage /></MainLayout></ProtectedRoute>} />
+              <Route path="/pareceres" element={<ProtectedRoute><MainLayout><FilaPareceresPage /></MainLayout></ProtectedRoute>} />
               <Route path="/saps3" element={<ProtectedRoute><MainLayout><Saps3Page /></MainLayout></ProtectedRoute>} />
               <Route path="/ccih" element={<ProtectedRoute><MainLayout><CcihDashboardPage /></MainLayout></ProtectedRoute>} />
               <Route path="/nir" element={<ProtectedRoute><MainLayout><IpRestricted moduleKey="nir" moduleLabel="NIR / Regulação"><NirDashboardPage /></IpRestricted></MainLayout></ProtectedRoute>} />

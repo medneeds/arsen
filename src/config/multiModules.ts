@@ -93,6 +93,8 @@ export const MEU_PLANTAO_PATH = "/enfermagem/meu-plantao";
 const HOME_POR_PAPEL: Record<string, string> = {
   nutricionista: "/nutricao/lista",
   fisioterapeuta: "/fisioterapia/mapa",
+  // Fonoaudiologia nao tem modulo proprio: o ambiente dela e a fila de pareceres.
+  fonoaudiologo: "/pareceres",
   enfermeiro: "/enfermagem/setor",
   tecnico: MEU_PLANTAO_PATH,
 };

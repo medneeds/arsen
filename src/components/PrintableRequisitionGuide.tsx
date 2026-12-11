@@ -105,6 +105,7 @@ import {
   printCultureRequest,
   type CultureRequestData,
 } from "@/components/PrintableCultureRequest";
+import { respostasDoPedido, especialidadesDoPedido, autoriaResposta } from "@/lib/parecerResposta";
 
 /** Verifica se a requisição é predominantemente de cultura microbiológica. */
 const CULTURE_KEYWORDS = ["cultura", "hemocultura", "urocultura", "antibiograma", "swab", "secre"];
@@ -570,6 +571,55 @@ export function PrintableRequisitionGuide({
   );
 }
 
+/**
+ * Bloco "Resposta do Parecer" da guia (os dois builders usam este).
+ * Respostas dadas no sistema saem impressas com autoria; o quadro pautado em
+ * branco continua para as especialidades ainda sem resposta (resposta a mao).
+ * Com tudo respondido no sistema, o quadro em branco nao e impresso.
+ */
+function htmlRespostaParecer(request: { result_data?: unknown; items?: unknown } | null | undefined, respHeightMm: number): string {
+  const respostas = respostasDoPedido(request?.result_data);
+  const pedidas = especialidadesDoPedido(request?.items);
+  const respondidas = pedidas.filter((e) => respostas[e.chave]);
+  const pendentes = pedidas.filter((e) => !respostas[e.chave]);
+  const blocosSistema = respondidas
+    .map((e) => {
+      const r = respostas[e.chave];
+      return `<div class="parecer-response" style="margin-bottom:4pt">
+         <div style="font-size:7pt;font-weight:700;text-transform:uppercase;letter-spacing:0.3pt;color:#334155">
+           ${escapeHtml(r.especialidade)} — resposta registrada no sistema
+         </div>
+         <div style="font-size:9pt;line-height:1.38;white-space:pre-wrap;margin:3pt 0">${escapeHtml(r.texto)}</div>
+         <div style="font-size:7pt;color:#475569">${escapeHtml(autoriaResposta(r))}</div>
+       </div>`;
+    })
+    .join("");
+  const precisaQuadro = pendentes.length > 0 || pedidas.length === 0;
+  const tituloQuadro = respondidas.length > 0
+    ? `Resposta à mão — ${escapeHtml(pendentes.map((e) => e.canonica ?? e.original).join(" • "))}`
+    : "";
+  const quadro = precisaQuadro
+    ? `<div class="parecer-response">
+         ${tituloQuadro ? `<div style="font-size:7pt;font-weight:700;text-transform:uppercase;color:#334155;margin-bottom:2pt">${tituloQuadro}</div>` : ""}
+         <div class="parecer-response-lines" style="height:${respondidas.length > 0 ? Math.round(respHeightMm * 0.6) : respHeightMm}mm"></div>
+         <table class="parecer-sign">
+           <tbody>
+             <tr>
+               <td class="psl"><span>Parecerista:</span><div class="psf"></div></td>
+               <td class="psl" style="width:22%"><span>CRM:</span><div class="psf"></div></td>
+               <td class="psl" style="width:18%"><span>Data:</span><div class="psf"></div></td>
+               <td class="psl" style="width:14%"><span>Hora:</span><div class="psf"></div></td>
+             </tr>
+             <tr>
+               <td class="psl" colspan="4" style="height:24pt"><span>Assinatura e carimbo:</span></td>
+             </tr>
+           </tbody>
+         </table>
+       </div>`
+    : "";
+  return `<h2 class="nz-section">Resposta do Parecer</h2>${blocosSistema}${quadro}`;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Impressão real (Norma Zero via popup) — inalterada
 // ─────────────────────────────────────────────────────────────────────────────
@@ -638,12 +688,12 @@ export async function buildRequisitionGuideHtml(
     ? `Agendado para ${format(new Date(scheduledAt), "dd/MM/yyyy", { locale: ptBR })}`
     : null;
 
+  // Todas as especialidades do pedido (antes so a primeira saia no papel).
   const parecerSpecialtyLabel = isParecer
-    ? (request.items?.[0]
-        ? (typeof request.items[0] === "string"
-            ? request.items[0]
-            : (request.items[0] as any)?.name ?? "")
-        : "")
+    ? items
+        .map((it: any) => (typeof it === "string" ? it : it?.name || ""))
+        .filter(Boolean)
+        .join(" • ")
     : "";
 
   // Paciente (nome, leito, prontuario, nascimento...) vive no cabecalho padronizado;
@@ -704,23 +754,7 @@ export async function buildRequisitionGuideHtml(
   const justMaxMm = 60;
   const respHeightMm = 70;
   const parecerResponseBlock = isParecer
-    ? `<h2 class="nz-section">Resposta do Parecer</h2>
-       <div class="parecer-response">
-         <div class="parecer-response-lines" style="height:${respHeightMm}mm"></div>
-         <table class="parecer-sign">
-           <tbody>
-             <tr>
-               <td class="psl"><span>Parecerista:</span><div class="psf"></div></td>
-               <td class="psl" style="width:22%"><span>CRM:</span><div class="psf"></div></td>
-               <td class="psl" style="width:18%"><span>Data:</span><div class="psf"></div></td>
-               <td class="psl" style="width:14%"><span>Hora:</span><div class="psf"></div></td>
-             </tr>
-             <tr>
-               <td class="psl" colspan="4" style="height:24pt"><span>Assinatura e carimbo:</span></td>
-             </tr>
-           </tbody>
-         </table>
-       </div>`
+    ? htmlRespostaParecer(request, respHeightMm)
     : "";
 
   const bodyHtml = `
@@ -1003,23 +1037,7 @@ export async function printRequisitionGuide(
 
   // Bloco específico do parecer: área pautada para resposta do parecerista (altura fixa)
   const parecerResponseBlock = isParecer
-    ? `<h2 class="nz-section">Resposta do Parecer</h2>
-       <div class="parecer-response">
-         <div class="parecer-response-lines" style="height:${respHeightMm}mm"></div>
-         <table class="parecer-sign">
-           <tbody>
-             <tr>
-               <td class="psl"><span>Parecerista:</span><div class="psf"></div></td>
-               <td class="psl" style="width:22%"><span>CRM:</span><div class="psf"></div></td>
-               <td class="psl" style="width:18%"><span>Data:</span><div class="psf"></div></td>
-               <td class="psl" style="width:14%"><span>Hora:</span><div class="psf"></div></td>
-             </tr>
-             <tr>
-               <td class="psl" colspan="4" style="height:24pt"><span>Assinatura e carimbo:</span></td>
-             </tr>
-           </tbody>
-         </table>
-       </div>`
+    ? htmlRespostaParecer(request, respHeightMm)
     : "";
 
   const bodyHtml = `

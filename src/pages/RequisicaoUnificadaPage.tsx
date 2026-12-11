@@ -62,6 +62,8 @@ import { resolveCurrentBedSector } from "@/lib/resolvePatientHeader";
 import { useSigtapSearch } from "@/hooks/useSigtapSearch";
 import { fromSolicitacaoStatusDb } from "@/lib/solicitacaoStatus";
 import { normalizeSolicitacao, applyAuthor, type ProfissionalLite, type SolicitacaoContext } from "@/lib/solicitacaoNormalize";
+import { canonizarEspecialidade, especialidadesDoTipo } from "@/lib/especialidades";
+import { respostasDoPedido, autoriaResposta } from "@/lib/parecerResposta";
 import { toSectorCode } from "@/lib/requisitionSector";
 import { resolveSectorCode } from "@/config/sectorCoverage";
 import {
@@ -277,8 +279,10 @@ const CATEGORIES = {
     color: "text-released-on-soft",
     bg: "bg-released/10",
     presets: [
-      { group: "Especialidades Médicas", items: ["Anestesiologia", "Cabeça e Pescoço", "Cardiologia", "Cirurgia Bucomaxilofacial", "Cirurgia Geral", "Cirurgia Plástica", "Cirurgia Torácica", "Cirurgia Vascular", "Clínica Médica", "Coloproctologia", "Endocrinologia", "Hematologia", "Infectologia", "Medicina Intensiva", "Nefrologia", "Neurocirurgia", "Neurologia", "Ortopedia", "Otorrinolaringologia", "Urologia"] },
-      { group: "Apoio", items: ["Fisioterapia", "Fonoaudiologia", "Nutrição", "Psicologia", "Assistência Social", "Farmácia Clínica", "Cuidados Paliativos"] },
+      // Lista unica (src/lib/especialidades.ts): a mesma do cadastro do
+      // especialista pelo admin, para o pedido cair na fila certa.
+      { group: "Especialidades Médicas", items: especialidadesDoTipo("medica") },
+      { group: "Apoio", items: especialidadesDoTipo("apoio") },
     ],
   },
   procedimento: {
@@ -438,6 +442,9 @@ const RequisicaoUnificadaPage = () => {
     if (esp === "apac" || cat === "apac") return "procedimento";
     if (esp === "cultura") return "laboratorio";
     if (cat === "laboratorio" || cat === "imagem" || cat === "parecer" || cat === "procedimento" || cat === "terapeutico") return cat as CategoryKey;
+    // Rotas dedicadas sem ?categoria= (antes /requisicao/parecer abria no laboratorio).
+    if (location.pathname.startsWith("/requisicao/parecer")) return "parecer";
+    if (location.pathname.startsWith("/requisicao/imagens")) return "imagem";
     return "laboratorio";
   })();
   const [activeCategory, setActiveCategory] = useState<CategoryKey>(initialCategory);
@@ -798,10 +805,19 @@ const RequisicaoUnificadaPage = () => {
   };
 
   const addCustomItem = () => {
-    if (formCustomItem.trim() && !formSelectedItems.includes(formCustomItem.trim())) {
-      setFormSelectedItems(prev => [...prev, formCustomItem.trim()]);
-      setFormCustomItem("");
+    let item = formCustomItem.trim();
+    if (!item) return;
+    // Parecer: grafia livre conhecida vira o nome canonico (cai na fila do
+    // especialista). Desconhecida segue valendo so no papel — avisa.
+    if (activeCategory === "parecer") {
+      const canonica = canonizarEspecialidade(item);
+      if (canonica) item = canonica;
+      else toast.warning(`"${item}" não corresponde a uma especialidade cadastrada: não aparecerá em nenhuma fila de pareceres, só na guia impressa.`);
     }
+    if (!formSelectedItems.includes(item)) {
+      setFormSelectedItems(prev => [...prev, item]);
+    }
+    setFormCustomItem("");
   };
 
   const applyCombo = (combo: UtiCombo) => {
@@ -1925,8 +1941,27 @@ const RequisicaoUnificadaPage = () => {
                 />
               )}
 
-              {/* Result display (read-only — physicians only view results) */}
-              {viewingRequest.status === "completed" ? (
+              {/* Parecer: respostas dadas no sistema (uma por especialidade). A
+                  resposta escrita a mao na guia continua valendo. */}
+              {viewingRequest.category === "parecer" ? (() => {
+                const respostas = Object.values(respostasDoPedido(viewingRequest.result_data));
+                return respostas.length > 0 ? (
+                  <div className="space-y-2">
+                    {respostas.map((r) => (
+                      <div key={r.especialidade + r.em} className="p-3 rounded-lg border border-border/50">
+                        <div className="text-xs text-muted-foreground">{r.especialidade} — {autoriaResposta(r)}</div>
+                        <div className="text-sm whitespace-pre-wrap mt-1">{r.texto}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-lg border border-border/50 bg-muted/20 text-center">
+                    <Clock className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
+                    <p className="text-sm text-muted-foreground">Sem resposta no sistema ainda</p>
+                    <p className="text-xs text-muted-foreground/60 mt-1">O especialista responde pela fila de pareceres ou à mão na guia impressa.</p>
+                  </div>
+                );
+              })() : viewingRequest.status === "completed" ? (
                 <ExamResultInput
                   resultText={resultText}
                   onResultTextChange={() => {}}

@@ -142,7 +142,7 @@ const TOURS: Record<string, HelpTour> = {
         id: "parecer",
         title: "Parecer de especialidade",
         body:
-          "Escolha a especialidade, descreva o motivo do pedido e a pergunta clínica. O parecer chega no painel da especialidade alvo e a resposta volta para o cockpit do paciente, sem perder o vínculo.",
+          "Escolha a especialidade, descreva o motivo do pedido e a pergunta clínica. O pedido entra na fila \"Pareceres\" dos especialistas cadastrados pelo administrador; a resposta aparece aqui em Requisições e sai impressa na guia. A guia continua aceitando resposta à mão.",
       },
     ],
   },

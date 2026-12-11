@@ -176,6 +176,7 @@ export const PAPEL_TO_PROFILE: Record<string, AccessProfile> = {
   tecnico: "multi",
   nutricionista: "multi",
   fisioterapeuta: "multi",
+  fonoaudiologo: "multi",
   regulador: "nir",
   nir: "nir",
   farmacia: "farmacia",
