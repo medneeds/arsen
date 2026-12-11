@@ -73,6 +73,12 @@ export interface HeaderInput {
   dense?: boolean;
   /** Dados proprios do documento (CID, Caracter, Solicitante...). So entram se tiverem valor (ou se o 3o item for true). */
   extras?: Array<[label: string, value: string | null | undefined, always?: boolean]>;
+  /**
+   * Linhas com mais de um campo dividindo a largura (ex.: CID | Antecedentes).
+   * `span` = colunas de valor; cada campo ocupa 1 de rotulo + span (total 8).
+   * A linha so entra se algum campo tiver valor; campo vazio vira "—".
+   */
+  extraRows?: Array<Array<{ label: string; value: string | null | undefined; span?: number }>>;
 }
 
 export type CellTone = "default" | "allergyOk" | "allergyAlert";
@@ -202,6 +208,10 @@ export function buildHeaderLayout(input: HeaderInput): HeaderLayout {
     rows.push(...packPairs(reg));
   }
   if ((input.model === "documental" || input.includeRegistry) && clean(p.address)) rows.push([{ label: "Endereço", value: clean(p.address), span: 7 }]);
+  for (const row of input.extraRows ?? []) {
+    if (!row.some((c) => clean(c.value))) continue;
+    rows.push(row.map((c) => ({ label: clean(c.label), value: dash(c.value), span: c.span })));
+  }
   // Linha extra so com valor; com `always` a linha existe mesmo vazia (campo a preencher a mao).
   for (const [label, value, always] of input.extras ?? []) {
     if (clean(value) || always) rows.push([{ label: clean(label), value: clean(value), span: 7 }]);

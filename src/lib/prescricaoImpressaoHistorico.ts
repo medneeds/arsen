@@ -5,7 +5,7 @@ import { normalizeLegacyIntervalFlags } from "@/lib/prescriptionIntervals";
 import { getSectorDisplayLabel } from "@/utils/bedNaming";
 // Somente TIPOS (apagados no build): não puxa o módulo da PrescricaoPage.
 import type { DigitalSignature, PatientHeader, PrescriptionItem } from "@/pages/PrescricaoPage";
-import { linhaHipoteses } from "@/lib/diagnosticoCabecalho";
+import { linhaAntecedentes, linhaHipoteses } from "@/lib/diagnosticoCabecalho";
 import { fetchDiagnosticoCabecalho } from "@/lib/diagnosticoCabecalhoFetch";
 
 export interface PrescricaoParaImpressao {
@@ -133,6 +133,7 @@ export async function carregarPrescricaoParaImpressao(
   const diag = await fetchDiagnosticoCabecalho(internacaoId, validadaEm);
   patient.diagnosisCid = diag.cid;
   patient.diagnosisHypotheses = linhaHipoteses(diag);
+  patient.diagnosisAntecedentes = linhaAntecedentes(diag);
 
   return { patient, items, digitalSignature, validadaEm };
 }

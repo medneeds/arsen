@@ -132,7 +132,7 @@ import type { AtmPrintEntry } from "@/lib/printAtmGuide";
 import { useUnifiedMedicationCatalog, invalidateMedicationCatalog } from "@/hooks/useUnifiedMedicationCatalog";
 import { PsychotropicFormDialog, isPsychotropicMedication } from "@/components/PsychotropicFormDialog";
 import { usePatientCid } from "@/hooks/usePatientCid";
-import { DIAGNOSTICO_VAZIO, linhaHipoteses, type DiagnosticoCabecalho } from "@/lib/diagnosticoCabecalho";
+import { DIAGNOSTICO_VAZIO, linhaAntecedentes, linhaHipoteses, linhasCabecalhoDiagnostico, type DiagnosticoCabecalho } from "@/lib/diagnosticoCabecalho";
 import { fetchDiagnosticoCabecalho } from "@/lib/diagnosticoCabecalhoFetch";
 import { TevProtocolDialog } from "@/components/TevProtocolDialog";
 import { hasNewItemIds, isAdditionsGated, shouldExitAddingMode } from "@/lib/prescriptionGate";
@@ -879,6 +879,8 @@ export interface PatientHeader {
   diagnosisCid?: string;
   /** Hipoteses diagnosticas em uma linha ("a • b") — linha do cabecalho do impresso, como no round. */
   diagnosisHypotheses?: string;
+  /** Antecedentes / comorbidades da evolucao em uma linha — divide a linha do CID no impresso. */
+  diagnosisAntecedentes?: string;
 }
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
@@ -4049,6 +4051,7 @@ function ExtraPrescriptionDialog({
           sectorAdmission: patient.utiAdmissionDate || patient.admissionDate,
           diagnosisCid: patient.diagnosisCid,
           diagnosisHypotheses: patient.diagnosisHypotheses,
+          diagnosisAntecedentes: patient.diagnosisAntecedentes,
         },
         items: extraItems.map(i => ({
           id: i.id,
@@ -8788,9 +8791,10 @@ const PrescricaoPage = () => {
     return () => { cancelled = true; supabase.removeChannel(channel); };
   }, [internacaoId]);
   const hipotesesLinha = linhaHipoteses(diagnosticoCab);
+  const antecedentesLinha = linhaAntecedentes(diagnosticoCab);
   const patientParaImpressao = useMemo<PatientHeader>(
-    () => ({ ...patient, diagnosisCid: diagnosticoCab.cid, diagnosisHypotheses: hipotesesLinha }),
-    [patient, diagnosticoCab.cid, hipotesesLinha],
+    () => ({ ...patient, diagnosisCid: diagnosticoCab.cid, diagnosisHypotheses: hipotesesLinha, diagnosisAntecedentes: antecedentesLinha }),
+    [patient, diagnosticoCab.cid, hipotesesLinha, antecedentesLinha],
   );
 
   // 1) Hidrata o peso da internacao (e habilita a persistencia se a coluna existir).
@@ -9196,6 +9200,17 @@ const PrescricaoPage = () => {
               <span className="min-w-0 flex-1 pt-0.5 text-foreground">{hipotesesLinha}</span>
             ) : (
               <span className="pt-0.5 italic text-muted-foreground">Nenhuma registrada na evolução</span>
+            )}
+          </div>
+        )}
+        {/* Row 1c — Antecedentes / comorbidades: mesma fonte (campo antecedentes da evolucao mais recente). */}
+        {patientHeaderReady && (
+          <div className="flex items-start gap-2 flex-wrap px-2 sm:px-3 pb-2 text-xs">
+            <span className="font-medium text-muted-foreground whitespace-nowrap pt-0.5">Antecedentes</span>
+            {antecedentesLinha ? (
+              <span className="min-w-0 flex-1 pt-0.5 text-foreground">{antecedentesLinha}</span>
+            ) : (
+              <span className="pt-0.5 italic text-muted-foreground">Nenhum registrado na evolução</span>
             )}
           </div>
         )}
@@ -12159,12 +12174,9 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
           allergies: patient.allergies,
           motherName: patient.motherName,
         }}
-        // CID + hipoteses diagnosticas, no formato do round. Cada linha so sai
-        // quando ha valor (extras oculta vazios).
-        extras={[
-          ["CID", patient.diagnosisCid || undefined],
-          ["Hipóteses diagnósticas", patient.diagnosisHypotheses || undefined],
-        ]}
+        // CID dividindo a linha com os antecedentes + hipoteses diagnosticas em
+        // linha propria. Linha sem valor nao sai.
+        {...linhasCabecalhoDiagnostico(patient.diagnosisCid, patient.diagnosisAntecedentes, patient.diagnosisHypotheses)}
       />
 
       {/* QP / Sinais Vitais / Classificação de Risco removidos do PDF —

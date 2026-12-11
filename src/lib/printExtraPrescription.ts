@@ -5,6 +5,7 @@
  * (medicação IV, hidratação, MAV/Port.344, inalação, nutrição, cuidados,
  * insulinoterapia agrupada com sub-linhas para enfermagem).
  */
+import { linhasCabecalhoDiagnostico } from "@/lib/diagnosticoCabecalho";
 import { buildNormaZeroDocument, openPrintWindow, prepareLogo } from "@/lib/printNormaZero";
 import { buildSolutoTokenLabeledBare, buildPrepSegments } from "@/lib/solutoToken";
 import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
@@ -118,6 +119,8 @@ export interface ExtraPrintPatient {
   diagnosisCid?: string;
   /** Hipoteses diagnosticas em uma linha ("a • b"). */
   diagnosisHypotheses?: string;
+  /** Antecedentes / comorbidades em uma linha — divide a linha do CID. */
+  diagnosisAntecedentes?: string;
 }
 
 const formatBirthDate = (value?: string | null): string => {
@@ -402,11 +405,8 @@ export async function printExtraPrescription(opts: ExtraPrintOptions) {
       title: "Prescrição médica — Anexo extra",
       emission: "",
       patient: headerPatient,
-      // Mesmas linhas do cabecalho da prescricao diaria (formato do round).
-      extras: [
-        ["CID", patient.diagnosisCid || undefined],
-        ["Hipóteses diagnósticas", patient.diagnosisHypotheses || undefined],
-      ],
+      // Mesmas linhas do cabecalho da prescricao diaria.
+      ...linhasCabecalhoDiagnostico(patient.diagnosisCid, patient.diagnosisAntecedentes, patient.diagnosisHypotheses),
     },
     subtitle: categoryLabel || "Itens avulsos do plantão",
     sectorLabel,
