@@ -40,7 +40,8 @@ import { logUserAdminAction } from "@/lib/userAdminAudit";
 
 // MIGRAÇÃO: enum papel_profissional (era access_profile/role no schema antigo).
 type Papel = "super_admin" | "admin" | "medico" | "enfermeiro" | "tecnico" |
-  "regulador" | "farmacia" | "nir" | "porta" | "visitante" | "coordenador" | "dev";
+  "regulador" | "farmacia" | "nir" | "porta" | "visitante" | "coordenador" | "dev" |
+  "nutricionista" | "fisioterapeuta" | "fonoaudiologo";
 
 interface InactiveProfessional {
   id: string;
@@ -63,6 +64,9 @@ const PAPEL_LABEL: Record<Papel, string> = {
   visitante: "Visitante",
   coordenador: "Coordenador",
   dev: "Dev",
+  nutricionista: "Nutricionista",
+  fisioterapeuta: "Fisioterapeuta",
+  fonoaudiologo: "Fonoaudiólogo",
 };
 
 export function UserApprovalsPanel() {

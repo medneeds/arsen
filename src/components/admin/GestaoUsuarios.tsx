@@ -39,6 +39,9 @@ const PAPEIS = [
   { value: "nir", label: "NIR" },
   { value: "porta", label: "Médico da porta" },
   { value: "visitante", label: "Visitante" },
+  { value: "nutricionista", label: "Nutricionista" },
+  { value: "fisioterapeuta", label: "Fisioterapeuta" },
+  { value: "fonoaudiologo", label: "Fonoaudiólogo" },
 ];
 const papelLabel = (p: string) => PAPEIS.find((x) => x.value === p)?.label ?? p;
 
