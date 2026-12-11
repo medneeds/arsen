@@ -114,6 +114,10 @@ export interface ExtraPrintPatient {
   sectorAdmission?: string;
   /** Id da internacao — completa o cabecalho com o cadastro quando algo faltar. */
   patientId?: string | null;
+  /** CID principal (so o codigo) — linha do cabecalho, como no round. */
+  diagnosisCid?: string;
+  /** Hipoteses diagnosticas em uma linha ("a • b"). */
+  diagnosisHypotheses?: string;
 }
 
 const formatBirthDate = (value?: string | null): string => {
@@ -398,6 +402,11 @@ export async function printExtraPrescription(opts: ExtraPrintOptions) {
       title: "Prescrição médica — Anexo extra",
       emission: "",
       patient: headerPatient,
+      // Mesmas linhas do cabecalho da prescricao diaria (formato do round).
+      extras: [
+        ["CID", patient.diagnosisCid || undefined],
+        ["Hipóteses diagnósticas", patient.diagnosisHypotheses || undefined],
+      ],
     },
     subtitle: categoryLabel || "Itens avulsos do plantão",
     sectorLabel,

@@ -5,6 +5,8 @@ import { normalizeLegacyIntervalFlags } from "@/lib/prescriptionIntervals";
 import { getSectorDisplayLabel } from "@/utils/bedNaming";
 // Somente TIPOS (apagados no build): não puxa o módulo da PrescricaoPage.
 import type { DigitalSignature, PatientHeader, PrescriptionItem } from "@/pages/PrescricaoPage";
+import { linhaHipoteses } from "@/lib/diagnosticoCabecalho";
+import { fetchDiagnosticoCabecalho } from "@/lib/diagnosticoCabecalhoFetch";
 
 export interface PrescricaoParaImpressao {
   patient: PatientHeader;
@@ -124,6 +126,13 @@ export async function carregarPrescricaoParaImpressao(
   const validadaEm = validadoMs.length > 0
     ? new Date(Math.max(...validadoMs)).toISOString()
     : valida(digitalSignature?.signedAt) ?? valida((rx as { criado_em?: unknown }).criado_em);
+
+  // CID + hipoteses no cabecalho, como no impresso da tela — mas DA EPOCA:
+  // so evolucoes registradas ate a validacao desta prescricao (reimprimir uma
+  // prescricao antiga nao pode trazer o diagnostico de hoje).
+  const diag = await fetchDiagnosticoCabecalho(internacaoId, validadaEm);
+  patient.diagnosisCid = diag.cid;
+  patient.diagnosisHypotheses = linhaHipoteses(diag);
 
   return { patient, items, digitalSignature, validadaEm };
 }

@@ -132,6 +132,8 @@ import type { AtmPrintEntry } from "@/lib/printAtmGuide";
 import { useUnifiedMedicationCatalog, invalidateMedicationCatalog } from "@/hooks/useUnifiedMedicationCatalog";
 import { PsychotropicFormDialog, isPsychotropicMedication } from "@/components/PsychotropicFormDialog";
 import { usePatientCid } from "@/hooks/usePatientCid";
+import { DIAGNOSTICO_VAZIO, linhaHipoteses, type DiagnosticoCabecalho } from "@/lib/diagnosticoCabecalho";
+import { fetchDiagnosticoCabecalho } from "@/lib/diagnosticoCabecalhoFetch";
 import { TevProtocolDialog } from "@/components/TevProtocolDialog";
 import { hasNewItemIds, isAdditionsGated, shouldExitAddingMode } from "@/lib/prescriptionGate";
 import { HighAlertGuideDialog } from "@/components/HighAlertGuideDialog";
@@ -873,6 +875,10 @@ export interface PatientHeader {
   chiefComplaint?: string;
   vitalSigns?: string;
   riskClassification?: string;
+  /** CID principal (so o codigo) — linha "CID" do cabecalho do impresso, como no round. */
+  diagnosisCid?: string;
+  /** Hipoteses diagnosticas em uma linha ("a • b") — linha do cabecalho do impresso, como no round. */
+  diagnosisHypotheses?: string;
 }
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
@@ -4024,6 +4030,8 @@ function ExtraPrescriptionDialog({
           motherName: patient.motherName,
           atendimento: patient.encounterCode,
           sectorAdmission: patient.utiAdmissionDate || patient.admissionDate,
+          diagnosisCid: patient.diagnosisCid,
+          diagnosisHypotheses: patient.diagnosisHypotheses,
         },
         items: extraItems.map(i => ({
           id: i.id,
@@ -8740,6 +8748,32 @@ const PrescricaoPage = () => {
   // mostra o input.
   const [editingWeight, setEditingWeight] = useState(false);
 
+  // Hipoteses diagnosticas + CID do cabecalho (mesma fonte do round: evolucao
+  // mais recente que as tenha; reserva internacoes.hipotese_diagnostica).
+  // Estado derivado do banco: nasce com o gatilho de atualizacao (realtime em
+  // evolucoes e internacoes desta internacao) para nao ficar desatualizado.
+  const [diagnosticoCab, setDiagnosticoCab] = useState<DiagnosticoCabecalho>(DIAGNOSTICO_VAZIO);
+  useEffect(() => {
+    setDiagnosticoCab(DIAGNOSTICO_VAZIO);
+    if (!internacaoId) return;
+    let cancelled = false;
+    const load = () => {
+      fetchDiagnosticoCabecalho(internacaoId).then((d) => { if (!cancelled) setDiagnosticoCab(d); });
+    };
+    load();
+    const channel = supabase
+      .channel(`prescricao-diagnostico-${internacaoId}-${Math.random().toString(36).slice(2, 8)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "evolucoes", filter: `internacao_id=eq.${internacaoId}` }, load)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "internacoes", filter: `id=eq.${internacaoId}` }, load)
+      .subscribe();
+    return () => { cancelled = true; supabase.removeChannel(channel); };
+  }, [internacaoId]);
+  const hipotesesLinha = linhaHipoteses(diagnosticoCab);
+  const patientParaImpressao = useMemo<PatientHeader>(
+    () => ({ ...patient, diagnosisCid: diagnosticoCab.cid, diagnosisHypotheses: hipotesesLinha }),
+    [patient, diagnosticoCab.cid, hipotesesLinha],
+  );
+
   // 1) Hidrata o peso da internacao (e habilita a persistencia se a coluna existir).
   useEffect(() => {
     weightHydratedRef.current = false;
@@ -8817,7 +8851,7 @@ const PrescricaoPage = () => {
     name: patient.name,
     age: typeof patient.age === 'string' ? patient.age.replace(/\s*anos?$/i, '') : patient.age,
     sector: (initialPatientSector as Patient['sector']) || 'outside',
-    diagnoses: [],
+    diagnoses: diagnosticoCab.hipoteses,
     medicalHistory: [],
     relevantExams: [],
     pendencies: [],
@@ -8834,7 +8868,7 @@ const PrescricaoPage = () => {
     // sumia e a tarja nao aparecia na Prescricao. livePatientForBed ja e chaveado
     // pelo patientId da URL (=internacao) e traz o admissionStatus derivado.
     admissionStatus: livePatientForBed?.admissionStatus,
-  }), [patient, searchParams, initialPatientSector, livePatientForBed]);
+  }), [patient, searchParams, initialPatientSector, livePatientForBed, diagnosticoCab.hipoteses]);
 
   const pageReady = usePageReady({ loading: authLoading });
 
@@ -9129,6 +9163,23 @@ const PrescricaoPage = () => {
             </Button>
           </div>
         </div>
+
+        {/* Row 1b — CID + hipoteses diagnosticas (mesma fonte e formato do round;
+            atualiza sozinho quando uma evolucao e salva). Somente leitura: o
+            diagnostico se edita na evolucao. */}
+        {patientHeaderReady && (
+          <div className="flex items-start gap-2 flex-wrap px-2 sm:px-3 pb-2 text-xs">
+            <span className="font-medium text-muted-foreground whitespace-nowrap pt-0.5">Hipóteses diagnósticas</span>
+            {diagnosticoCab.cid && (
+              <span className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px]">CID {diagnosticoCab.cid}</span>
+            )}
+            {hipotesesLinha ? (
+              <span className="min-w-0 flex-1 pt-0.5 text-foreground">{hipotesesLinha}</span>
+            ) : (
+              <span className="pt-0.5 italic text-muted-foreground">Nenhuma registrada na evolução</span>
+            )}
+          </div>
+        )}
 
         {/* Row 2 — Prescription actions (Nova, Extra, Interações, ATM, TEV | Compacto). Validar e Imprimir ficam so no fim da pagina. */}
         <div className="flex items-center gap-1 flex-wrap px-3 py-2 border-t border-border bg-muted/40 rounded-b-lg">
@@ -10585,7 +10636,7 @@ const PrescricaoPage = () => {
             }}
           >
             <PrintablePrescription
-              patient={patient}
+              patient={patientParaImpressao}
               items={printItems}
               itemsByCategory={printItemsByCategory}
               digitalSignature={digitalSignature}
@@ -10923,7 +10974,7 @@ const PrescricaoPage = () => {
         open={extraPrescriptionOpen}
         onClose={() => setExtraPrescriptionOpen(false)}
         initialCategory={extraInitialCategory}
-        patient={patient}
+        patient={patientParaImpressao}
         parentPrescriptionId={currentPrescriptionId}
         parentPrescriptionVersion={versionHistory.find(v => v.id === currentPrescriptionId)?.version ?? null}
         hospitalName={currentHospital?.name}
@@ -12086,6 +12137,12 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
           allergies: patient.allergies,
           motherName: patient.motherName,
         }}
+        // CID + hipoteses diagnosticas, no formato do round. Cada linha so sai
+        // quando ha valor (extras oculta vazios).
+        extras={[
+          ["CID", patient.diagnosisCid || undefined],
+          ["Hipóteses diagnósticas", patient.diagnosisHypotheses || undefined],
+        ]}
       />
 
       {/* QP / Sinais Vitais / Classificação de Risco removidos do PDF —
