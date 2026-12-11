@@ -67,7 +67,7 @@ import { PasswordConfirmDialog } from "@/components/PasswordConfirmDialog";
 import { ShiftRenewalAlert } from "@/components/ShiftRenewalAlert";
 import { PrescriptionDiffDialog } from "@/components/PrescriptionDiffDialog";
 import { NewPrescriptionChoiceDialog } from "@/components/NewPrescriptionChoiceDialog";
-import { ExtraPrescriptionChooserDialog } from "@/components/ExtraPrescriptionChooserDialog";
+import { ExtraPrescriptionChooserDialog, type ExtraChooserPick } from "@/components/ExtraPrescriptionChooserDialog";
 import { printExtraPrescription } from "@/lib/printExtraPrescription";
 import { agruparPorCategoria, rotuloTipoExtra, fluxosAposAdicionar } from "@/lib/extraPrescricaoBusca";
 import { PostValidationPrintDialog } from "@/components/PostValidationPrintDialog";
@@ -3810,6 +3810,7 @@ function ExtraPrescriptionDialog({
   onAddItems,
   allMedications,
   initialCategory = 'all',
+  initialPick = null,
   patient,
   parentPrescriptionId,
   parentPrescriptionVersion,
@@ -3823,6 +3824,8 @@ function ExtraPrescriptionDialog({
   onAddItems: (items: PrescriptionItem[]) => void;
   allMedications: MedicationEntry[];
   initialCategory?: PrescriptionCategory | 'all';
+  /** Item/termo vindo da busca do seletor: entra pelo mesmo caminho da busca daqui. */
+  initialPick?: ExtraChooserPick | null;
   patient?: PatientHeader;
   parentPrescriptionId?: string | null;
   parentPrescriptionVersion?: number | null;
@@ -3929,6 +3932,20 @@ function ExtraPrescriptionDialog({
       : item;
     setExtraItems(prev => [...prev, finalItem]);
   };
+
+  // Escolha feita na busca do seletor: o item entra pelo MESMO addFromAutocomplete
+  // da busca daqui (nao vai para a prescricao: segue exigindo "Confirmar", onde
+  // disparam Guia ATM e formulario MAV). O ref impede adicionar duas vezes
+  // (StrictMode / re-render com o mesmo pick); zera ao fechar.
+  const consumedPickRef = useRef<ExtraChooserPick | null>(null);
+  useEffect(() => {
+    if (!open) { consumedPickRef.current = null; return; }
+    if (!initialPick || consumedPickRef.current === initialPick) return;
+    consumedPickRef.current = initialPick;
+    if (initialPick.item) addFromAutocomplete(initialPick.item);
+    else if (initialPick.termo) setFreeText(initialPick.termo);
+    // addFromAutocomplete fica fora das deps de proposito: e recriada a cada render; o gatilho e so open/initialPick.
+  }, [open, initialPick]);
 
   const addFreeItem = () => {
     if (!freeText.trim()) return;
@@ -5055,6 +5072,8 @@ const PrescricaoPage = () => {
   const [extraPrescriptionOpen, setExtraPrescriptionOpen] = useState(false);
   const [extraChooserOpen, setExtraChooserOpen] = useState(false);
   const [extraInitialCategory, setExtraInitialCategory] = useState<PrescriptionCategory | 'all'>('all');
+  // Item ou termo escolhido na busca do seletor da extra (null = escolheu so o tipo).
+  const [extraInitialPick, setExtraInitialPick] = useState<ExtraChooserPick | null>(null);
 
   // Pop-up de confirmação para "Nova" prescrição
   const [newRxChoiceOpen, setNewRxChoiceOpen] = useState(false);
@@ -10963,17 +10982,20 @@ const PrescricaoPage = () => {
       <ExtraPrescriptionChooserDialog
         open={extraChooserOpen}
         onClose={() => setExtraChooserOpen(false)}
-        onPick={(cat) => {
+        onPick={(cat, pick) => {
           setExtraInitialCategory(cat);
+          setExtraInitialPick(pick ?? null);
           setExtraPrescriptionOpen(true);
         }}
+        catalog={Object.values(UNIFIED_CATALOG).flat()}
       />
 
       {/* Extra Prescription Dialog */}
       <ExtraPrescriptionDialog
         open={extraPrescriptionOpen}
-        onClose={() => setExtraPrescriptionOpen(false)}
+        onClose={() => { setExtraPrescriptionOpen(false); setExtraInitialPick(null); }}
         initialCategory={extraInitialCategory}
+        initialPick={extraInitialPick}
         patient={patientParaImpressao}
         parentPrescriptionId={currentPrescriptionId}
         parentPrescriptionVersion={versionHistory.find(v => v.id === currentPrescriptionId)?.version ?? null}
