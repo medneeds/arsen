@@ -14,6 +14,9 @@
  *  3. Item novo -> grade HMDM (intercala, evita 07h/19h). ATB novo: 1a dose no
  *     momento da validacao, seguintes na grade.
  *  4. Continuo, S/N, ACM, conforme HGT, orientacao -> sem horario fixo.
+ *  5. O medico pode trocar por horarios AVULSOS (hora cheia), em qualquer item,
+ *     inclusive S/N e controles (Direcao Clinica, 11/12/2026). Origem "medico";
+ *     na proxima prescricao o mesmo item volta com esses horarios ("anterior").
  * O horario legado do catalogo (item.schedule) e IGNORADO aqui.
  *
  * Vigencia: sempre a que comeca as 12h. Validacao antes das 12h apraza a
@@ -33,7 +36,7 @@ import { fortalezaParts } from "./docPrefixes.ts";
 
 const HOUR_MS = 3_600_000;
 
-export type OrigemAprazamento = "anterior" | "recalculado" | "grade" | "atb_novo" | "sem_horario";
+export type OrigemAprazamento = "anterior" | "recalculado" | "grade" | "atb_novo" | "sem_horario" | "medico";
 
 /** O que fica gravado no item (prescricoes.itens[i].aprazamentoMedico). */
 export interface AprazamentoMedico {
@@ -109,12 +112,13 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
     for (const raw of lista) {
       const it = (raw ?? {}) as ItemBase & { aprazamentoMedico?: unknown };
       const a = lerAprazamento(it.aprazamentoMedico);
-      if (!a || a.origem === "sem_horario") continue;
+      if (!a) continue;
       // So vale se o item nao foi editado depois da conferencia.
       if (a.assinatura !== chaveItem(it)) continue;
       const ds = a.horarios.map((s) => new Date(s)).filter((d) => !Number.isNaN(d.getTime()));
-      const horas = [...new Set([...ds.map(horaLocal), ...(a.proximas ?? [])])];
-      if (!horas.length) continue;
+      // Registro sem horario tambem entra (horas vazias): o mais recente vence e
+      // apaga horarios de conferencias mais antigas.
+      const horas = a.origem === "sem_horario" ? [] : [...new Set([...ds.map(horaLocal), ...(a.proximas ?? [])])];
       const e: EntradaHistorico = {
         chave: a.assinatura,
         farmaco: chaveFarmaco(it),
@@ -127,7 +131,7 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
       if (!atual || e.janelaInicio > atual.janelaInicio) porChave.set(e.chave, e);
     }
   }
-  return [...porChave.values()];
+  return [...porChave.values()].filter((e) => e.horas.length > 0);
 }
 
 export interface LinhaAprazamento {
@@ -148,6 +152,8 @@ export interface LinhaAprazamento {
   semHorario: string | null;
   nota: string | null;
   aviso: string | null;
+  /** Sugestao do sistema antes do ajuste manual (para "voltar a sugestao"). */
+  sugestao?: LinhaAprazamento | null;
 }
 
 export interface PlanoAprazamento {
@@ -245,12 +251,25 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     itemId: i.itemId, nome: i.nome, resumo: i.resumo, mav: i.mav, tipo: i.tipo, intervaloH: intervaloHoras(i.frequencia),
   });
 
-  // 1) Sem horario fixo.
+  // 1) Sem horario fixo. Se o mesmo item recebeu horarios avulsos do medico
+  // numa prescricao anterior, volta com eles ("Como na anterior").
   for (const i of aprazaveis) {
     if (i.tipo === "grade") continue;
-    linhas.set(i.itemId, {
+    const semHorarioLinha: LinhaAprazamento = {
       ...base(i), origem: "sem_horario", opcoes: [], opcaoKey: null, horarios: [], proximas: [],
       semHorario: textoSemHorario(i), nota: null, aviso: null,
+    };
+    const h = histPorChave.get(chaveItem(porId.get(i.itemId)));
+    const horarios = h ? horariosDasHoras(h.horas, w, desde) : [];
+    if (!h || !horarios.length) { linhas.set(i.itemId, semHorarioLinha); continue; }
+    horarios.forEach((d) => ocupar(d, i.classe));
+    const mesmaVigencia = h.janelaInicio.getTime() === w.start.getTime();
+    linhas.set(i.itemId, {
+      ...base(i), origem: "anterior",
+      opcoes: [{ key: "anterior", label: mesmaVigencia ? "Como conferido" : "Como na anterior", hours: [...h.horas] }],
+      opcaoKey: "anterior", horarios, proximas: horasPassadas(h.horas, w, desde), semHorario: null,
+      nota: mesmaVigencia ? "horários já conferidos nesta vigência" : "horários avulsos da prescrição anterior",
+      aviso: avisoHorasAvulsas(h.horas, i.tipo, intervaloHoras(i.frequencia)),
     });
   }
 
@@ -322,8 +341,10 @@ export function trocarOpcao(plano: PlanoAprazamento, itemId: string, opcaoKey: s
   const desde = plano.agora.getTime() > w.start.getTime() ? plano.agora : w.start;
   return {
     ...plano,
-    linhas: plano.linhas.map((l) => {
-      if (l.itemId !== itemId) return l;
+    linhas: plano.linhas.map((atual) => {
+      if (atual.itemId !== itemId) return atual;
+      // Linha ajustada a mao: a opcao de grade volta a origem da sugestao.
+      const l = atual.origem === "medico" && atual.sugestao ? atual.sugestao : atual;
       const o = l.opcoes.find((x) => x.key === opcaoKey);
       if (!o) return l;
       let horarios = horariosDasHoras(o.hours, w, desde);
@@ -343,21 +364,105 @@ export function trocarOpcao(plano: PlanoAprazamento, itemId: string, opcaoKey: s
   };
 }
 
-/** Campo a gravar no item; null quando a linha nao tem horario. */
+const posNaJanela = (h: number) => (h - 12 + 24) % 24;
+
+/** Horas (0-23) que a linha ocupa hoje: doses da vigencia + as que ficaram para a proxima. */
+export function horasDaLinha(l: LinhaAprazamento): number[] {
+  return [...new Set([...l.horarios.map(horaLocal), ...l.proximas])].sort((a, b) => posNaJanela(a) - posNaJanela(b));
+}
+
+/**
+ * Avisos (nao bloqueiam) de horarios avulsos contra a posologia: intervalo
+ * menor que o prescrito (ciclico em 24h) e numero de doses diferente do
+ * esperado para item de horario fixo.
+ */
+export function avisoHorasAvulsas(horas: number[], tipo: TipoAprazamento, intervaloH: number | null): string | null {
+  const hs = [...new Set(horas)].sort((a, b) => posNaJanela(a) - posNaJanela(b));
+  if (!hs.length || !intervaloH) return null;
+  const avisos: string[] = [];
+  if (tipo === "grade" && 24 % intervaloH === 0 && hs.length !== 24 / intervaloH) {
+    avisos.push(`${hs.length} ${hs.length === 1 ? "horário" : "horários"} para ${intervaloH}/${intervaloH}h (esperado ${24 / intervaloH})`);
+  }
+  if (hs.length > 1) {
+    let menor = 24; let de = hs[0]; let ate = hs[1];
+    hs.forEach((h, idx) => {
+      const prox = hs[(idx + 1) % hs.length];
+      const gap = (posNaJanela(prox) - posNaJanela(h) + 24) % 24 || 24;
+      if (gap < menor) { menor = gap; de = h; ate = prox; }
+    });
+    if (menor < intervaloH) {
+      const hh = (h: number) => `${String(h).padStart(2, "0")}h`;
+      avisos.push(`${hh(de)} → ${hh(ate)}: ${menor}h, menor que o intervalo prescrito (${intervaloH}h)`);
+    }
+  }
+  return avisos.length ? avisos.join(" · ") : null;
+}
+
+/**
+ * Horarios AVULSOS escolhidos pelo medico (hora cheia), em qualquer item.
+ * A hora em curso na validacao (ex.: 12h validando as 12:25) vale como dose
+ * AGORA, nao como "proxima" — senao a 1a dose de um ATB sumiria ao ajustar.
+ * Horas que ja passaram vao para a proxima prescricao, como na grade.
+ * Lista vazia: item fica sem horario (enfermagem apraza).
+ */
+export function definirHorasAvulsas(plano: PlanoAprazamento, itemId: string, horas: number[]): PlanoAprazamento {
+  const w = plano.janela;
+  const desde = plano.agora.getTime() > w.start.getTime() ? plano.agora : w.start;
+  const hs = [...new Set(horas.filter((h) => Number.isInteger(h) && h >= 0 && h < 24))].sort((a, b) => posNaJanela(a) - posNaJanela(b));
+  return {
+    ...plano,
+    linhas: plano.linhas.map((l) => {
+      if (l.itemId !== itemId) return l;
+      // Sugestao = a linha planejada (grade, anterior...), mesmo apos varios ajustes.
+      const sugestao = l.origem === "medico" ? (l.sugestao ?? null) : l;
+      const horarios: Date[] = [];
+      const proximas: number[] = [];
+      for (const h of hs) {
+        const d = windowHourToDate(w, h);
+        if (d.getTime() >= desde.getTime()) { if (d.getTime() < w.end.getTime()) horarios.push(d); }
+        else if (desde.getTime() - d.getTime() < HOUR_MS) horarios.push(new Date(desde.getTime()));
+        else proximas.push(h);
+      }
+      horarios.sort((a, b) => a.getTime() - b.getTime());
+      return {
+        ...l,
+        origem: "medico" as const,
+        opcaoKey: null,
+        horarios,
+        proximas,
+        semHorario: horarios.length ? null : proximas.length ? "horários só na próxima vigência" : "sem horário · enfermagem apraza",
+        nota: "horários avulsos definidos pelo médico",
+        aviso: avisoHorasAvulsas(hs, l.tipo, l.intervaloH),
+        sugestao,
+      };
+    }),
+  };
+}
+
+/** Desfaz o ajuste manual da linha. */
+export function restaurarSugestao(plano: PlanoAprazamento, itemId: string): PlanoAprazamento {
+  return { ...plano, linhas: plano.linhas.map((l) => (l.itemId === itemId && l.origem === "medico" && l.sugestao ? l.sugestao : l)) };
+}
+
+/**
+ * Campo a gravar no item. Linha sem horario grava um registro "sem_horario"
+ * (nao sai no impresso): sobrescreve uma conferencia anterior da MESMA
+ * vigencia e impede que o historico ressuscite horarios mais antigos.
+ */
 export function aprazamentoParaGravar(
   linha: LinhaAprazamento,
   item: ItemBase,
   plano: PlanoAprazamento,
   quem: { nome: string; crm: string },
   confirmadoEm: Date,
-): AprazamentoMedico | null {
-  if (!linha.horarios.length) return null;
+): AprazamentoMedico {
+  const temHora = linha.horarios.length > 0 || linha.proximas.length > 0;
   return {
     versao: 1,
     janelaInicio: plano.janela.start.toISOString(),
     horarios: linha.horarios.map((d) => d.toISOString()),
     proximas: [...linha.proximas],
-    origem: linha.origem,
+    origem: temHora ? linha.origem : "sem_horario",
     opcao: linha.opcaoKey,
     assinatura: chaveItem(item),
     confirmadoPor: quem.nome,
@@ -405,7 +510,8 @@ export function rodapeAprazamento(itens: Array<{ aprazamentoMedico?: unknown } &
   const p = fortalezaParts(d);
   const quando = `${String(p.day).padStart(2, "0")}/${String(p.month).padStart(2, "0")}/${p.year} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
   const quem = [ultimo.confirmadoPor?.toUpperCase(), ultimo.confirmadoPorCrm ? `CRM ${ultimo.confirmadoPorCrm}` : ""].filter(Boolean).join(" · ") || "médico prescritor";
-  return `Aprazamento sugerido pelo sistema (grade HMDM) e conferido por ${quem} em ${quando}.`;
+  const ajustado = itens.some((it) => aprazamentoParaImpressao(it)?.origem === "medico");
+  return `Aprazamento sugerido pelo sistema (grade HMDM)${ajustado ? ", com horários ajustados pelo médico," : ""} e conferido por ${quem} em ${quando}.`;
 }
 
 export { fmtHora as formatarHoraAprazamento };

@@ -14,7 +14,7 @@ import { NormaZeroPrintFooter, generatePrintDocCode } from "@/components/NormaZe
 import { DocumentHeader } from "@/components/DocumentHeader";
 import { ptBR } from "date-fns/locale";
 import {
-  Pill, Plus, Trash2, Copy, Printer, Save, RefreshCw,
+  Pill, Plus, Trash2, Copy, Printer, Save, RefreshCw, CalendarClock,
   Search, AlertTriangle, UtensilsCrossed, Droplets, Syringe, History,
   ClipboardList, X, Check, Shield, Wind, TestTube, FileText, FlaskConical,
   GripVertical, CheckSquare, Square, Pause, MoreHorizontal, CopyPlus, Lock, Eye, EyeOff, ShieldCheck, Fingerprint,
@@ -74,8 +74,8 @@ import { PostValidationPrintDialog } from "@/components/PostValidationPrintDialo
 import { AprazamentoMedicoDialog } from "@/components/AprazamentoMedicoDialog";
 import { FEATURE_APRAZAMENTO_MEDICO } from "@/config/featureFlags";
 import {
-  aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, historicoDosItens,
-  planejarAprazamentoMedico, rodapeAprazamento, textoSemHorarioDoItem, trocarOpcao,
+  aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, definirHorasAvulsas, historicoDosItens,
+  janelaDaValidacao, planejarAprazamentoMedico, restaurarSugestao, rodapeAprazamento, textoSemHorarioDoItem, trocarOpcao,
   type AprazamentoMedico, type PlanoAprazamento,
 } from "@/lib/aprazamentoMedico";
 import { buildPrescriptionPrintOptions } from "@/lib/prescriptionPrintOptions";
@@ -6118,7 +6118,7 @@ const PrescricaoPage = () => {
   // prescricao anterior). Confirmar grava no proprio item (prescricoes.itens);
   // Pular segue como antes. Nos dois casos vem a etapa de impressao de sempre.
   const validationPersistRef = useRef<Promise<boolean> | null>(null);
-  const abrirAprazamentoRef = useRef<((itens: PrescriptionItem[], validadoEm: Date) => void) | null>(null);
+  const abrirAprazamentoRef = useRef<((itens: PrescriptionItem[], validadoEm: Date, modo?: 'validacao' | 'manual') => void) | null>(null);
   const [apzAberto, setApzAberto] = useState(false);
   const [apzPlano, setApzPlano] = useState<PlanoAprazamento | null>(null);
   const [apzErro, setApzErro] = useState<string | null>(null);
@@ -6128,15 +6128,22 @@ const PrescricaoPage = () => {
   // gravacao do aprazamento podia cair na versao anterior.
   const [apzGravacaoPronta, setApzGravacaoPronta] = useState(false);
   const apzValidadoEmRef = useRef<Date | null>(null);
+  // "validacao": aberto sozinho apos a senha (Pular/Confirmar seguem para a
+  // impressao). "manual": pelo botao Aprazar da barra (fechar so fecha).
+  const [apzModo, setApzModo] = useState<'validacao' | 'manual'>('validacao');
+  const apzModoRef = useRef<'validacao' | 'manual'>('validacao');
 
-  abrirAprazamentoRef.current = (itensValidados: PrescriptionItem[], validadoEm: Date) => {
+  abrirAprazamentoRef.current = (itensValidados: PrescriptionItem[], validadoEm: Date, modo: 'validacao' | 'manual' = 'validacao') => {
     apzValidadoEmRef.current = validadoEm;
+    apzModoRef.current = modo;
+    setApzModo(modo);
     setApzPlano(null);
     setApzErro(null);
     setApzGravacaoPronta(false);
     setApzAberto(true);
     (async () => {
-      const ok = await (validationPersistRef.current ?? Promise.resolve(true));
+      // Manual: a validacao ja esta gravada (os itens vieram validados do banco).
+      const ok = modo === 'manual' ? true : await (validationPersistRef.current ?? Promise.resolve(true));
       if (!ok) {
         setApzErro('A validação não foi gravada no banco, então o aprazamento não pode ser gravado. Use "Pular" e confira a prescrição.');
         return;
@@ -6155,7 +6162,7 @@ const PrescricaoPage = () => {
         if (!error) anteriores = ((data ?? []) as Array<{ itens: unknown }>).map((r) => (Array.isArray(r.itens) ? r.itens : []));
       }
       const plano = planejarAprazamentoMedico(itensValidados, historicoDosItens([itensValidados, ...anteriores]), validadoEm);
-      if (!plano.linhas.some((l) => l.horarios.length > 0)) {
+      if (modo === 'validacao' && !plano.linhas.some((l) => l.horarios.length > 0)) {
         // Nada a aprazar (so continuos / S/N): vai direto para a impressao.
         setApzAberto(false);
         setJustValidatedPrescription(validadoEm);
@@ -6165,10 +6172,44 @@ const PrescricaoPage = () => {
     })().catch((e: unknown) => setApzErro(`Não foi possível calcular o aprazamento: ${e instanceof Error ? e.message : String(e)}. Use "Pular".`));
   };
 
+  // Botao "Aprazar" da barra: reabre o passo a qualquer momento na vigencia da
+  // validacao (depois de Pular, para revisar ou ajustar horarios avulsos).
+  // Usa a validacao MAIS ANTIGA da vigencia mais recente como inicio, para nao
+  // empurrar para a "proxima" as doses do dia ja conferidas.
+  const apzBarra = useMemo(() => {
+    if (!FEATURE_APRAZAMENTO_MEDICO) return null;
+    const ativos = items.filter((i) => i.status === 'active');
+    const datas = ativos
+      .map((i) => (i.validatedAt ? new Date(i.validatedAt) : null))
+      .filter((d): d is Date => !!d && !Number.isNaN(d.getTime()));
+    if (!datas.length) return { validadoEm: null as Date | null, aprazada: false };
+    const ultima = datas.reduce((a, b) => (b > a ? b : a));
+    const janela = janelaDaValidacao(ultima).start.getTime();
+    const validadoEm = datas.filter((d) => janelaDaValidacao(d).start.getTime() === janela).reduce((a, b) => (b < a ? b : a));
+    return { validadoEm, aprazada: items.some((it) => !!aprazamentoParaImpressao(it)) };
+  }, [items]);
+
+  const abrirAprazamentoManual = useCallback(() => {
+    if (!apzBarra || !abrirAprazamentoRef.current) return;
+    if (!allItemsValidated || !apzBarra.validadoEm) {
+      toast.error("Valide a prescrição antes de aprazar", { description: "O aprazamento é feito sobre os itens validados." });
+      return;
+    }
+    if (!currentPrescriptionId) {
+      toast.error("Prescrição ainda não gravada", { description: "Aguarde a gravação e tente de novo." });
+      return;
+    }
+    if (janelaDaValidacao(apzBarra.validadoEm).end.getTime() <= Date.now()) {
+      toast.error("A vigência desta validação já terminou", { description: "Valide a prescrição de novo para aprazar a vigência atual." });
+      return;
+    }
+    abrirAprazamentoRef.current(items, apzBarra.validadoEm, 'manual');
+  }, [apzBarra, allItemsValidated, currentPrescriptionId, items]);
+
   const pularAprazamento = useCallback(() => {
     setApzAberto(false);
     setApzPlano(null);
-    setJustValidatedPrescription(apzValidadoEmRef.current ?? new Date());
+    if (apzModoRef.current === 'validacao') setJustValidatedPrescription(apzValidadoEmRef.current ?? new Date());
   }, []);
 
   const confirmarAprazamento = useCallback(async () => {
@@ -6187,8 +6228,8 @@ const PrescricaoPage = () => {
           nextItems = prev.map((it) => {
             const l = porId.get(it.id);
             if (!l) return it;
-            const a = aprazamentoParaGravar(l, it, plano, quem, agora);
-            return a ? { ...it, aprazamentoMedico: a } : it;
+            // Linha sem horario grava registro vazio: apaga conferencia anterior da mesma vigencia.
+            return { ...it, aprazamentoMedico: aprazamentoParaGravar(l, it, plano, quem, agora) };
           });
           return nextItems;
         });
@@ -9614,6 +9655,28 @@ const PrescricaoPage = () => {
               </TooltipContent>
             </Tooltip>
 
+            {apzBarra && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={abrirAprazamentoManual}
+                    aria-label="Aprazar prescrição"
+                    className={cn(
+                      "h-7 w-7 transition-colors",
+                      apzBarra.aprazada ? "text-primary" : "text-muted-foreground hover:bg-primary/10 hover:text-primary",
+                    )}
+                  >
+                    <CalendarClock className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs max-w-[220px]">
+                  {apzBarra.aprazada ? "Aprazada — revisar ou ajustar horários" : "Aprazar: horários automáticos pela grade HMDM, com ajuste avulso"}
+                </TooltipContent>
+              </Tooltip>
+            )}
+
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -10850,6 +10913,20 @@ const PrescricaoPage = () => {
             <ShieldCheck className="h-3.5 w-3.5" />
             {allItemsValidated ? "Validada" : prescriptionLocked ? "Validar pendentes" : "Validar"}
           </Button>
+          {/* Aprazar — horarios automaticos (grade HMDM) com ajuste avulso; reabre a qualquer momento na vigencia */}
+          {apzBarra && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={abrirAprazamentoManual}
+              disabled={!allItemsValidated}
+              className={cn("gap-2 text-xs", apzBarra.aprazada && "border-primary/40 text-primary")}
+              title={!allItemsValidated ? "Valide a prescrição para aprazar" : apzBarra.aprazada ? "Aprazada — revisar ou ajustar horários" : "Aprazamento automático pela grade HMDM, com horários avulsos"}
+            >
+              <CalendarClock className="h-3.5 w-3.5" />
+              {apzBarra.aprazada ? "Aprazada" : "Aprazar"}
+            </Button>
+          )}
           {/* Imprimir — espelha o botão do topo para conveniência do médico */}
           <Button
             size="sm"
@@ -12164,7 +12241,10 @@ const PrescricaoPage = () => {
           erro={apzErro}
           salvando={apzSalvando}
           confirmarBloqueado={!apzGravacaoPronta}
+          modo={apzModo}
           onTrocarOpcao={(itemId, key) => setApzPlano((p) => (p ? trocarOpcao(p, itemId, key) : p))}
+          onDefinirHoras={(itemId, horas) => setApzPlano((p) => (p ? definirHorasAvulsas(p, itemId, horas) : p))}
+          onRestaurar={(itemId) => setApzPlano((p) => (p ? restaurarSugestao(p, itemId) : p))}
           onConfirmar={confirmarAprazamento}
           onPular={pularAprazamento}
         />

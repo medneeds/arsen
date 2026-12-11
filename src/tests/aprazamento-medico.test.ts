@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert";
 import {
   aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, chaveItem, historicoDosItens,
-  janelaDaValidacao, planejarAprazamentoMedico, rodapeAprazamento, trocarOpcao, type AprazamentoMedico,
+  avisoHorasAvulsas, definirHorasAvulsas, horasDaLinha, janelaDaValidacao, planejarAprazamentoMedico,
+  restaurarSugestao, rodapeAprazamento, trocarOpcao, type AprazamentoMedico,
 } from "../lib/aprazamentoMedico.ts";
 import { itensAprazaveis } from "../lib/aprazamentoItens.ts";
 import { fortalezaLocal, fortalezaParts } from "../lib/docPrefixes.ts";
@@ -185,7 +186,9 @@ test("ATB novo: 1a dose marcada no impresso; sem horario nao grava", () => {
   const cx = caixasDoImpresso(a);
   assert.strictEqual(cx[0].rotulo, "12:25");
   assert.ok(cx[0].primeira && !cx[1].primeira);
-  assert.strictEqual(aprazamentoParaGravar(linhaDe(p, "meto"), HOJE[9], p, { nome: "X", crm: "" }, L(11, 12, 27)), null);
+  const semHora = aprazamentoParaGravar(linhaDe(p, "meto"), HOJE[9], p, { nome: "X", crm: "" }, L(11, 12, 27));
+  assert.strictEqual(semHora.origem, "sem_horario");
+  assert.strictEqual(aprazamentoParaImpressao({ ...HOJE[9], validatedAt: L(11, 12, 25).toISOString(), aprazamentoMedico: semHora }), null);
 });
 
 test("trocar opcao da grade recalcula so aquela linha", () => {
@@ -219,4 +222,127 @@ test("impresso: texto para item sem horario fixo", async () => {
   assert.strictEqual(textoSemHorarioDoItem(item("d", "Dipirona", "1g", "EV", "6/6h")), null, "item com grade nao recebe texto");
   assert.strictEqual(textoSemHorarioDoItem(item("x", "Dieta", "-", "SNE", "Contínua", "nutrition")), null, "dieta fora");
   assert.strictEqual(textoSemHorarioDoItem(item("s", "Bromoprida", "10mg", "EV", "8/8h S/N", "medication", { status: "suspended" })), null);
+});
+
+test("avulso: horarios fora da grade em item de horario fixo, com avisos que nao bloqueiam", () => {
+  const p0 = planejarAprazamentoMedico(HOJE, hist, L(11, 12, 25));
+  // Ondansetrona 8/8h -> 15h, 23h, 07h (fora da grade institucional)
+  const p = definirHorasAvulsas(p0, "ond", [15, 23, 7]);
+  const ond = linhaDe(p, "ond");
+  assert.strictEqual(ond.origem, "medico");
+  assert.strictEqual(ond.opcaoKey, null);
+  assert.deepStrictEqual(ond.horarios.map(hm), ["15", "23", "7"]);
+  assert.deepStrictEqual(ond.proximas, []);
+  assert.strictEqual(ond.aviso, null, "8/8h certinho nao avisa");
+  assert.ok(ond.sugestao && ond.sugestao.origem !== "medico", "guarda a sugestao do sistema");
+  // so a linha mexida muda
+  assert.deepStrictEqual(linhaDe(p, "dip"), linhaDe(p0, "dip"));
+
+  // intervalo curto e numero de doses errado avisam
+  const p2 = definirHorasAvulsas(p0, "ond", [15, 17]);
+  const a = linhaDe(p2, "ond").aviso ?? "";
+  assert.ok(a.includes("2 horários para 8/8h (esperado 3)"), a);
+  assert.ok(a.includes("15h → 17h: 2h"), a);
+  assert.strictEqual(avisoHorasAvulsas([18, 6], "grade", 12), null);
+  assert.ok((avisoHorasAvulsas([10, 12], "grade", 12) ?? "").includes("10h → 12h: 2h"));
+});
+
+test("avulso: hora ja passada vai para a proxima; hora em curso vale como agora", () => {
+  const p0 = planejarAprazamentoMedico(HOJE, hist, L(11, 14, 10));
+  const p = definirHorasAvulsas(p0, "ond", [13, 14, 22]);
+  const ond = linhaDe(p, "ond");
+  assert.deepStrictEqual(ond.horarios.map(hm), ["14:10", "22"], "14h validando 14:10 = dose agora");
+  assert.deepStrictEqual(ond.proximas, [13], "13h ja passou: fica para a proxima");
+  assert.deepStrictEqual(horasDaLinha(ond), [13, 14, 22]);
+
+  // ATB novo das 12:25: reabrir as horas da linha nao perde a 1a dose
+  const q0 = planejarAprazamentoMedico(HOJE, hist, L(11, 12, 25));
+  const ptz = linhaDe(q0, "ptz");
+  const q = definirHorasAvulsas(q0, "ptz", horasDaLinha(ptz));
+  assert.strictEqual(hm(linhaDe(q, "ptz").horarios[0]), "12:25");
+});
+
+test("avulso: S/N e controle recebem horario; lista vazia deixa sem horario", () => {
+  const p0 = planejarAprazamentoMedico(HOJE, hist, L(11, 12, 25));
+  assert.strictEqual(linhaDe(p0, "meto").origem, "sem_horario");
+  const p = definirHorasAvulsas(p0, "meto", [18, 6]);
+  const meto = linhaDe(p, "meto");
+  assert.strictEqual(meto.origem, "medico");
+  assert.deepStrictEqual(meto.horarios.map(hm), ["18", "6"]);
+  assert.strictEqual(meto.aviso, null, "S/N nao cobra numero de doses");
+  assert.ok((avisoHorasAvulsas([18, 20], "sn", 8) ?? "").includes("menor que o intervalo"), "S/N cobra intervalo minimo");
+
+  const vazio = linhaDe(definirHorasAvulsas(p0, "dip", []), "dip");
+  assert.strictEqual(vazio.horarios.length, 0);
+  assert.strictEqual(vazio.semHorario, "sem horário · enfermagem apraza");
+  const quem = { nome: "Dr. Teste", crm: "1" };
+  const dipIt = HOJE.find((i) => i.id === "dip")!;
+  const tomb = aprazamentoParaGravar(vazio, dipIt, p0, quem, L(11, 12, 30));
+  assert.strictEqual(tomb.origem, "sem_horario");
+  assert.strictEqual(aprazamentoParaImpressao({ ...dipIt, validatedAt: L(11, 12, 25).toISOString(), aprazamentoMedico: tomb }), null, "sem horario nao imprime");
+  // registro vazio mais recente apaga o historico de ontem (dipirona 6/6h conferida em 10/12)
+  const h2 = historicoDosItens([[{ ...dipIt, aprazamentoMedico: tomb }], ONTEM]);
+  assert.ok(!h2.some((e) => e.chave === chaveItem(dipIt)), "nao ressuscita horario antigo");
+  assert.ok(historicoDosItens([ONTEM]).some((e) => e.chave === chaveItem(dipIt)));
+  // horas invalidas ignoradas
+  assert.deepStrictEqual(linhaDe(definirHorasAvulsas(p0, "ond", [24, -1, 3.5, 15]), "ond").horarios.map(hm), ["15"]);
+});
+
+test("avulso: voltar a sugestao, trocar grade depois do ajuste e ajustes repetidos", () => {
+  const p0 = planejarAprazamentoMedico(HOJE, hist, L(11, 12, 25));
+  const orig = linhaDe(p0, "dip");
+  const p1 = definirHorasAvulsas(definirHorasAvulsas(p0, "dip", [13, 19]), "dip", [13, 19, 1, 7]);
+  assert.deepStrictEqual(linhaDe(p1, "dip").sugestao, orig, "sugestao e a do sistema, nao o ajuste anterior");
+  assert.deepStrictEqual(linhaDe(restaurarSugestao(p1, "dip"), "dip"), orig);
+  // linha nao ajustada: restaurar nao muda nada
+  assert.deepStrictEqual(linhaDe(restaurarSugestao(p0, "dip"), "dip"), orig);
+  // trocar grade apos ajuste: volta a origem do sistema
+  const op = orig.opcoes.find((o) => o.key !== "anterior")!;
+  const t = linhaDe(trocarOpcao(p1, "dip", op.key), "dip");
+  assert.strictEqual(t.origem, orig.origem);
+  assert.strictEqual(t.opcaoKey, op.key);
+  // ATB ajustado e trocado de volta para grade mantem a regra do ATB novo
+  const a1 = definirHorasAvulsas(p0, "ptz", [14, 20]);
+  const ptzOrig = linhaDe(p0, "ptz");
+  const a2 = linhaDe(trocarOpcao(a1, "ptz", ptzOrig.opcaoKey!), "ptz");
+  assert.strictEqual(a2.origem, "atb_novo");
+  assert.strictEqual(hm(a2.horarios[0]), "12:25");
+});
+
+test("avulso: gravado, impresso, rodape e continuidade no dia seguinte (inclusive S/N)", () => {
+  const quem = { nome: "Dra. Avulso", crm: "123" };
+  const p0 = planejarAprazamentoMedico(HOJE, hist, L(11, 12, 25));
+  const p = definirHorasAvulsas(definirHorasAvulsas(p0, "ond", [15, 23, 7]), "meto", [18, 6]);
+  const validados = HOJE.map((it) => {
+    const l = p.linhas.find((x) => x.itemId === it.id);
+    const a = l ? aprazamentoParaGravar(l, it, p, quem, L(11, 12, 30)) : null;
+    return { ...it, validatedAt: L(11, 12, 25).toISOString(), ...(a ? { aprazamentoMedico: a } : {}) };
+  });
+  const ond = validados.find((i) => i.id === "ond")!;
+  const apz = aprazamentoParaImpressao(ond)!;
+  assert.strictEqual(apz.origem, "medico");
+  assert.deepStrictEqual(caixasDoImpresso(apz).map((c) => c.rotulo), ["15h", "23h", "07h"]);
+  assert.ok(aprazamentoParaImpressao(validados.find((i) => i.id === "meto")!), "S/N com horario avulso sai no impresso");
+  assert.ok((rodapeAprazamento(validados) ?? "").includes("com horários ajustados pelo médico"));
+
+  // Dia seguinte (renovacao copia o campo): mesmos horarios, origem "anterior"
+  const amanha = validados.map((it) => ({ ...it, id: `${it.id}-2`, validatedAt: undefined }));
+  const p2 = planejarAprazamentoMedico(amanha, historicoDosItens([amanha]), L(12, 12, 40));
+  const ond2 = linhaDe(p2, "ond-2");
+  assert.strictEqual(ond2.origem, "anterior");
+  assert.deepStrictEqual(ond2.horarios.map(hm), ["15", "23", "7"]);
+  const meto2 = linhaDe(p2, "meto-2");
+  assert.strictEqual(meto2.origem, "anterior", "S/N com avulso continua com os horarios");
+  assert.deepStrictEqual(meto2.horarios.map(hm), ["18", "6"]);
+  // item editado (posologia mudou) nao herda o avulso
+  const editado = amanha.map((it) => (it.id === "meto-2" ? { ...it, posology: "6/6h S/N" } : it));
+  const p3 = planejarAprazamentoMedico(editado, historicoDosItens([editado]), L(12, 12, 40));
+  assert.strictEqual(linhaDe(p3, "meto-2").origem, "sem_horario");
+  // rodape sem ajuste manual mantem o texto original
+  const semAjuste = HOJE.map((it) => {
+    const l = p0.linhas.find((x) => x.itemId === it.id);
+    const a = l ? aprazamentoParaGravar(l, it, p0, quem, L(11, 12, 30)) : null;
+    return { ...it, validatedAt: L(11, 12, 25).toISOString(), ...(a ? { aprazamentoMedico: a } : {}) };
+  });
+  assert.ok(!(rodapeAprazamento(semAjuste) ?? "").includes("ajustados"));
 });
