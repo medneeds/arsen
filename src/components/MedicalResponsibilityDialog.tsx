@@ -88,18 +88,22 @@ export const MedicalResponsibilityDialog = ({
     let cancelled = false;
     const t = setTimeout(async () => {
       setSearching(true);
-      // MIGRAÇÃO: profiles → profissionais. `full_name`→`nome`, `crm`→`numero_conselho`.
-      // `access_profile`/`professional_type`/`status='approved'` (filtro de perfil médico)
-      // → `papel='medico'` + `ativo=true`. O shape local {id, full_name, crm} é preservado.
-      const { data } = await supabase
-        .from("profissionais")
-        .select("id, nome, numero_conselho")
-        .eq("ativo", true)
-        .eq("papel", "medico")
-        .ilike("nome", `%${doctorQuery}%`)
-        .limit(10);
+      // A RLS de `profissionais` so libera a propria linha para medico comum,
+      // entao o select direto devolvia apenas o proprio usuario. A funcao
+      // `diretorio_profissionais` (SECURITY DEFINER) devolve so nome/conselho
+      // dos ativos do mesmo hospital, sem CPF/telefone/e-mail.
+      type Diretorio = { id: string; nome: string; numero_conselho: string | null };
+      const rpc = supabase.rpc.bind(supabase) as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ data: Diretorio[] | null; error: { message: string } | null }>;
+      const { data, error } = await rpc("diretorio_profissionais", {
+        _termo: doctorQuery,
+        _papel: "medico",
+      });
       if (cancelled) return;
-      const mapped = (data || []).map((p: any) => ({
+      if (error) console.error("[MedicalResponsibilityDialog] busca de medico falhou:", error.message);
+      const mapped = (data || []).slice(0, 10).map((p) => ({
         id: p.id,
         full_name: p.nome,
         crm: p.numero_conselho ?? null,
