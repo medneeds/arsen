@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import {
   User, Lock, Eye, EyeOff, Stethoscope, Phone,
-  ArrowLeft, UserPlus, Building2, CheckCircle, Shield, Mail, Briefcase, Hash,
+  ArrowLeft, UserPlus, CheckCircle, Shield, Mail, Briefcase, Hash,
 } from "lucide-react";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -338,22 +338,9 @@ export function IndividualSignUpForm({
           </div>
         )}
 
-        {/* Specialty for doctors */}
-        {isMedico && (
-          <div className="space-y-1">
-            <Label className="text-xs font-medium text-foreground">Especialidade (Opcional)</Label>
-            <div className="relative">
-              <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={formData.specialty}
-                onChange={(e) => setFormData({ ...formData, specialty: e.target.value.toUpperCase() })}
-                placeholder="Clínico geral, Cardiologista..."
-                className="h-9 pl-8 bg-muted border border-border rounded-lg text-sm uppercase tracking-wider"
-                disabled={loading}
-              />
-            </div>
-          </div>
-        )}
+        {/* Especialidade, subespecialidade e RQE sao cadastrados pelo
+            administrador do hospital (fila de pareceres); o medico se
+            cadastra so com o CRM (Direcao Clinica, 11/12/2026). */}
 
         {/* Administrative fields */}
         <div className="grid grid-cols-2 gap-3">

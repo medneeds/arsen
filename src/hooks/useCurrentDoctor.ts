@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { listarEspecialidades } from "@/lib/especialidadesDb";
 
 export interface CurrentDoctor {
   fullName: string;
@@ -37,17 +38,31 @@ export function useCurrentDoctor(): CurrentDoctor {
     (async () => {
       const { data } = await supabase
         .from("profissionais")
-        .select("nome, numero_conselho, papel")
+        .select("id, nome, numero_conselho, papel")
         .eq("user_id", user.id)
         .maybeSingle();
       if (cancelled) return;
       const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-      const row = data as { nome?: string; numero_conselho?: string; papel?: string } | null;
+      const row = data as { id?: string; nome?: string; numero_conselho?: string; papel?: string } | null;
+      // Especialidade do carimbo: a cadastrada pelo admin (com RQE) tem
+      // precedencia; o texto antigo do user_metadata fica so como fallback.
+      let especialidadeCadastrada = "";
+      if (row?.id) {
+        try {
+          const esp = await listarEspecialidades([row.id]);
+          especialidadeCadastrada = esp
+            .map((e) => `${e.especialidade}${e.subespecialidade ? ` - ${e.subespecialidade}` : ""}${e.rqe ? ` (RQE ${e.rqe})` : ""}`.toUpperCase())
+            .join(" / ");
+        } catch (e) {
+          console.error("[useCurrentDoctor] especialidades nao carregadas:", e);
+        }
+        if (cancelled) return;
+      }
       setDoctor({
         fullName: (row?.nome || meta.full_name || "").toString(),
         crm: (row?.numero_conselho || meta.crm || "").toString(),
         // MIGRAÇÃO: sem coluna specialty/professional_type em profissionais.
-        specialty: (meta.specialty || "").toString(),
+        specialty: especialidadeCadastrada || (meta.specialty || "").toString(),
         professionalType: (meta.professional_type || row?.papel || "").toString(),
       });
     })();

@@ -28,6 +28,7 @@ import { UserAuditHistoryPanel } from "@/components/users/UserAuditHistoryPanel"
 import { PasswordResetRequestsPanel } from "@/components/PasswordResetRequestsPanel";
 import { ResetUserPasswordDialog } from "@/components/ResetUserPasswordDialog";
 import { UserPermissionsDialog } from "@/components/UserPermissionsDialog";
+import { EspecialidadesProfissionalEditor } from "@/components/admin/EspecialidadesProfissionalEditor";
 
 const PAPEIS = [
   { value: "medico", label: "Médico" },
@@ -225,7 +226,7 @@ export function GestaoUsuarios({ hospitalId }: { hospitalId: string }) {
 
       {/* Editar dados */}
       <Dialog open={!!editando} onOpenChange={(o) => !o && setEditando(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Editar usuário</DialogTitle>
             <DialogDescription>O e-mail de acesso não pode ser alterado aqui.</DialogDescription>
@@ -245,6 +246,7 @@ export function GestaoUsuarios({ hospitalId }: { hospitalId: string }) {
                 <div className="space-y-2"><Label>Nº do conselho</Label><Input value={editando.numero_conselho ?? ""} onChange={(e) => setEditando({ ...editando, numero_conselho: e.target.value })} /></div>
               </div>
               <div className="space-y-2"><Label>Cargo</Label><Input value={editando.cargo ?? ""} onChange={(e) => setEditando({ ...editando, cargo: e.target.value })} placeholder="Opcional" /></div>
+              <EspecialidadesProfissionalEditor profissionalId={editando.id} hospitalId={hospitalId} />
             </div>
           )}
           <DialogFooter>

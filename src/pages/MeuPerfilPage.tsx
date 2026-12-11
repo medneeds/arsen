@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
 import { ArrowLeft, User as UserIcon, KeyRound, Mail, Loader2, Shield } from "lucide-react";
+import { useMinhasEspecialidades } from "@/hooks/useMinhasEspecialidades";
 
 /* ───── Máscara CPF ───── */
 const maskCpf = (v: string) =>
@@ -83,6 +84,7 @@ interface ProfileRow {
 
 export default function MeuPerfilPage() {
   const navigate = useNavigate();
+  const minhasEsp = useMinhasEspecialidades();
   const { user } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -359,13 +361,18 @@ export default function MeuPerfilPage() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="specialty">Especialidade</Label>
-                    <Input
-                      id="specialty"
-                      value={form.specialty}
-                      onChange={(e) => setForm((f) => ({ ...f, specialty: e.target.value }))}
-                      placeholder="Ex.: Medicina Intensiva"
-                    />
+                    {/* So leitura: especialidade/RQE sao cadastrados pelo admin
+                        (fila de pareceres e carimbo dos documentos). */}
+                    <Label>Especialidade</Label>
+                    <div className="min-h-9 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                      {minhasEsp.loading
+                        ? "Carregando…"
+                        : minhasEsp.especialidades.length > 0
+                          ? minhasEsp.especialidades
+                              .map((e) => `${e.especialidade}${e.subespecialidade ? ` · ${e.subespecialidade}` : ""}${e.rqe ? ` · RQE ${e.rqe}` : ""}`)
+                              .join(" / ")
+                          : "Não cadastrada — solicite ao administrador do hospital"}
+                    </div>
                   </div>
                 </div>
               </div>
