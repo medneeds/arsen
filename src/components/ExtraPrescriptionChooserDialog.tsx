@@ -222,7 +222,7 @@ export function ExtraPrescriptionChooserDialog({
                 }`}
               >
                 <Icon className={`h-4 w-4 shrink-0 ${opt.critical ? 'text-critical-on-soft' : 'text-primary'}`} />
-                <span className="truncate">{opt.label}</span>
+                <span className="leading-tight break-words">{opt.label}</span>
               </button>
             );
           })}
