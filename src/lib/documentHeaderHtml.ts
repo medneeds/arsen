@@ -41,7 +41,7 @@ const S = HEADER_STYLE;
 /** Tamanhos do cabecalho: normal (folha inteira) e compacto (2 vias lado a lado, paisagem). */
 const SIZES = {
   normal: { cell: "3px 6px", val: "7.5pt", lab: "6.2pt", name: "8.6pt", sub: "6.5pt", logo: 40, line1: "6.5pt", line3: "10pt", emLab: "6pt", emVal: "9pt", band: "8.6pt", bandPad: "5px 9px", cmp: "7pt", gap: "10px", emW: "120px", bar: 3, after: "6pt" },
-  compact: { cell: "1.5px 3px", val: "6pt", lab: "5pt", name: "7pt", sub: "5pt", logo: 28, line1: "5pt", line3: "7.5pt", emLab: "4.5pt", emVal: "6.5pt", band: "7pt", bandPad: "3px 6px", cmp: "5pt", gap: "6px", emW: "78px", bar: 2.5, after: "4pt" },
+  compact: { cell: "2px 4px", val: "6.8pt", lab: "5.6pt", name: "8pt", sub: "5.8pt", logo: 36, line1: "5.8pt", line3: "8.6pt", emLab: "5.4pt", emVal: "8pt", band: "8pt", bandPad: "4px 8px", cmp: "6.3pt", gap: "8px", emW: "92px", bar: 3, after: "5pt" },
 } as const;
 type Sz = (typeof SIZES)[keyof typeof SIZES];
 

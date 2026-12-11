@@ -13,6 +13,7 @@
 import React from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { DUO_FIT_SCRIPT, duoRegistroHtml, DUO_PAGE_STYLES } from "@/lib/printDuoLayout";
 import {
   buildNormaZeroDocument,
   buildStandardHeaderHtml,
@@ -439,7 +440,7 @@ export async function printCultureRequest(
     })
     .join("");
 
-  const formTable = `
+  const formMain = `
     <table class="nz cult">
       <tbody>
         <tr><td colspan="4">Esteve internado nos últimos 30 dias? ${checkbox(request.hospitalized_last_30d === true)} Sim &nbsp; ${checkbox(request.hospitalized_last_30d === false)} Não</td></tr>
@@ -466,6 +467,12 @@ export async function printCultureRequest(
             : ""
         }
 
+      </tbody>
+    </table>
+  `;
+  // Rodape (data + assinatura + observacao). Na folha unica fica na mesma tabela;
+  // em 2 vias vai ancorado no pe de cada via (ver printDuoLayout).
+  const footRows = `
         <tr>
           <th>Data da solicitação:</th><td class="bold">${escapeHtml(createdStr)}</td>
           <td colspan="2" class="sig-cell">
@@ -475,8 +482,6 @@ export async function printCultureRequest(
         </tr>
 
         <tr><td colspan="4" class="note"><strong>Observação importante:</strong> para solicitação de cultura de paciente sem documentação, é obrigatório o número do prontuário e data de nascimento fictícia.</td></tr>
-      </tbody>
-    </table>
   `;
 
   const logoDataUrl = await prepareLogo();
@@ -503,16 +508,23 @@ export async function printCultureRequest(
   // Cada via leva o seu proprio cabecalho (compacto).
   const miniHeader = buildStandardHeaderHtml(headerInput, logoDataUrl, "all", { compact: true });
 
-  const oneViaFull = (label: string) => `
+  const formTable = formMain.replace("</tbody>", `${footRows}</tbody>`);
+
+  const oneViaFull = (label: string, registro: string) => `
     <div class="via">
       <div class="via-tag">${label} · ${docNoDuo}</div>
       ${miniHeader}
-      ${formTable}
+      ${formMain}
+      <div class="via-grow"></div>
+      <div class="via-foot">
+        ${duoRegistroHtml(registro)}
+        <table class="nz cult cult-foot"><tbody>${footRows}</tbody></table>
+      </div>
     </div>
   `;
 
   const bodyHtml = duplicate
-    ? `<div class="duo">${oneViaFull("1ª via — Laboratório")}<div class="cut-line" aria-hidden="true"></div>${oneViaFull("2ª via — Prontuário")}</div>`
+    ? `<div class="duo">${oneViaFull("1ª via — Laboratório", "Recebimento")}<div class="cut-line" aria-hidden="true"></div>${oneViaFull("2ª via — Prontuário", "Coleta")}</div>${DUO_FIT_SCRIPT}`
     : formTable;
 
   const extraStyles = `
@@ -535,35 +547,22 @@ export async function printCultureRequest(
     .fill { display:inline-block; border-bottom:1pt solid #0a1628; padding:0 3pt; min-width:60pt; }
     .muted { color:#475569; }
 
-    /* === Modo duas vias (paisagem): cada metade traz seu próprio cabeçalho === */
-    .duo { display:grid; grid-template-columns: 1fr 6pt 1fr; gap:0; align-items:start; }
-    .duo .cut-line { border-left: 1pt dashed #64748b; margin: 0 3pt; align-self:stretch; }
-    .duo .via { padding: 0 4pt; }
-    .duo .via-tag { font-size:7pt; font-weight:700; color:#0054A6; text-transform:uppercase; letter-spacing:0.5pt; margin-bottom:2pt; text-align:right; }
+    /* === Modo duas vias (paisagem): layout comum em printDuoLayout === */
+    ${DUO_PAGE_STYLES}
 
-    /* Compactar tabela na paisagem dividida */
-    .duo table.nz.cult { font-size:7pt; margin-top:8pt; }
-    .duo table.nz.cult th, .duo table.nz.cult td { padding:2pt 4pt; }
-    .duo table.nz.cult td.note { font-size:6pt; padding:2pt 4pt; }
-    .duo table.nz.cult td.sig-cell { padding-top:12pt; }
-    .duo table.nz.cult .sig-line { margin-top:8pt; font-size:6.5pt; }
+    /* Tabela na meia folha: proporcional a uma folha A5 */
+    .duo table.nz.cult { font-size:8.5pt; margin-top:6pt; }
+    .duo table.nz.cult th, .duo table.nz.cult td { padding:3pt 6pt; }
+    .duo table.nz.cult .sub { font-size:8.5pt; }
+    .duo table.nz.cult td.note { font-size:7pt; padding:3pt 6pt; }
+    .duo table.nz.cult td.sig-cell { padding-top:18pt; }
+    .duo table.nz.cult .sig-line { margin-top:10pt; font-size:8pt; }
     .duo table.nz.cult .culturas-list { column-count:1; }
-    .duo table.nz.cult .culturas-list .item-row { font-size:7pt; padding:0.5pt 0; }
-    .duo .cb { width:6.5pt; height:6.5pt; margin-right:3pt; }
-
-    /* Esconder cabeçalho/rodapé externos do wrapper Norma Zero quando duo */
-    body.duo-mode > .nz-header,
-    body.duo-mode > .nz-doc-bar,
-    body.duo-mode > h1.nz-title,
-    body.duo-mode > .nz-subtitle,
-    body.duo-mode > .nz-footer { display:none !important; }
-    body.duo-mode { margin:0 !important; }
-
-    @media print {
-      .duo { page-break-inside: avoid; break-inside: avoid; }
-      .duo .via { page-break-inside: avoid; break-inside: avoid; }
-      @page { size: A4 landscape; margin: 6mm 8mm; }
-    }
+    .duo table.nz.cult .culturas-list .item-row { font-size:8.5pt; padding:1.5pt 0; }
+    .duo table.nz.cult.cult-foot { margin-top:0; }
+    /* Formulario de cultura ja e longo: o espaco livre so separa o rodape, sem area pautada */
+    .duo .via-grow { min-height:4pt; }
+    .duo .cb { width:7.5pt; height:7.5pt; margin-right:4pt; }
   `;
 
   const html = buildNormaZeroDocument({

@@ -156,7 +156,7 @@ test("variante compacta (2 vias): mesmo conteudo, fontes e logo menores", () => 
     assert.ok(normal.includes(txt) && compact.includes(txt), txt);
   }
   assert.ok(normal.includes("width:40px;height:40px"));
-  assert.ok(compact.includes("width:28px;height:28px"));
+  assert.ok(compact.includes("width:36px;height:36px"));
   assert.ok(compact.length !== normal.length);
   // O padrao nao muda: sem opcoes sai igual ao modo normal.
   assert.equal(renderHeaderHtml(l, brand, "all", {}), normal);

@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { whitelabel } from "@/config/whitelabel";
 import { getSectorDisplayLabel } from "@/utils/bedNaming";
 import { fetchNumerosAtendimento } from "@/lib/internacaoComPaciente";
+import { DUO_FIT_SCRIPT, duoObsBoxHtml, duoRegistroHtml, DUO_PAGE_STYLES } from "@/lib/printDuoLayout";
 
 const PARECER_ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li", "span", "div"];
 function sanitizeRichHtmlPrint(html: string): string {
@@ -1172,65 +1173,52 @@ export async function printRequisitionGuide(
 
     const gasoItemsLocal = Array.isArray(request.items) ? request.items : [];
 
-    const oneVia = (viaLabel: string, its: any[], sectionLabel: string) => `
+    const oneVia = (viaLabel: string, its: any[], sectionLabel: string, registro: string) => `
       <div class="via">
         <div class="via-tag">${escapeHtml(viaLabel)} · ${docNoDuo}</div>
         ${miniHeader}
         ${idBlock}
         ${renderItems(its, sectionLabel)}
-        <div class="mini-sig">
-          <div class="mini-sig-line">Médico Solicitante — CRM · Assinatura</div>
-          ${request.requested_by_name ? `<div class="mini-sig-name">${escapeHtml(request.requested_by_name)}</div>` : ""}
+        <div class="via-grow">${duoObsBoxHtml()}</div>
+        <div class="via-foot">
+          ${duoRegistroHtml(registro)}
+          <div class="mini-sig">
+            <div class="mini-sig-line">Médico Solicitante — CRM · Assinatura</div>
+            ${request.requested_by_name ? `<div class="mini-sig-name">${escapeHtml(request.requested_by_name)}</div>` : ""}
+          </div>
         </div>
       </div>
     `;
 
     const duoBody = `
       <div class="duo">
-        ${oneVia("1ª via — Coleta (Gasometria)", gasoItemsLocal, gasoLabel)}
+        ${oneVia("1ª via — Coleta (Gasometria)", gasoItemsLocal, gasoLabel, "Coleta")}
         <div class="cut-line"></div>
-        ${oneVia("2ª via — Laboratório", otherItems, otherLabel)}
+        ${oneVia("2ª via — Laboratório", otherItems, otherLabel, "Recebimento")}
       </div>
+      ${DUO_FIT_SCRIPT}
     `;
 
     const duoStyles = `
-      .duo { display:grid; grid-template-columns: 1fr 6pt 1fr; gap:0; align-items:start; }
-      .duo .cut-line { border-left: 1pt dashed #64748b; margin: 0 3pt; align-self:stretch; min-height: 180mm; }
-      .duo .via { padding: 0 4pt; }
-      .duo .via-tag { font-size:7pt; font-weight:700; color:#0054A6; text-transform:uppercase; letter-spacing:0.5pt; margin-bottom:2pt; text-align:right; }
+      ${DUO_PAGE_STYLES}
 
+      table.mini-id { width:100%; border-collapse:collapse; font-size:8.5pt; border:0.75pt solid #1e293b; margin:4pt 0 6pt; }
+      table.mini-id th, table.mini-id td { border:0.75pt solid #1e293b; padding:4pt 6pt; color:#0a1628; vertical-align:middle; }
+      table.mini-id th { width:18%; font-weight:600; white-space:nowrap; background:#f8fafc; }
+      table.mini-id td.just-cell { font-size:8pt; line-height:1.35; }
 
-      table.mini-id { width:100%; border-collapse:collapse; font-size:7pt; border:0.5pt solid #1e293b; margin-bottom:4pt; }
-      table.mini-id th, table.mini-id td { border:0.5pt solid #1e293b; padding:2pt 4pt; color:#0a1628; vertical-align:middle; }
-      table.mini-id th { width:18%; font-weight:500; white-space:nowrap; background:#f8fafc; }
-      table.mini-id td.pid-strong { font-weight:700; font-size:8pt; }
-      table.mini-id td.just-cell { font-size:6.5pt; line-height:1.3; }
-
-      .items-section { margin-bottom:4pt; }
-      .items-label { font-size:6.5pt; font-weight:700; text-transform:uppercase; letter-spacing:0.3pt; color:#0054A6; margin-bottom:2pt; }
-      .items-grid-mini { display:grid; grid-template-columns: 1fr 1fr; gap:0; border:0.5pt solid #cbd5e1; border-radius:2pt; overflow:hidden; }
-      .req-item-mini { display:flex; align-items:center; gap:4pt; padding:2.5pt 5pt; font-size:7pt; border-bottom:0.5pt solid #e2e8f0; border-right:0.5pt solid #e2e8f0; color:#0a1628; }
+      .items-section { margin-bottom:2pt; }
+      .items-label { font-size:8pt; font-weight:700; text-transform:uppercase; letter-spacing:0.3pt; color:#0054A6; margin-bottom:3pt; }
+      .items-grid-mini { display:grid; grid-template-columns: 1fr 1fr; gap:0; border:0.75pt solid #cbd5e1; border-radius:2pt; overflow:hidden; }
+      .req-item-mini { display:flex; align-items:center; gap:5pt; padding:4.5pt 7pt; font-size:9pt; border-bottom:0.5pt solid #e2e8f0; border-right:0.5pt solid #e2e8f0; color:#0a1628; }
       .req-item-mini:nth-child(2n) { border-right:none; }
-      .req-num-mini { min-width:12pt; font-weight:600; text-align:right; flex-shrink:0; }
+      .req-num-mini { min-width:14pt; font-weight:600; text-align:right; flex-shrink:0; }
 
-      .prio-badge { display:inline-block; padding:1pt 6pt; border-radius:2pt; font-weight:700; font-size:6.5pt; }
+      .prio-badge { display:inline-block; padding:1.5pt 7pt; border-radius:2pt; font-weight:700; font-size:7.5pt; }
 
-      .mini-sig { border-top: 0.5pt solid #0a1628; margin-top:6pt; padding-top:3pt; text-align:center; }
-      .mini-sig-line { font-size:7pt; font-weight:600; color:#0a1628; }
-      .mini-sig-name { font-size:7.5pt; font-weight:700; margin-top:1pt; }
-
-      body.duo-mode > .nz-header,
-      body.duo-mode > .nz-doc-bar,
-      body.duo-mode > h1.nz-title,
-      body.duo-mode > .nz-subtitle,
-      body.duo-mode > .nz-footer { display:none !important; }
-      body.duo-mode { margin:0 !important; }
-
-      @media print {
-        .duo { page-break-inside: avoid; break-inside: avoid; }
-        .duo .via { page-break-inside: avoid; break-inside: avoid; }
-        @page { size: A4 landscape; margin: 6mm 8mm; }
-      }
+      .mini-sig { margin-top:22pt; text-align:center; }
+      .mini-sig-line { border-top: 0.75pt solid #0a1628; padding-top:3pt; font-size:8pt; font-weight:600; color:#0a1628; }
+      .mini-sig-name { font-size:9pt; font-weight:700; margin-top:1pt; }
     `;
 
     const duoHtml = buildNormaZeroDocument({
