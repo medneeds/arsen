@@ -16,6 +16,7 @@ import { whitelabel } from "@/config/whitelabel";
 import { getSectorDisplayLabel } from "@/utils/bedNaming";
 import { fetchNumerosAtendimento } from "@/lib/internacaoComPaciente";
 import { DUO_FIT_SCRIPT, duoObsBoxHtml, duoRegistroHtml, DUO_PAGE_STYLES } from "@/lib/printDuoLayout";
+import { anexarAoDocumento, htmlAnexosDoPedido } from "@/lib/printFormulariosExame";
 
 const PARECER_ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li", "span", "div"];
 function sanitizeRichHtmlPrint(html: string): string {
@@ -1240,11 +1241,30 @@ export async function printRequisitionGuide(
   }
   // ── fim do bloco compactDuo ──
 
-  const html = await buildRequisitionGuideHtml(request, sectorLabel);
-  if (!html) {
+  const htmlBase = await buildRequisitionGuideHtml(request, sectorLabel);
+  if (!htmlBase) {
     // buildRequisitionGuideHtml retorna null para casos especiais (cultura)
     // que já foram tratados acima — não deveria chegar aqui, mas por segurança:
     return;
+  }
+
+  // Formularios anexos (TC com contraste -> questionario de antecedentes alergicos;
+  // endoscopia digestiva -> checklist de seguranca): paginas extras na mesma janela.
+  // Falha aqui nunca impede a guia de sair.
+  let html = htmlBase;
+  try {
+    const anexos = await htmlAnexosDoPedido(items, request.patient_id, {
+      name: request.patient_name,
+      bed: request.patient_bed,
+      sector: sectorName,
+      record: medicalRecord,
+      atendimento: encounterCode,
+      birthDate: birthDate ? fmtBirthDate(birthDate) : "",
+      age: ageY !== null ? `${ageY} anos` : "",
+    }, logoDataUrl);
+    html = anexarAoDocumento(htmlBase, anexos);
+  } catch (err) {
+    console.error("[printRequisitionGuide] anexos falharam:", err);
   }
 
   const w = openPrintWindow(html, "Preparando guia de requisição…");

@@ -292,7 +292,7 @@ const CATEGORIES = {
     color: "text-warning-on-soft",
     bg: "bg-warning/10",
     presets: [
-      { group: "Endoscópicos", items: ["Endoscopia Digestiva Alta (EDA)", "Colonoscopia", "Retossigmoidoscopia", "Broncoscopia", "CPRE (colangiopancreatografia)"] },
+      { group: "Endoscópicos", items: ["Endoscopia Digestiva Alta (EDA)", "Colonoscopia", "Retossigmoidoscopia", "Broncoscopia", "CPRE (colangiopancreatografia)", "Gastrostomia endoscópica (GTT)", "Passagem de SNE pós-pilórica (endoscópica)"] },
       { group: "Beira-leito / UTI", items: ["Paracentese", "Toracocentese", "Punção Lombar", "Passagem de Cateter Venoso Central (CVC)", "Pressão Arterial Invasiva (PAI)", "Intubação Orotraqueal", "Traqueostomia", "Drenagem Torácica", "Cardioversão Elétrica"] },
       { group: "Diálise / Nefrologia", items: ["Hemodiálise", "Diálise Peritoneal", "Implante de Cateter de Hemodiálise"] },
       { group: "Nutrição / Acessos", items: ["Gastrostomia (GTT)", "Sonda Nasoenteral (SNE)", "Cateter Central de Inserção Periférica (PICC)"] },

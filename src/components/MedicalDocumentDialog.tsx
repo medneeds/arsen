@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   FileSignature, ClipboardList, FileCheck2, Pill, PillBottle, ShieldCheck, ArrowLeft, Printer, Plus, Trash2,
+  Syringe, Stethoscope,
 } from "lucide-react";
 import { useCurrentDoctor } from "@/hooks/useCurrentDoctor";
 import { usePatientLive } from "@/hooks/usePatientLive";
@@ -26,6 +27,7 @@ import { BLANK_RX_NOTICE, buildBlankReceituarioHtml, validateBlankReceituario } 
 import type { ReceituarioItem } from "@/lib/receituario";
 import { useDocumentoMedico, type DocumentoMedicoType } from "@/hooks/useDocumentoMedico";
 import { printDocumentoMedico } from "@/lib/documentoMedico";
+import { imprimirFormularioAvulso, type FormularioExame } from "@/lib/printFormulariosExame";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -147,6 +149,28 @@ export function MedicalDocumentDialog({
 
   const isRx = kind === "receituario" || kind === "receituario_especial";
   const displaySector = getSectorDisplayLabel(patientSector);
+
+  // Formularios de exame avulsos (sem gravar no banco): pre-preenchidos com o que
+  // houver no sistema; o setor executor completa no papel.
+  const [imprimindoForm, setImprimindoForm] = useState<FormularioExame | null>(null);
+  const imprimirForm = async (tipo: FormularioExame) => {
+    setImprimindoForm(tipo);
+    try {
+      await imprimirFormularioAvulso(tipo, patientId, {
+        name: (patientName || "").toUpperCase(),
+        bed: patientBed,
+        sector: displaySector,
+        age: patient?.age ? String(patient.age) : undefined,
+        birthDate: fmtIsoDate(patientRegistry?.birth_date),
+        record: patientRegistry?.medical_record,
+      });
+    } catch (err) {
+      console.error("[MedicalDocumentDialog] formulario avulso falhou:", err);
+      toast.error("Não foi possível montar o formulário.");
+    } finally {
+      setImprimindoForm(null);
+    }
+  };
 
   const startEdit = (k: DocKind) => {
     setKind(k);
@@ -378,6 +402,28 @@ export function MedicalDocumentDialog({
                 </button>
               );
             })}
+            {/* Formularios de exame: impressao direta, sem gravar */}
+            {([
+              { tipo: "contraste" as const, label: "Questionário de contraste", desc: "Antecedentes alérgicos · TC com contraste iodado", Icon: Syringe },
+              { tipo: "endoscopia" as const, label: "Checklist de endoscopia", desc: "Segurança · EDA, colonoscopia, GTT, SNE pós-pilórica", Icon: Stethoscope },
+            ]).map(({ tipo, label, desc, Icon }) => (
+              <button
+                key={tipo}
+                type="button"
+                disabled={imprimindoForm !== null}
+                onClick={() => imprimirForm(tipo)}
+                className="group flex items-start gap-3 p-4 rounded-lg border border-border/60 bg-card/50 hover:bg-muted/40 hover:border-primary/40 transition-all text-left disabled:opacity-60"
+              >
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <Icon className="h-5 w-5 text-foreground" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground normal-case">{label}</p>
+                  <p className="text-xs text-muted-foreground mt-1 normal-case">{imprimindoForm === tipo ? "Preparando impressão…" : desc}</p>
+                </div>
+                <Printer className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-1" />
+              </button>
+            ))}
             {/* Checklist de CVC — incorporado ao fluxo de documentos; abre o diálogo próprio */}
             {onOpenCvc && (
               <button
