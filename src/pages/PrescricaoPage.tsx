@@ -71,6 +71,13 @@ import { ExtraPrescriptionChooserDialog, type ExtraChooserPick } from "@/compone
 import { printExtraPrescription } from "@/lib/printExtraPrescription";
 import { agruparPorCategoria, rotuloTipoExtra, fluxosAposAdicionar } from "@/lib/extraPrescricaoBusca";
 import { PostValidationPrintDialog } from "@/components/PostValidationPrintDialog";
+import { AprazamentoMedicoDialog } from "@/components/AprazamentoMedicoDialog";
+import { FEATURE_APRAZAMENTO_MEDICO } from "@/config/featureFlags";
+import {
+  aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, historicoDosItens,
+  planejarAprazamentoMedico, rodapeAprazamento, textoSemHorarioDoItem, trocarOpcao,
+  type AprazamentoMedico, type PlanoAprazamento,
+} from "@/lib/aprazamentoMedico";
 import { buildPrescriptionPrintOptions } from "@/lib/prescriptionPrintOptions";
 import { abbrevPresentation, abbrevRoute } from "@/lib/printAbbreviations";
 import { useHospital } from "@/contexts/HospitalContext";
@@ -202,6 +209,8 @@ export interface PrescriptionItem {
   flags: PrescriptionFlag[];
   highAlert: boolean;
   status: 'active' | 'suspended';
+  /** Aprazamento conferido pelo medico na validacao (temporario — lib/aprazamentoMedico). */
+  aprazamentoMedico?: AprazamentoMedico;
   needsShiftRevalidation?: boolean; // Renovado a partir de prescrição validada de plantão anterior (cruzou 05h SP) — flag informativa para tooltip; status permanece 'active'
   suspensionReason?: string;
   suspendedAt?: string;
@@ -6104,6 +6113,107 @@ const PrescricaoPage = () => {
   // entre sessões/setores. Validar = ato definitivo (só pode ser suspenso depois).
   // Após o corte das 05h, revalidar gera NOVA VERSÃO (parent_id) preservando o
   // snapshot do dia anterior (auditoria/CCIH).
+  // === Aprazamento medico na validacao (TEMPORARIO — lib/aprazamentoMedico) ===
+  // Depois da senha: o medico confere o aprazamento sugerido (grade HMDM +
+  // prescricao anterior). Confirmar grava no proprio item (prescricoes.itens);
+  // Pular segue como antes. Nos dois casos vem a etapa de impressao de sempre.
+  const validationPersistRef = useRef<Promise<boolean> | null>(null);
+  const abrirAprazamentoRef = useRef<((itens: PrescriptionItem[], validadoEm: Date) => void) | null>(null);
+  const [apzAberto, setApzAberto] = useState(false);
+  const [apzPlano, setApzPlano] = useState<PlanoAprazamento | null>(null);
+  const [apzErro, setApzErro] = useState<string | null>(null);
+  const [apzSalvando, setApzSalvando] = useState(false);
+  // So libera "Confirmar" depois que a gravacao da validacao terminou e a tela
+  // re-renderizou com o id da prescricao (newVersion troca o id). Sem isso a
+  // gravacao do aprazamento podia cair na versao anterior.
+  const [apzGravacaoPronta, setApzGravacaoPronta] = useState(false);
+  const apzValidadoEmRef = useRef<Date | null>(null);
+
+  abrirAprazamentoRef.current = (itensValidados: PrescriptionItem[], validadoEm: Date) => {
+    apzValidadoEmRef.current = validadoEm;
+    setApzPlano(null);
+    setApzErro(null);
+    setApzGravacaoPronta(false);
+    setApzAberto(true);
+    (async () => {
+      const ok = await (validationPersistRef.current ?? Promise.resolve(true));
+      if (!ok) {
+        setApzErro('A validação não foi gravada no banco, então o aprazamento não pode ser gravado. Use "Pular" e confira a prescrição.');
+        return;
+      }
+      setApzGravacaoPronta(true);
+      let anteriores: unknown[][] = [];
+      if (internacaoId) {
+        const { data, error } = await supabase
+          .from('prescricoes')
+          .select('itens, criado_em')
+          .eq('internacao_id', internacaoId)
+          .neq('status', 'draft')
+          .order('criado_em', { ascending: false })
+          .limit(4);
+        // Sem historico o plano segue so pela grade — nao bloqueia o medico.
+        if (!error) anteriores = ((data ?? []) as Array<{ itens: unknown }>).map((r) => (Array.isArray(r.itens) ? r.itens : []));
+      }
+      const plano = planejarAprazamentoMedico(itensValidados, historicoDosItens([itensValidados, ...anteriores]), validadoEm);
+      if (!plano.linhas.some((l) => l.horarios.length > 0)) {
+        // Nada a aprazar (so continuos / S/N): vai direto para a impressao.
+        setApzAberto(false);
+        setJustValidatedPrescription(validadoEm);
+        return;
+      }
+      setApzPlano(plano);
+    })().catch((e: unknown) => setApzErro(`Não foi possível calcular o aprazamento: ${e instanceof Error ? e.message : String(e)}. Use "Pular".`));
+  };
+
+  const pularAprazamento = useCallback(() => {
+    setApzAberto(false);
+    setApzPlano(null);
+    setJustValidatedPrescription(apzValidadoEmRef.current ?? new Date());
+  }, []);
+
+  const confirmarAprazamento = useCallback(async () => {
+    const plano = apzPlano;
+    if (!plano) return;
+    setApzSalvando(true);
+    try {
+      const quem = { nome: currentDoctor.fullName || '', crm: currentDoctor.crm || '' };
+      const agora = new Date();
+      const porId = new Map(plano.linhas.map((l) => [l.itemId, l]));
+      let nextItems: PrescriptionItem[] = [];
+      let anteriores: PrescriptionItem[] = [];
+      flushSync(() => {
+        setItems((prev) => {
+          anteriores = prev;
+          nextItems = prev.map((it) => {
+            const l = porId.get(it.id);
+            if (!l) return it;
+            const a = aprazamentoParaGravar(l, it, plano, quem, agora);
+            return a ? { ...it, aprazamentoMedico: a } : it;
+          });
+          return nextItems;
+        });
+      });
+      lastPersistedSerializedRef.current = JSON.stringify(nextItems);
+      try {
+        await persistItems(nextItems, { mode: 'update' });
+      } catch (e) {
+        // Nao deixa no papel o que nao foi gravado.
+        flushSync(() => setItems(anteriores));
+        lastPersistedSerializedRef.current = JSON.stringify(anteriores);
+        throw e;
+      }
+      toast.success("Aprazamento conferido e gravado");
+      setApzAberto(false);
+      setApzPlano(null);
+      setJustValidatedPrescription(apzValidadoEmRef.current ?? new Date());
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error("Aprazamento não gravado", { description: `${msg}. Use "Pular" para imprimir com a coluna em branco.` });
+    } finally {
+      setApzSalvando(false);
+    }
+  }, [apzPlano, currentDoctor.fullName, currentDoctor.crm, setItems, persistItems]);
+
   const applyValidation = useCallback((action: { type: 'all' } | { type: 'item'; itemId: string }) => {
     if (coordCannotValidate) { toast.error(COORD_VALIDATION_MSG); return; }
     const now = new Date().toISOString();
@@ -6165,8 +6275,11 @@ const PrescricaoPage = () => {
     isDirtyRef.current = false;
     setDirty(false);
 
-    // Persistência imediata — best-effort, mas crítico para imutabilidade
-    persistItems(nextItems, { mode: isRevalidationPostCutoff ? 'newVersion' : 'update' });
+    // Persistência imediata — best-effort, mas crítico para imutabilidade.
+    // A promessa fica guardada: o aprazamento medico (passo seguinte) so grava
+    // depois que esta gravacao terminar (newVersion troca o id da prescricao).
+    validationPersistRef.current = persistItems(nextItems, { mode: isRevalidationPostCutoff ? 'newVersion' : 'update' })
+      .then(() => true, () => false /* persistItems ja avisa o erro */);
 
     if (action.type === 'all') {
       toast.success(
@@ -6176,7 +6289,12 @@ const PrescricaoPage = () => {
             : "Todos os itens ativos foram validados e registrados." }
       );
       // Com flushSync acima, items já está atualizado — abre o pop-up diretamente.
-      setJustValidatedPrescription(new Date());
+      // Aprazamento medico (temporario): antes da etapa de impressao.
+      if (FEATURE_APRAZAMENTO_MEDICO && abrirAprazamentoRef.current) {
+        abrirAprazamentoRef.current(nextItems, new Date());
+      } else {
+        setJustValidatedPrescription(new Date());
+      }
     } else {
       toast.success(isRevalidationPostCutoff ? "Item revalidado (nova versão)" : "Item validado");
     }
@@ -12039,6 +12157,18 @@ const PrescricaoPage = () => {
       />
 
       {/* Pre-Validation Clinical Alerts (alergia, interação grave, duplicidade) */}
+      {FEATURE_APRAZAMENTO_MEDICO && (
+        <AprazamentoMedicoDialog
+          open={apzAberto}
+          plano={apzPlano}
+          erro={apzErro}
+          salvando={apzSalvando}
+          confirmarBloqueado={!apzGravacaoPronta}
+          onTrocarOpcao={(itemId, key) => setApzPlano((p) => (p ? trocarOpcao(p, itemId, key) : p))}
+          onConfirmar={confirmarAprazamento}
+          onPular={pularAprazamento}
+        />
+      )}
       <PostValidationPrintDialog
         open={!!justValidatedPrescription}
         onOpenChange={(v) => { if (!v) setJustValidatedPrescription(null); }}
@@ -12088,6 +12218,22 @@ const PrescricaoPage = () => {
 // === PRINTABLE PRESCRIPTION (portal-based, ATM guide aesthetic) ===
 // Exportado para o Historico do paciente reimprimir no MESMO layout oficial
 // (HistoricoPacientePage carrega este modulo sob demanda, so no clique).
+/** Caixinhas de horario do impresso (aprazamento medico, temporario). */
+function CaixasAprazamento({ apz }: { apz: AprazamentoMedico }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+      {caixasDoImpresso(apz).map((c, i) => c.proxima ? (
+        <span key={`p${i}`} style={{ display: 'inline-block', border: '0.75px dashed #94a3b8', borderRadius: '2px', margin: '0 3px 3px 0', padding: '0.5px 3px', fontSize: '6.5pt', color: '#64748b' }}>{c.rotulo} próx.</span>
+      ) : (
+        <span key={i} style={{ display: 'inline-flex', alignItems: 'stretch', border: '0.75px solid #0f172a', borderRadius: '2px', margin: '0 3px 3px 0', fontSize: '7pt', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums', backgroundColor: c.primeira ? '#fee2e2' : undefined }}>
+          <span style={{ padding: '0.5px 3px' }}>{c.rotulo}{c.primeira ? ' 1ª' : ''}</span>
+          <span style={{ width: '15px', borderLeft: '0.75px solid #0f172a' }} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function PrintablePrescription({ patient, items, itemsByCategory, digitalSignature, prescriptionDate, hospitalName }: {
   patient: PatientHeader;
   items: PrescriptionItem[];
@@ -12123,6 +12269,8 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
   const isSimple = (cat: PrescriptionCategory) => ['nutrition', 'care'].includes(cat);
 
   const docCode = generatePrintDocCode("PRESC");
+  // Aprazamento conferido pelo medico (temporario): nota de rodape; null = impresso como sempre.
+  const notaAprazamento = FEATURE_APRAZAMENTO_MEDICO ? rodapeAprazamento(items) : null;
 
   // Linha de identificação discreta do paciente (repetida no rodapé de TODAS as páginas)
   const footerPatientLine = [
@@ -12430,8 +12578,22 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
               </td>
               <td style={{ ...cellStyle, width: '230px', textAlign: 'left', verticalAlign: 'top', backgroundColor: '#fff', padding: '4px 6px' }}>
-                {/* Coluna de aprazamento manual — em branco para preenchimento pela enfermagem */}
-                <div style={{ minHeight: '38px' }} />
+                {/* Coluna de aprazamento: em branco para a enfermagem, ou com o
+                    aprazamento conferido pelo medico na validacao (temporario). */}
+                {(() => {
+                  const apz = FEATURE_APRAZAMENTO_MEDICO ? aprazamentoParaImpressao(item) : null;
+                  if (apz) return <CaixasAprazamento apz={apz} />;
+                  // Prescricao com aprazamento conferido: S/N e continuo dizem por que estao sem horario.
+                  const semHorario = notaAprazamento ? textoSemHorarioDoItem(item) : null;
+                  if (!semHorario) return <div style={{ minHeight: '38px' }} />;
+                  const sn = semHorario.startsWith('S/N');
+                  return (
+                    <div style={{ fontSize: '6.5pt', color: '#334155' }}>
+                      {semHorario}{sn ? ' — anotar horário:' : ''}
+                      {sn && <div style={{ borderBottom: '0.5px dotted #64748b', height: '9px' }} />}
+                    </div>
+                  );
+                })()}
               </td>
             </tr>
           );
@@ -12482,6 +12644,10 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                             {item.instructions && (
                               <span style={{ fontSize: '7pt', color: '#475569', fontStyle: 'italic', fontWeight: 500 }}> — {item.instructions}</span>
                             )}
+                            {(() => {
+                              const apz = FEATURE_APRAZAMENTO_MEDICO ? aprazamentoParaImpressao(item) : null;
+                              return apz ? <div style={{ marginTop: '2px' }}><CaixasAprazamento apz={apz} /></div> : null;
+                            })()}
                           </td>
                         </tr>
                       );
@@ -12491,6 +12657,17 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
               </div>
             )}
           </>
+        );
+      })()}
+
+      {/* Aprazamento conferido pelo medico (temporario): quem conferiu e como checar no papel */}
+      {(() => {
+        const nota = notaAprazamento;
+        if (!nota) return null;
+        return (
+          <div style={{ marginTop: '8px', border: '0.5px dashed #94a3b8', padding: '3px 6px', fontSize: '6.3pt', color: '#334155', lineHeight: 1.35, pageBreakInside: 'avoid' }}>
+            {nota} A enfermagem pode reaprazar à caneta: riscar, escrever o novo horário e rubricar. Quadrinho ao lado do horário: ✓ + rubrica = administrado; ✗ + motivo no verso = não administrado.
+          </div>
         );
       })()}
 

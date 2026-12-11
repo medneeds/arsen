@@ -145,6 +145,12 @@ export interface ScheduleInput {
   /** Horarios escritos na prescricao (item.schedule) — prevalecem. */
   recomendacaoPrescricao?: number[];
   agora: Date;
+  /**
+   * ATB novo: instante da 1a dose quando ele cai ANTES da vigencia (validacao
+   * medica antes das 12h aprazando a vigencia que comeca as 12h). Ausente = a
+   * 1a dose e "agora" dentro da vigencia, como sempre foi.
+   */
+  primeiraDose?: Date;
 }
 
 export type ModoAprazamento = "padrao" | "alternativo" | "livre" | "agora" | "sn" | "continuo" | "prescricao";
@@ -204,7 +210,7 @@ export function suggestSchedule(
     let desvio = 0;
     if (input.novoAntibiotico) {
       // Regra 2: 1a dose agora; as seguintes na grade, sem dose colada a 1a.
-      const primeira = desde;
+      const primeira = input.primeiraDose ?? desde;
       const seguintes = optionDates(opt, w, primeira).filter(
         (d) => d.getTime() - primeira.getTime() >= (ih * HOUR_MS) / 2,
       );

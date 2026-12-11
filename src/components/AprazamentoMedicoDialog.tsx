@@ -1,0 +1,166 @@
+/**
+ * Passo de aprazamento automatico depois da senha de validacao (TEMPORARIO —
+ * ver lib/aprazamentoMedico.ts). O medico confere; "Pular" mantem o fluxo de
+ * antes (impresso com a coluna em branco). Nos dois casos segue para a etapa
+ * de impressao de sempre.
+ */
+import { useMemo } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertTriangle, CalendarClock, CheckCircle2, History, Loader2, Pill, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { fortalezaParts } from "@/lib/docPrefixes";
+import { formatarHoraAprazamento, type LinhaAprazamento, type OrigemAprazamento, type PlanoAprazamento } from "@/lib/aprazamentoMedico";
+
+const ORIGEM: Record<OrigemAprazamento, { label: string; cls: string; Icon: React.ElementType }> = {
+  anterior: { label: "Mantido da anterior", cls: "bg-primary/10 text-primary border-primary/20", Icon: History },
+  recalculado: { label: "Posologia mudou", cls: "bg-warning/10 text-warning-on-soft border-warning/30", Icon: RefreshCw },
+  grade: { label: "Novo · grade HMDM", cls: "bg-released/10 text-released-on-soft border-released/30", Icon: Sparkles },
+  atb_novo: { label: "ATB novo · 1ª dose agora", cls: "bg-critical/10 text-critical-on-soft border-critical/30", Icon: Pill },
+  sem_horario: { label: "Sem horário fixo", cls: "bg-muted text-muted-foreground border-border", Icon: CalendarClock },
+};
+
+const dataHora = (d: Date) => {
+  const p = fortalezaParts(d);
+  return `${String(p.day).padStart(2, "0")}/${String(p.month).padStart(2, "0")} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+};
+
+function rotuloSemHorario(l: LinhaAprazamento): string {
+  if (l.tipo === "continuo") return "Contínuo";
+  if (l.tipo === "orientacao") return "Orientação";
+  if (l.tipo === "manual") return "Aprazar à mão";
+  return "Se necessário";
+}
+
+interface Props {
+  open: boolean;
+  /** null enquanto carrega o historico. */
+  plano: PlanoAprazamento | null;
+  erro?: string | null;
+  salvando: boolean;
+  /** Gravacao da validacao ainda em curso (ou falhou): so o Confirmar fica travado. */
+  confirmarBloqueado?: boolean;
+  onTrocarOpcao: (itemId: string, opcaoKey: string) => void;
+  onConfirmar: () => void;
+  onPular: () => void;
+}
+
+export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmarBloqueado, onTrocarOpcao, onConfirmar, onPular }: Props) {
+  const aprazados = useMemo(() => plano?.linhas.filter((l) => l.horarios.length > 0).length ?? 0, [plano]);
+  const total = plano?.linhas.length ?? 0;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v && !salvando) onPular(); }}>
+      <DialogContent className="max-w-5xl p-0 gap-0 overflow-hidden print:hidden">
+        <DialogHeader className="px-6 pt-5 pb-3 border-b border-border space-y-2 text-left">
+          <DialogTitle className="flex items-center gap-2 text-lg">
+            <CalendarClock className="h-5 w-5 text-primary" /> Aprazamento automático
+            <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning-on-soft text-[10px] uppercase tracking-wide">teste temporário</Badge>
+          </DialogTitle>
+          <DialogDescription className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+            {plano ? (
+              <>
+                <span>Vigência <b className="text-foreground">{dataHora(plano.janela.start)} → {dataHora(plano.janela.end)}</b></span>
+                <span>Horários pela grade HMDM e pela prescrição anterior. O horário cadastrado no catálogo não é usado.</span>
+              </>
+            ) : <span>Calculando a partir da prescrição anterior…</span>}
+          </DialogDescription>
+          <div className="flex items-center gap-2 rounded-md border border-released/30 bg-released/10 px-3 py-1.5 text-xs text-released-on-soft">
+            <CheckCircle2 className="h-4 w-4 shrink-0" /> Prescrição validada. Confira os horários — a impressão continua disponível com ou sem aprazamento.
+          </div>
+        </DialogHeader>
+
+        <div className="max-h-[60vh] overflow-y-auto">
+          {!plano && !erro && (
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico…</div>
+          )}
+          {erro && (
+            <div className="m-6 rounded-md border border-critical/30 bg-critical/10 p-3 text-sm text-critical-on-soft">{erro}</div>
+          )}
+          {plano && (
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-background z-10 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th className="py-2 pl-6 pr-2">Item</th>
+                  <th className="py-2 pr-2 w-[190px]">Origem do horário</th>
+                  <th className="py-2 pr-2">Horários na vigência</th>
+                  <th className="py-2 pr-6 w-[210px]">Grade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plano.linhas.map((l) => {
+                  const o = ORIGEM[l.origem];
+                  return (
+                    <tr key={l.itemId} className="border-b border-border/60 align-top">
+                      <td className="py-2 pl-6 pr-2">
+                        <div className="font-semibold flex items-center gap-1.5">
+                          {l.nome}
+                          {l.mav && <Badge className="h-4 px-1 text-[9px] bg-critical text-critical-foreground hover:bg-critical"><ShieldAlert className="h-2.5 w-2.5 mr-0.5" />MAV</Badge>}
+                        </div>
+                        <div className="text-xs text-muted-foreground">{l.resumo}</div>
+                      </td>
+                      <td className="py-2 pr-2">
+                        <span className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold", o.cls)}>
+                          <o.Icon className="h-3 w-3" />{l.origem === "sem_horario" ? rotuloSemHorario(l) : o.label}
+                        </span>
+                      </td>
+                      <td className="py-2 pr-2">
+                        {l.horarios.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {l.horarios.map((d, idx) => {
+                              const primeira = idx === 0 && l.origem === "atb_novo";
+                              return (
+                                <span key={d.toISOString()} className={cn(
+                                  "inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums",
+                                  primeira ? "border-critical/40 bg-critical/10 text-critical-on-soft" : "border-border bg-background text-foreground",
+                                )}>{formatarHoraAprazamento(d)}{primeira ? " · 1ª" : ""}</span>
+                              );
+                            })}
+                            {l.proximas.map((h) => (
+                              <span key={`p${h}`} className="inline-flex items-center rounded-md border border-dashed border-border px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{String(h).padStart(2, "0")}h → próxima</span>
+                            ))}
+                          </div>
+                        ) : <span className="text-xs text-muted-foreground">{l.semHorario}</span>}
+                        {l.nota && l.horarios.length > 0 && <div className="mt-1 text-[11px] text-muted-foreground">{l.nota}</div>}
+                        {l.aviso && <div className="mt-1 flex items-center gap-1 text-[11px] text-warning-on-soft"><AlertTriangle className="h-3 w-3 shrink-0" />{l.aviso}</div>}
+                      </td>
+                      <td className="py-2 pr-6">
+                        {l.opcoes.length > 0 && l.horarios.length > 0 && (
+                          <Select value={l.opcaoKey ?? undefined} onValueChange={(v) => onTrocarOpcao(l.itemId, v)} disabled={salvando}>
+                            <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Grade" /></SelectTrigger>
+                            <SelectContent>
+                              {l.opcoes.map((op) => (
+                                <SelectItem key={op.key} value={op.key} className="text-xs">
+                                  {op.key === "anterior" ? op.label : `${op.label} · ${op.hours.map((h) => String(h).padStart(2, "0")).join("-")}`}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <DialogFooter className="px-6 py-3 border-t border-border bg-muted/40 sm:justify-between items-center gap-3">
+          <p className="text-xs text-muted-foreground max-w-[520px]">
+            {plano ? `${aprazados} ${aprazados === 1 ? "item aprazado" : "itens aprazados"} · ${total - aprazados} sem horário fixo. ` : ""}
+            Ao confirmar, os horários ficam gravados nesta prescrição, em seu nome, e saem na coluna “Aprazamento / Checagem” do impresso. Item editado depois volta em branco.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onPular} disabled={salvando}>Pular — enfermagem apraza</Button>
+            <Button onClick={onConfirmar} disabled={!plano || aprazados === 0 || salvando || confirmarBloqueado} className="gap-1.5">
+              {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />} Confirmar aprazamento
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
