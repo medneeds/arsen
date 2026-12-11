@@ -98,7 +98,7 @@ export const FORMULARIOS_STYLES = `
   .fx-form table.fx-id th, .fx-form table.fx-id td { border:0.75pt solid #1e293b; padding:2.5pt 6pt; text-align:left; vertical-align:top; }
   .fx-form table.fx-id th { width:20%; background:#f8fafc; font-weight:600; white-space:nowrap; }
   .fx-form .fx-sec { font-size:8pt; font-weight:700; text-transform:uppercase; letter-spacing:0.4pt; color:#fff; background:#0054A6; padding:2.5pt 6pt; margin:5pt 0 0; border-radius:2pt 2pt 0 0; }
-  .fx-form .fx-q { display:grid; grid-template-columns: 18pt 1fr auto; column-gap:6pt; align-items:start; padding:2.6pt 4pt; border-bottom:0.5pt solid #e2e8f0; break-inside:avoid; }
+  .fx-form .fx-q { display:grid; grid-template-columns: 18pt 1fr auto; column-gap:6pt; align-items:start; padding:2.2pt 4pt; border-bottom:0.5pt solid #e2e8f0; break-inside:avoid; }
   .fx-form .fx-n { font-weight:700; text-align:right; }
   .fx-form .fx-opts { white-space:nowrap; font-size:8.5pt; }
   .fx-form .fx-opts span { margin-left:10pt; }
@@ -111,7 +111,7 @@ export const FORMULARIOS_STYLES = `
   .fx-form .fx-nota { font-size:7.5pt; color:#475569; font-style:italic; margin-top:4pt; }
   .fx-form .fx-consent { font-size:8.5pt; text-align:justify; margin:4pt 0; }
   .fx-form .fx-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:4pt 14pt; margin:4pt 0; font-size:8.5pt; }
-  .fx-form .fx-sig { margin-top:22pt; display:grid; grid-template-columns:1fr 1fr; gap:24pt; text-align:center; font-size:8.5pt; }
+  .fx-form .fx-sig { margin-top:18pt; display:grid; grid-template-columns:1fr 1fr; gap:24pt; text-align:center; font-size:8.5pt; }
   .fx-form .fx-sig.um { grid-template-columns:1fr; padding:0 25%; }
   .fx-form .fx-sig div { border-top:0.75pt solid #0a1628; padding-top:3pt; }
   .fx-annex .fx-page { break-before: page; page-break-before: always; }
