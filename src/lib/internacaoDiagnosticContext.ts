@@ -52,6 +52,16 @@ export function fromInternacaoRow(row: InternacaoDiagRow | null | undefined): Pa
 /** Opcao do seletor que REGISTRA a ausencia de precaucao (gravada como texto). */
 export const NO_PRECAUTION = "Sem precaução";
 
+/** Precaucoes sugeridas — mesma lista no painel da evolucao e na caixa pre-assinatura. */
+export const PRECAUTION_PRESETS: readonly string[] = [
+  "Contato",
+  "Gotículas",
+  "Aerossóis",
+  "Contato + Gotículas",
+  "Contato + Aerossóis",
+  "Reverso (Imunossuprimido)",
+];
+
 /**
  * Ha precaucao/isolamento VIGENTE? Vazio e "Sem precaução" nao contam: o mapa e
  * o painel nao podem exibir "Sem precaução" como selo de isolamento.

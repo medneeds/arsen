@@ -222,17 +222,22 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
     setPrevisaoDialogId(evo.id);
   };
 
-  /** Grava as duas previsoes juntas na internacao; falha mantem a caixa aberta. */
+  /** Grava previsoes e precaucao juntas na internacao (mesmas colunas do painel e
+   *  do mapa, que escuta internacoes em tempo real); falha mantem a caixa aberta. */
   const confirmarPrevisao = async (v: PrevisaoAltaValores): Promise<boolean> => {
     const id = previsaoDialogId;
     if (!id || !patientId) return false;
     const { error } = await supabaseClient
       .from("internacoes")
-      .update({ previsao_alta: v.setor || null, previsao_alta_hospitalar: v.hospitalar || null } as never)
+      .update({
+        previsao_alta: v.setor || null,
+        previsao_alta_hospitalar: v.hospitalar || null,
+        precaucao_isolamento: v.precaucao.trim() || null,
+      } as never)
       .eq("id", patientId);
     if (error) {
       console.error("[EvolutionTimeline] previsao de alta nao gravada:", error);
-      toast.error("Não foi possível salvar a previsão de alta", { description: error.message });
+      toast.error("Não foi possível salvar previsão de alta e precaução", { description: error.message });
       return false;
     }
     await diagCtx.refresh();
@@ -944,7 +949,11 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
       <PrevisaoAltaDialog
         open={!!previsaoDialogId}
         rotuloSetor={rotuloAltaSetor(sectorCode, sectorLabel)}
-        atual={{ setor: diagCtx.utiDischargePrediction, hospitalar: diagCtx.hospitalDischargePrediction }}
+        atual={{
+          setor: diagCtx.utiDischargePrediction,
+          hospitalar: diagCtx.hospitalDischargePrediction,
+          precaucao: diagCtx.isolationPrecautions,
+        }}
         onCancel={() => setPrevisaoDialogId(null)}
         onConfirm={confirmarPrevisao}
       />

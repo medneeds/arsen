@@ -18,6 +18,7 @@ import {
   DIAGNOSTIC_SNAPSHOT_KEY,
   hasActivePrecaution,
   NO_PRECAUTION,
+  PRECAUTION_PRESETS,
 } from "../lib/internacaoDiagnosticContext.ts";
 
 test("UTI/UCI e hospitalar mapeiam para colunas diferentes", () => {
@@ -180,4 +181,21 @@ test("vazio/nulo nao e precaucao; presets reais sao", () => {
 test("no impresso 'Sem precaução' continua escrito (ausencia registrada e informacao)", () => {
   const lines = diagnosticContextLines({ utiDischargePrediction: "", hospitalDischargePrediction: "", isPalliative: false, isolationPrecautions: NO_PRECAUTION });
   assert.deepStrictEqual(lines[0], { label: "Precaução / Isolamento", value: "Sem precaução" });
+});
+
+test("caixa pre-assinatura: o que ela grava em precaucao_isolamento e o que o mapa e a evolucao leem", () => {
+  // A caixa grava v.precaucao.trim() || null — mesma regra do usePatients.
+  const gravar = (v: string) => v.trim() || null;
+  // Todo preset da caixa vira selo no mapa; "Sem precaução" nao vira.
+  for (const p of PRECAUTION_PRESETS) assert.strictEqual(hasActivePrecaution(gravar(p)), true, p);
+  assert.strictEqual(hasActivePrecaution(gravar(NO_PRECAUTION)), false);
+  // Vazio grava null (nao informada) — sem selo, e o snapshot sai vazio.
+  assert.strictEqual(gravar("   "), null);
+  // Texto livre com espacos: gravado aparado e vira selo.
+  assert.strictEqual(gravar("  Contato (KPC) "), "Contato (KPC)");
+  // A evolucao assinada guarda o valor confirmado (snapshot lido de internacoes na assinatura).
+  const snap = buildDiagnosticSnapshot({ precaucao_isolamento: gravar("Contato + Aerossóis") }, "2026-12-11T12:00:00Z");
+  assert.strictEqual(readDiagnosticSnapshot({ [DIAGNOSTIC_SNAPSHOT_KEY]: snap })?.isolationPrecautions, "Contato + Aerossóis");
+  // A lista nao contem "Sem precaução" (ela e uma opcao a parte, de ausencia).
+  assert.strictEqual(PRECAUTION_PRESETS.includes(NO_PRECAUTION), false);
 });

@@ -9,18 +9,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AlertTriangle, CalendarClock, Loader2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, Loader2, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { avisosPrevisao, hojeMaisDias, isoDaPrevisao } from "@/lib/previsaoAltaSetor";
-import { formatPredictionDate } from "@/lib/internacaoDiagnosticContext";
+import { formatPredictionDate, NO_PRECAUTION, PRECAUTION_PRESETS } from "@/lib/internacaoDiagnosticContext";
 
 /**
  * Caixa intermediaria da validacao da evolucao de rotina: o medico confirma ou
- * altera a previsao de alta do SETOR e a HOSPITALAR antes de assinar. So depois
- * dela abre a senha. Avisos (data no passado, hospitalar antes do setor) nao
+ * altera a previsao de alta do SETOR, a HOSPITALAR e a PRECAUCAO/ISOLAMENTO
+ * antes de assinar. So depois dela abre a senha. Tudo grava em internacoes
+ * (mesmas colunas do painel da evolucao e do mapa de leitos). Avisos nao
  * bloqueiam — a decisao e clinica.
  */
-export interface PrevisaoAltaValores { setor: string; hospitalar: string }
+export interface PrevisaoAltaValores { setor: string; hospitalar: string; precaucao: string }
 
 interface Props {
   open: boolean;
@@ -79,9 +80,44 @@ function CampoPrevisao({ titulo, atual, valor, onChange }: {
   );
 }
 
+function CampoPrecaucao({ atual, valor, onChange }: {
+  atual: string; valor: string; onChange: (v: string) => void;
+}) {
+  const mudou = valor.trim() !== atual.trim();
+  const opcoes = [...PRECAUTION_PRESETS, NO_PRECAUTION];
+  return (
+    <div className="space-y-2 rounded-md border border-border p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="flex items-center gap-1 text-sm font-semibold">
+          <ShieldAlert className="h-3.5 w-3.5" /> Precaução / Isolamento
+        </span>
+        <span className="text-xs text-muted-foreground">Atual: {atual.trim() || "não informada"}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {opcoes.map((p) => (
+          <Button key={p} type="button" size="sm" variant={valor === p ? "default" : "outline"}
+            className="h-8 px-2 text-xs" onClick={() => onChange(p)}>
+            {p}
+          </Button>
+        ))}
+      </div>
+      <Input
+        value={valor}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Outra (texto livre) — ex.: Contato (KPC)"
+        className="h-8 text-sm"
+      />
+      <p className={cn("text-xs", mudou ? "font-medium text-warning-on-soft" : "text-muted-foreground")}>
+        {mudou ? `Será alterada para: ${valor.trim() || "não informada"}` : "Mantida como está"}
+      </p>
+    </div>
+  );
+}
+
 export function PrevisaoAltaDialog({ open, rotuloSetor, atual, onCancel, onConfirm }: Props) {
   const [setor, setSetor] = useState("");
   const [hospitalar, setHospitalar] = useState("");
+  const [precaucao, setPrecaucao] = useState("");
   const [salvando, setSalvando] = useState(false);
 
   // Ao abrir: parte do que esta gravado na internacao.
@@ -89,34 +125,39 @@ export function PrevisaoAltaDialog({ open, rotuloSetor, atual, onCancel, onConfi
     if (!open) return;
     setSetor(isoDaPrevisao(atual.setor));
     setHospitalar(isoDaPrevisao(atual.hospitalar));
+    setPrecaucao(atual.precaucao ?? "");
     setSalvando(false);
-  }, [open, atual.setor, atual.hospitalar]);
+  }, [open, atual.setor, atual.hospitalar, atual.precaucao]);
 
-  const avisos = avisosPrevisao(setor, hospitalar);
+  const avisos = [
+    ...avisosPrevisao(setor, hospitalar),
+    ...(precaucao.trim() ? [] : [`Precaução não informada — escolha "${NO_PRECAUTION}" se não houver.`]),
+  ];
 
   const confirmar = async () => {
     setSalvando(true);
     // Sucesso: o chamador fecha esta caixa e abre a senha. Falha: fica aberta.
-    await onConfirm({ setor, hospitalar });
+    await onConfirm({ setor, hospitalar, precaucao: precaucao.trim() });
     setSalvando(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !salvando) onCancel(); }}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <CalendarClock className="h-5 w-5 text-primary" /> Previsão de alta
+            <CalendarClock className="h-5 w-5 text-primary" /> Previsão de alta e precaução
           </DialogTitle>
           <DialogDescription>
-            Confirme ou atualize as previsões antes de assinar a evolução. Elas ficam registradas na evolução e
-            atualizam o mapa de leitos.
+            Confirme ou atualize antes de assinar a evolução. Fica registrado na evolução e atualiza o mapa de
+            leitos.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
           <CampoPrevisao titulo={rotuloSetor} atual={atual.setor} valor={setor} onChange={setSetor} />
           <CampoPrevisao titulo="Alta hospitalar" atual={atual.hospitalar} valor={hospitalar} onChange={setHospitalar} />
+          <CampoPrecaucao atual={atual.precaucao ?? ""} valor={precaucao} onChange={setPrecaucao} />
           {avisos.length > 0 && (
             <div className="flex gap-2 rounded-md border border-warning-border bg-warning-soft/40 p-2 text-xs text-warning-on-soft">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />

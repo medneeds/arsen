@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { format, parseISO, isValid as isValidDate } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ItemListEditor } from "@/components/ItemListEditor";
-import { hasActivePrecaution } from "@/lib/internacaoDiagnosticContext";
+import { hasActivePrecaution, PRECAUTION_PRESETS } from "@/lib/internacaoDiagnosticContext";
 
 export interface DiagnosticsPanelProps {
   cidPrimary?: string;
@@ -64,14 +64,6 @@ export interface DiagnosticsPanelProps {
   className?: string;
 }
 
-const PRECAUTION_PRESETS = [
-  "Contato",
-  "Gotículas",
-  "Aerossóis",
-  "Contato + Gotículas",
-  "Contato + Aerossóis",
-  "Reverso (Imunossuprimido)",
-];
 
 const QUICK_DATE_OFFSETS = [
   { label: "Hoje", offset: 0 },
