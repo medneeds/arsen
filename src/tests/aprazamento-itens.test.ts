@@ -47,7 +47,7 @@ test("tipo, volume, categoria do BH e MAV", () => {
   assert.strictEqual(m.get("kcl")!.volumeMl, 250); // volumeTotal prevalece sobre diluente
   assert.strictEqual(m.get("fen")!.tipo, "manual"); // sem posologia
   assert.strictEqual(m.get("fen")!.mav, true);       // MAV pela categoria de seguranca
-  assert.strictEqual(m.get("dip")!.tipo, "grade");   // 6/6h S/N: grade com S/N
+  assert.strictEqual(m.get("dip")!.tipo, "sn");      // 6/6h S/N: se necessario, sem horario fixo
   assert.strictEqual(m.get("dip")!.volumeMl, null);
   assert.strictEqual(m.get("dip")!.bhCategoria, null);
   assert.strictEqual(m.get("dip")!.classe, "antitermico");

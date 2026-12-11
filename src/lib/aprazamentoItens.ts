@@ -158,7 +158,10 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
     const cuidado = categoria === "care" ? classificarCuidado(nome, frequencia) : null;
     const tipo: TipoAprazamento = cuidado ? cuidado.tipo
       : frequencia.tipo === "continuo" ? "continuo"
-        : frequencia.tipo === "sn" || frequencia.tipo === "acm" ? "sn"
+        // "8/8h S/N": se necessario, com intervalo minimo — sem horario fixo
+        // (Direcao Clinica, 11/12/2026). Antes virava grade e ganhava horarios.
+        : frequencia.tipo === "sn" || frequencia.tipo === "acm"
+          || ((frequencia.tipo === "intervalo" || frequencia.tipo === "vezes_dia") && frequencia.sn) ? "sn"
           : frequencia.tipo === "desconhecida" ? "manual" : "grade";
     const route = str(it.route);
     let volumeMl: number | null = null;
