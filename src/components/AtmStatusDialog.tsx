@@ -3,7 +3,8 @@
 //        e NOVA (acréscimo vs troca → abre AntimicrobialGuideDialog do zero).
 // Não edita guias autorizadas; apenas permite suspender e iniciar nova.
 import React, { useMemo, useState } from "react";
-import { differenceInCalendarDays, format, parseISO, differenceInHours } from "date-fns";
+import { format, parseISO, differenceInHours } from "date-fns";
+import { dataBR, dataTermino, diaDeTerapia } from "@/lib/atbCurso";
 import { ptBR } from "date-fns/locale";
 import { Shield, Activity, Plus, AlertTriangle, Clock, Ban, ChevronRight, CalendarDays, Timer, Printer, CalendarPlus } from "lucide-react";
 import {
@@ -69,24 +70,15 @@ interface Props {
   onExtendItem?: (itemId: string, newPlannedDays: number, justification: string) => void;
 }
 
+// Fonte única (atbCurso, 14/12/2026): D e término em data civil de Fortaleza,
+// mesma conta da prescrição, do impresso e da regulação.
 function dayOfTherapy(startDate?: string): number | null {
-  if (!startDate) return null;
-  try {
-    const d = parseISO(startDate);
-    if (Number.isNaN(d.getTime())) return null;
-    return differenceInCalendarDays(new Date(), d) + 1;
-  } catch { return null; }
+  return diaDeTerapia(startDate);
 }
 
 function endDate(startDate?: string, plannedDays?: string): string | null {
-  if (!startDate || !plannedDays) return null;
-  const n = parseInt(plannedDays, 10);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  try {
-    const d = parseISO(startDate);
-    d.setDate(d.getDate() + n - 1);
-    return format(d, 'dd/MM/yyyy', { locale: ptBR });
-  } catch { return null; }
+  const fim = dataTermino(startDate, plannedDays);
+  return fim ? dataBR(fim) : null;
 }
 
 export function AtmStatusDialog({

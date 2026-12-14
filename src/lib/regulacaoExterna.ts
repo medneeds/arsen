@@ -56,6 +56,7 @@ export const DISPOSITIVOS_FICHA = ["AVP", "CVC", "SVD", "TOT", "TQT", "Dreno", "
 export const CAUSAS_EXTERNAS = ["Acidente de trânsito", "Acidente de trabalho típico", "Acidente de trabalho trajeto"] as const;
 
 import { unirAntimicrobianos, type DadosEvolucao } from "./evolucaoFontes.ts";
+import { dataBR as dataBRCurso, dataTermino } from "./atbCurso.ts";
 import { normalizeDiagnosisText, parseDiagnosesText } from "./diagnosesText.ts";
 
 export interface DispositivoFicha { tipo: string; inicio: string; fim: string }
@@ -245,13 +246,11 @@ export function prefillRegulacao(tipo: TipoRegulacao, f: FontesRegulacao): Regul
   const atbs = ativos.filter((x) => x.categoria === "antimicrobial");
   const atbPrescricao = atbs.map((x) => {
     const ini = dataBR(x.atbInicio);
-    let fim = "";
-    const dias = Number(x.atbDias);
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t(x.atbInicio));
-    if (m && Number.isFinite(dias) && dias > 0) {
-      const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + dias));
-      fim = `${pad2(dt.getUTCDate())}/${pad2(dt.getUTCMonth() + 1)}/${dt.getUTCFullYear()} (previsto)`;
-    }
+    // Termino = ultimo dia de tratamento (inicio + N - 1), fonte unica atbCurso.
+    // Antes era inicio + N: 7 dias a partir de 22/11 saiam como 29/11, um dia a
+    // mais que a prescricao e a Guia ATM (28/11).
+    const ultimo = dataTermino(t(x.atbInicio), x.atbDias);
+    const fim = ultimo ? `${dataBRCurso(ultimo)} (previsto)` : "";
     return { nome: x.nome, inicio: ini, fim };
   });
   // Prescricao + o que a evolucao registra (ATB ja suspensos nos ultimos dias).

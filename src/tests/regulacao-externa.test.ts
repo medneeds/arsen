@@ -56,7 +56,7 @@ test("pre-preenchimento a partir dos dados do Arsen", () => {
   assert.deepStrictEqual(d.indicadores, [INDICADORES_GRAVIDADE[0], INDICADORES_GRAVIDADE[1], INDICADORES_GRAVIDADE[3], INDICADORES_GRAVIDADE[6]]);
   assert.strictEqual(d.tipoLeito, TIPOS_LEITO[0]);
   assert.deepStrictEqual(d.ficha.dispositivos.map((x) => [x.tipo, x.fim]), [["TOT", "em uso"], ["SVD", "em uso"], ["AVP", "23/11/2026"]]);
-  assert.deepStrictEqual(d.ficha.antimicrobianos, [{ nome: "Piperacilina + tazobactam", inicio: "22/11/2026", fim: "29/11/2026 (previsto)" }]);
+  assert.deepStrictEqual(d.ficha.antimicrobianos, [{ nome: "Piperacilina + tazobactam", inicio: "22/11/2026", fim: "28/11/2026 (previsto)" }]);
   assert.strictEqual(d.ficha.culturas[1].microrganismo, "Em andamento");
   assert.strictEqual(d.aih.cidPrincipal, "J18.9");
   assert.strictEqual(d.aih.docTipo, "CPF");

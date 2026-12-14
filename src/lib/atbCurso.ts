@@ -1,0 +1,309 @@
+/**
+ * Curso de antimicrobiano — FONTE UNICA (Direcao Clinica, 14/12/2026).
+ *
+ * Antes cada tela tinha sua conta: a prescricao e a guia contavam o termino
+ * como inicio + N - 1, a regulacao como inicio + N; o "hoje" vinha do relogio
+ * do navegador; a reimpressao pelo historico saia com o D do dia da
+ * reimpressao. E a Guia ATM sempre abria com inicio = hoje, de modo que
+ * reescrever um ATB em curso (ajuste de dose: "suspenda e reescreva") zerava
+ * a contagem para D1 — e a enfermagem passava a tratar como ATB NOVO
+ * ("1a dose agora").
+ *
+ * Regras:
+ *  - Datas civis em America/Fortaleza (UTC-3), formato YYYY-MM-DD.
+ *  - D1 = dia do inicio. Dia N = (data de referencia - inicio) + 1.
+ *  - Termino = ULTIMO dia de tratamento = inicio + duracao - 1
+ *    (7 dias a partir de 22/11 terminam em 28/11).
+ *  - Curso em andamento: o mesmo antimicrobiano ativo agora, ou visto pela
+ *    ultima vez (suspenso / fora da prescricao) ha ate 48h. Represcrever
+ *    dentro dessa janela CONTINUA o curso (mesmo inicio).
+ *
+ * Puro (sem Supabase/React), testavel via tsx.
+ */
+import { fortalezaLocal, fortalezaParts } from "./docPrefixes.ts";
+
+const DIA_MS = 86_400_000;
+export const JANELA_CONTINUIDADE_H = 48;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** Data civil (Fortaleza) de um instante, YYYY-MM-DD. */
+export function dataCivil(d: Date = new Date()): string {
+  const p = fortalezaParts(d);
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+}
+
+/** YYYY-MM-DD (ou ISO com hora) -> dias desde a epoca, sem fuso. null se invalida. */
+function diaAbsoluto(s: string | null | undefined): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s ?? "").trim());
+  if (!m) return null;
+  const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  if (back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null; // 31/02 etc.
+  return Math.round(t / DIA_MS);
+}
+
+function deDiaAbsoluto(n: number): string {
+  const d = new Date(n * DIA_MS);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+/** Referencia: Date (convertida para a data civil de Fortaleza) ou YYYY-MM-DD. */
+function refDia(ref: Date | string | undefined): number | null {
+  if (ref === undefined) return diaAbsoluto(dataCivil(new Date()));
+  if (ref instanceof Date) return Number.isNaN(ref.getTime()) ? null : diaAbsoluto(dataCivil(ref));
+  return diaAbsoluto(ref);
+}
+
+/**
+ * Dia de terapia (D1 = dia do inicio) na data de referencia (padrao: hoje).
+ * Pode ser <= 0 quando o inicio esta no futuro — quem exibe decide o texto.
+ */
+export function diaDeTerapia(inicio: string | null | undefined, ref?: Date | string): number | null {
+  const a = diaAbsoluto(inicio);
+  const b = refDia(ref);
+  if (a === null || b === null) return null;
+  return b - a + 1;
+}
+
+/** Duracao planejada em dias (inteiro > 0) ou null. */
+export function duracaoDias(v: unknown): number | null {
+  const n = typeof v === "number" ? v : parseInt(String(v ?? "").trim(), 10);
+  return Number.isFinite(n) && n > 0 && n < 1000 ? Math.floor(n) : null;
+}
+
+/** Ultimo dia de tratamento (YYYY-MM-DD): inicio + duracao - 1. */
+export function dataTermino(inicio: string | null | undefined, duracao: unknown): string | null {
+  const a = diaAbsoluto(inicio);
+  const n = duracaoDias(duracao);
+  if (a === null || n === null) return null;
+  return deDiaAbsoluto(a + n - 1);
+}
+
+/** YYYY-MM-DD -> dd/mm/aaaa ("" se invalida). */
+export function dataBR(iso: string | null | undefined): string {
+  const a = diaAbsoluto(iso);
+  if (a === null) return "";
+  const s = deDiaAbsoluto(a);
+  return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+}
+
+/** "D3/7", "D3", "inicia 16/12" ou null. */
+export function rotuloDia(inicio: string | null | undefined, duracao?: unknown, ref?: Date | string): string | null {
+  const dia = diaDeTerapia(inicio, ref);
+  if (dia === null) return null;
+  if (dia < 1) return `inicia ${dataBR(inicio)}`;
+  const n = duracaoDias(duracao);
+  return n ? `D${dia}/${n}` : `D${dia}`;
+}
+
+// ── Identidade do antimicrobiano ────────────────────────────────────────────
+
+const NAO_FARMACO = new Set([
+  "de", "da", "do", "dos", "das", "com", "em", "para", "e",
+  "mg", "mcg", "ui", "ml", "fr", "amp", "frasco", "frascos", "ampola", "ampolas",
+  "injetavel", "inj", "oral", "comprimido", "comprimidos", "cp", "solucao", "suspensao",
+  "pomada", "creme", "po", "liofilizado", "ev", "iv", "im", "vo", "sc",
+]);
+
+/**
+ * Chave do antimicrobiano pelo NOME: componentes separados por "+" ou "/",
+ * cada um com as palavras de farmaco (sem dose, forma ou letras soltas),
+ * em ordem alfabetica. "Piperacilina + Tazobactam" = "Piperacilina/Tazobactam";
+ * "Ampicilina" != "Ampicilina + Sulbactam"; "Polimixina B" = "Polimixina".
+ */
+export function chaveAntimicrobiano(nome: unknown): string {
+  const s = String(nome ?? "")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/\([^)]*\)/g, " ");
+  const comps = s.split(/[+/]/).map((c) =>
+    c.replace(/[^a-z\s]/g, " ").split(/\s+/)
+      .filter((w) => w.length >= 3 && !NAO_FARMACO.has(w))
+      .join(" "),
+  ).filter(Boolean);
+  return [...new Set(comps)].sort().join("+");
+}
+
+// ── Curso em andamento (continuidade) ──────────────────────────────────────
+
+export interface CursoAtb {
+  chave: string;
+  nome: string;
+  inicio: string;
+  duracao: string;
+  sitio: string;
+  /** Ultimo momento em que o ATB estava em uso (agora, se ativo). */
+  vistoEm: Date;
+  ativo: boolean;
+}
+
+interface ItemAtb {
+  name?: unknown; category?: unknown; status?: unknown;
+  atbStartDate?: unknown; atbPlannedDays?: unknown; atbInfectionSite?: unknown;
+  suspendedAt?: unknown;
+}
+
+const dataValida = (v: unknown): Date | null => {
+  if (typeof v !== "string" && !(v instanceof Date)) return null;
+  const d = new Date(v as string);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * Momento da suspensao. A tela grava "dd/MM HH:mm" (hora de Fortaleza, sem
+ * ano); aceita tambem ISO. O ano e o que deixa a data no passado em relacao
+ * a `ref` (a prescricao onde o item aparece).
+ */
+export function momentoSuspensao(v: unknown, ref: Date): Date | null {
+  const s = String(v ?? "").trim();
+  const m = /^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})$/.exec(s);
+  if (m) {
+    const [dia, mes, h, min] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31 || h > 23 || min > 59) return null;
+    const ano = fortalezaParts(ref).year;
+    let d = fortalezaLocal(ano, mes, dia, h, min);
+    if (d.getTime() > ref.getTime() + DIA_MS) d = fortalezaLocal(ano - 1, mes, dia, h, min);
+    return d;
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return dataValida(s);
+  return null;
+}
+
+/**
+ * Cursos de antimicrobiano em andamento na internacao, um por farmaco
+ * (o visto mais recentemente).
+ *  - `atuais`: itens da prescricao aberta na tela (ativo = em uso agora;
+ *    suspenso = visto em suspendedAt).
+ *  - `anteriores`: prescricoes gravadas, qualquer ordem. Na mais recente, item
+ *    ativo conta como em uso agora (segue vigente ate ser substituida); nas
+ *    demais, ate a criacao da prescricao seguinte.
+ * So entra o que foi visto ha ate 48h e tem data de inicio valida.
+ */
+export function cursosAtbEmAndamento(
+  atuais: unknown[],
+  anteriores: Array<{ criadoEm: string | Date; itens: unknown }>,
+  agora: Date = new Date(),
+): CursoAtb[] {
+  const limite = agora.getTime() - JANELA_CONTINUIDADE_H * 3_600_000;
+  const melhores = new Map<string, CursoAtb>();
+  const considerar = (raw: unknown, vistoAtivo: Date) => {
+    const it = (raw ?? {}) as ItemAtb;
+    if (it.category !== "antimicrobial") return;
+    const inicio = String(it.atbStartDate ?? "").trim();
+    if (diaAbsoluto(inicio) === null) return;
+    const chave = chaveAntimicrobiano(it.name);
+    if (!chave) return;
+    const status = String(it.status ?? "active");
+    if (status !== "active" && status !== "suspended") return;
+    const ativo = status === "active";
+    const suspensoEm = ativo ? null : momentoSuspensao(it.suspendedAt, vistoAtivo);
+    const vistoEm = suspensoEm && suspensoEm.getTime() < vistoAtivo.getTime() ? suspensoEm : vistoAtivo;
+    if (vistoEm.getTime() < limite) return;
+    const atual = melhores.get(chave);
+    // Empate: vence o processado depois (prescricao mais nova; a tela por ultimo).
+    if (atual && atual.vistoEm.getTime() > vistoEm.getTime()) return;
+    melhores.set(chave, {
+      chave, nome: String(it.name ?? ""), inicio,
+      duracao: String(it.atbPlannedDays ?? "").trim(),
+      sitio: String(it.atbInfectionSite ?? "").trim(),
+      vistoEm, ativo,
+    });
+  };
+
+  const ordenadas = anteriores
+    .map((p) => ({ em: dataValida(p.criadoEm), itens: Array.isArray(p.itens) ? p.itens : [] }))
+    .filter((p): p is { em: Date; itens: unknown[] } => !!p.em)
+    .sort((a, b) => b.em.getTime() - a.em.getTime());
+  for (let idx = ordenadas.length - 1; idx >= 0; idx--) {
+    const ateQuando = idx === 0 ? agora : ordenadas[idx - 1].em;
+    for (const raw of ordenadas[idx].itens) considerar(raw, ateQuando);
+  }
+  for (const raw of Array.isArray(atuais) ? atuais : []) considerar(raw, agora);
+  return [...melhores.values()];
+}
+
+/** Curso em andamento do mesmo antimicrobiano (pelo nome), ou null. */
+export function cursoDoAntimicrobiano(cursos: CursoAtb[], nome: unknown): CursoAtb | null {
+  const chave = chaveAntimicrobiano(nome);
+  if (!chave) return null;
+  return cursos.find((c) => c.chave === chave) ?? null;
+}
+
+// ── Entrada da Guia ATM ─────────────────────────────────────────────────────
+
+export interface EntradaContinuidade {
+  medication: string;
+  startDate: string;
+  plannedDuration: string;
+  infectionSite: string;
+  /** Inicio herdado de um curso em andamento (banner "Continuacao"). */
+  cursoContinuado?: string;
+  /** O medico decidiu o inicio (novo curso D1 ou data digitada): nao automatizar. */
+  inicioDecidido?: boolean;
+}
+
+/**
+ * Aplica a continuidade a uma entrada da guia. Sem decisao manual do medico:
+ *  - farmaco com curso em andamento -> herda inicio (e duracao/sitio vazios);
+ *  - trocou para farmaco sem curso apos ter herdado -> volta a hoje (D1).
+ * Retorna a mesma referencia quando nada muda.
+ */
+export function aplicarContinuidade<T extends EntradaContinuidade>(e: T, cursos: CursoAtb[], hoje: string): T {
+  if (e.inicioDecidido) return e;
+  const c = cursoDoAntimicrobiano(cursos, e.medication);
+  if (c) {
+    if (e.cursoContinuado === c.inicio && e.startDate === c.inicio) return e;
+    return {
+      ...e,
+      startDate: c.inicio,
+      plannedDuration: e.plannedDuration || c.duracao,
+      infectionSite: e.infectionSite || c.sitio,
+      cursoContinuado: c.inicio,
+    };
+  }
+  if (e.cursoContinuado) {
+    return { ...e, startDate: hoje, cursoContinuado: undefined };
+  }
+  return e;
+}
+
+// ── Evolucao: "Antibioticos em curso" a partir da prescricao ────────────────
+
+interface ItemPrescrito extends ItemAtb {
+  dose?: unknown; doseValue?: unknown; doseUnit?: unknown;
+  posology?: unknown; route?: unknown;
+}
+
+const txt = (v: unknown) => String(v ?? "").trim();
+
+/**
+ * Uma linha por antimicrobiano ATIVO da prescricao, com o D calculado na data
+ * de referencia: "Meropenem 1g 8/8h EV (D5/7, inicio 10/12/2026, termino 16/12/2026)".
+ * Substitui o "(D3)" digitado a mao, que envelhecia a cada evolucao duplicada.
+ */
+export function linhasAntibioticosEmCurso(itens: unknown, ref?: Date | string): string[] {
+  if (!Array.isArray(itens)) return [];
+  const linhas: string[] = [];
+  for (const raw of itens) {
+    const it = (raw ?? {}) as ItemPrescrito;
+    if (it.category !== "antimicrobial") continue;
+    if (txt(it.status || "active") !== "active") continue;
+    const nome = txt(it.name);
+    if (!nome) continue;
+    const total = [txt(it.doseValue), txt(it.doseUnit)].filter(Boolean).join(" ");
+    const dose = txt(it.doseValue) ? total : txt(it.dose);
+    const desc = [nome, dose, txt(it.posology), txt(it.route)].filter((p) => p && p !== "-").join(" ");
+    const inicio = txt(it.atbStartDate);
+    const extra: string[] = [];
+    const rot = rotuloDia(inicio, it.atbPlannedDays, ref);
+    if (rot) extra.push(rot);
+    if (dataBR(inicio)) extra.push(`início ${dataBR(inicio)}`);
+    const fim = dataTermino(inicio, it.atbPlannedDays);
+    if (fim) extra.push(`término ${dataBR(fim)}`);
+    if (!extra.length) extra.push("início não registrado");
+    linhas.push(`${desc} (${extra.join(", ")})`);
+  }
+  return linhas;
+}

@@ -282,7 +282,7 @@ function buildLine2(it: ExtraPrintItem): string {
   // impresso principal já mostrava; o anexo extra NÃO (um ATB avulso perdia
   // o D-dia e o sítio no papel). Unificado 21/07/2026.
   if (it.category === 'antimicrobial') {
-    buildAtbLineParts(it).forEach((p) => parts.push(escape(p)));
+    buildAtbLineParts(it, { usarValidacao: true }).forEach((p) => parts.push(escape(p)));
   }
 
   if (!parts.length) return '';

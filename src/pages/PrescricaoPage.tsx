@@ -366,6 +366,7 @@ import {
 import { computeUnitsFromDose, splitDose } from "@/lib/doseToUnits";
 import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
+import { dataCivil as dataCivilAtb, diaDeTerapia, duracaoDias as duracaoDiasAtb } from "@/lib/atbCurso";
 import { NUTRITION_STRUCTURED_KEYS } from "@/components/NutritionWizard";
 import { ENTERAL_ROUTE_VALUES, SUPPLEMENT_ROUTE_OPTIONS, normalizeEnteralRoute } from "@/lib/enteralRoutes";
 import { readNutritionPlan, type NutritionPlan } from "@/lib/nutritionPlan";
@@ -5017,9 +5018,7 @@ const PrescricaoPage = () => {
   useEffect(() => {
     if (!patient?.name?.trim()) return;
     if (!items?.length) return;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const dayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const dayKey = dataCivilAtb(new Date());
     const sessionKey = `atb-end-notice::${patient.name.trim()}::${dayKey}`;
     if (atbEndNoticeShownRef.current.has(sessionKey)) return;
     try {
@@ -5033,12 +5032,11 @@ const PrescricaoPage = () => {
       if (it.category !== 'antimicrobial') continue;
       if (it.status && it.status !== 'active') continue;
       if (!it.atbStartDate) continue;
-      const total = parseInt(it.atbPlannedDays || '', 10);
-      if (!Number.isFinite(total) || total <= 0) continue;
-      const start = new Date(it.atbStartDate + 'T00:00:00');
-      if (isNaN(start.getTime())) continue;
-      start.setHours(0, 0, 0, 0);
-      const dayN = Math.floor((today.getTime() - start.getTime()) / 86400000) + 1;
+      // Fonte única (atbCurso): D em data civil de Fortaleza, mesma conta da tela e do impresso.
+      const total = duracaoDiasAtb(it.atbPlannedDays);
+      if (!total) continue;
+      const dayN = diaDeTerapia(it.atbStartDate, dayKey);
+      if (dayN === null) continue;
       if (dayN === total) {
         ending.push({ name: it.name, startDate: it.atbStartDate, dayN, total });
       }
@@ -7144,7 +7142,7 @@ const PrescricaoPage = () => {
         }
       }
 
-      base.atbStartDate = entry.startDate || format(new Date(), 'yyyy-MM-dd');
+      base.atbStartDate = entry.startDate || dataCivilAtb(new Date());
       base.atbPlannedDays = entry.plannedDuration || '';
       base.atbInfectionSite = entry.infectionSite || '';
       // Justificativa e cultura: o medico ja preenchia na Guia ATM e o dado
@@ -7226,7 +7224,7 @@ const PrescricaoPage = () => {
     setItems(prev => [...prev, ...newItems]);
     setPendingAntimicrobialMed(null);
     // Pop-up didático: D1 exige impressão da Guia ATM em 2 vias junto com a prescrição
-    const today = format(new Date(), 'yyyy-MM-dd');
+    const today = dataCivilAtb(new Date());
     const d1Items = newItems.filter(it => (it.atbStartDate || today) === today);
     setAtbAttachNotice({
       open: true,
@@ -12622,7 +12620,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                 {item.category === 'antimicrobial' && (item.atbInfectionSite || item.atbStartDate) && (
                   <div style={{ fontSize: '6.5pt', color: '#5b21b6', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #7c3aed', fontWeight: 600, backgroundColor: '#faf5ff', padding: '2px 6px 2px 8px', borderRadius: '0 2px 2px 0' }}>
                     <span style={{ fontSize: '5.5pt', fontWeight: 800, color: '#fff', backgroundColor: '#7c3aed', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>ATB</span>
-                    {buildAtbLineParts(item).join(' · ')}
+                    {buildAtbLineParts(item, { usarValidacao: true }).join(' · ')}
                   </div>
                 )}
 
