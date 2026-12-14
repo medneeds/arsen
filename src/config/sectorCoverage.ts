@@ -187,12 +187,37 @@ export function resolveSectorCode(value: string | null | undefined): string | un
   const alvoDash = alvo.replace(/[\u2014\u2013]/g, "-").replace(/\s+/g, " ").trim();
   if (SECTOR_NAME_ALIASES[alvoDash]) return SECTOR_NAME_ALIASES[alvoDash];
 
-  for (const [code, label] of Object.entries(SECTOR_DISPLAY)) {
-    if (norm(label) === alvo) return code;
+  const porNome = (t: string): string | undefined => {
+    if (BY_CODE.has(t)) return t;
+    if (SECTOR_NAME_ALIASES[t]) return SECTOR_NAME_ALIASES[t];
+    for (const [code, label] of Object.entries(SECTOR_DISPLAY)) {
+      if (norm(label) === t) return code;
+    }
+    for (const [dep, code] of Object.entries(DEPARTMENT_TO_SECTOR)) {
+      if (norm(dep) === t) return code;
+    }
+    return undefined;
+  };
+
+  const exato = porNome(alvo);
+  if (exato) return exato;
+
+  // Variantes de grafia do nome cadastrado no banco. So entram quando o nome
+  // exato NAO resolveu, entao nada que ja resolvia muda. Sem isso o setor some
+  // em silencio da lista de destinos da transferencia interna (o filtro descarta
+  // quem nao tem codigo) — foi o caso da UCI 1 (e antes da UCC).
+  //   "UCI 01" / "UCI I" / "UTI-02"            -> "uci 1" / "uti 2"
+  //   "UCI 1 - Unidade de Cuidados ..."        -> "uci 1"
+  //   "UCC (UNIDADE DE CUIDADOS CLINICOS)"     -> "ucc"
+  // So para as siglas UTI/UCI/UCC: cortar descricao de QUALQUER nome poderia
+  // fazer um setor distinto (ex.: "UTI 1 - Pediatrica") virar outro e fundir
+  // leitos no mapa (a "grade fantasma" de bedBelongsToSector).
+  const m = alvoDash.match(/^(uti|uci)\s*-?\s*(0*([1-9])|(ii|i))(\s*-\s+.*|\s*\(.*\))?$/);
+  if (m) {
+    const num = m[3] ?? (m[4] === "ii" ? "2" : "1");
+    return porNome(`${m[1]} ${num}`);
   }
-  for (const [dep, code] of Object.entries(DEPARTMENT_TO_SECTOR)) {
-    if (norm(dep) === alvo) return code;
-  }
+  if (/^ucc(\s*-\s+.*|\s*\(.*\))$/.test(alvoDash)) return porNome("ucc");
   return undefined;
 }
 
