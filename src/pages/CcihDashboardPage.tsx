@@ -31,6 +31,28 @@ import ExamResultInput, { ResultFile } from "@/components/ExamResultInput";
 // MIGRAÇÃO: resolveActiveEncounterId removido — resultados_cultura chaveia por
 // internacao_id (a internação já é o "encounter").
 import { formatAge } from "@/lib/patientAge";
+import { dataBR, dataTermino, rotuloDia } from "@/lib/atbCurso";
+
+// Antes: so uma lista de ~45 nomes (antimicrobiano fora dela sumia do painel).
+// Agora a categoria do item decide; a lista de nomes continua como reserva
+// (item livre ou legado gravado em outra categoria nao some da CCIH).
+const ANTIMICROBIANO_NOMES = [
+  "antibiótico", "antimicrobiano", "amoxicilina", "ampicilina", "azitromicina",
+  "ceftriaxona", "cefazolina", "cefepima", "ceftazidima", "ciprofloxacino",
+  "clindamicina", "gentamicina", "amicacina", "levofloxacino", "meropenem",
+  "imipenem", "ertapenem", "metronidazol", "oxacilina", "penicilina",
+  "piperacilina", "tazobactam", "polimixina", "vancomicina", "teicoplanina",
+  "linezolida", "daptomicina", "sulfametoxazol", "trimetoprima",
+  "cefuroxima", "cefalexina", "doxiciclina", "claritromicina",
+  "fluconazol", "anfotericina", "micafungina", "anidulafungina", "caspofungina",
+  "aciclovir", "oseltamivir", "colistina", "tigeciclina", "rifampicina",
+];
+function ehAntimicrobianoCcih(item: any): boolean {
+  if (!item) return false;
+  if (item.category === "antimicrobial") return true;
+  const name = (item.name || item.medication || "").toString().toLowerCase();
+  return ANTIMICROBIANO_NOMES.some((kw) => name.includes(kw));
+}
 
 const SECTORS = ["red", "yellow", "blue", "outside", "ucc"] as const;
 
@@ -343,24 +365,11 @@ const CcihDashboardPage = () => {
       setDetailLabExams(labExams as CultureExamRequest[]);
       setDetailImagingExams(imagingExams as CultureExamRequest[]);
 
-      // Filter prescriptions that contain antibiotic items
-      const antibioticKeywords = [
-        "antibiótico", "antimicrobiano", "amoxicilina", "ampicilina", "azitromicina",
-        "ceftriaxona", "cefazolina", "cefepima", "ceftazidima", "ciprofloxacino",
-        "clindamicina", "gentamicina", "amicacina", "levofloxacino", "meropenem",
-        "imipenem", "ertapenem", "metronidazol", "oxacilina", "penicilina",
-        "piperacilina", "tazobactam", "polimixina", "vancomicina", "teicoplanina",
-        "linezolida", "daptomicina", "sulfametoxazol", "trimetoprima",
-        "cefuroxima", "cefalexina", "doxiciclina", "claritromicina",
-        "fluconazol", "anfotericina", "micafungina", "anidulafungina", "caspofungina",
-        "aciclovir", "oseltamivir", "colistina", "tigeciclina", "rifampicina",
-      ];
+      // Prescricoes com antimicrobiano: pela categoria do item (fonte da
+      // prescricao), com a lista de nomes so como reserva para itens legados.
       const abxPrescriptions = prescRows.filter((rx: any) => {
         const items = Array.isArray(rx.items) ? rx.items : [];
-        return items.some((item: any) => {
-          const name = (item.name || item.medication || "").toString().toLowerCase();
-          return antibioticKeywords.some(kw => name.includes(kw));
-        });
+        return items.some(ehAntimicrobianoCcih);
       });
       setDetailPrescriptions(abxPrescriptions as AntibioticPrescription[]);
     } catch (err) {
@@ -1125,20 +1134,7 @@ const CcihDashboardPage = () => {
                       <div className="space-y-2">
                         {detailPrescriptions.map(rx => {
                           const items = Array.isArray(rx.items) ? rx.items : [];
-                          const abxItems = items.filter((item: any) => {
-                            const name = (item.name || item.medication || "").toString().toLowerCase();
-                            return [
-                              "antibiótico", "antimicrobiano", "amoxicilina", "ampicilina", "azitromicina",
-                              "ceftriaxona", "cefazolina", "cefepima", "ceftazidima", "ciprofloxacino",
-                              "clindamicina", "gentamicina", "amicacina", "levofloxacino", "meropenem",
-                              "imipenem", "ertapenem", "metronidazol", "oxacilina", "penicilina",
-                              "piperacilina", "tazobactam", "polimixina", "vancomicina", "teicoplanina",
-                              "linezolida", "daptomicina", "sulfametoxazol", "trimetoprima",
-                              "cefuroxima", "cefalexina", "doxiciclina", "claritromicina",
-                              "fluconazol", "anfotericina", "micafungina", "anidulafungina", "caspofungina",
-                              "aciclovir", "oseltamivir", "colistina", "tigeciclina", "rifampicina",
-                            ].some(kw => name.includes(kw));
-                          });
+                          const abxItems = items.filter(ehAntimicrobianoCcih);
 
                           return (
                             <div key={rx.id} className="p-3 rounded-lg border bg-muted/20 space-y-2">
@@ -1153,13 +1149,15 @@ const CcihDashboardPage = () => {
                                 <Badge
                                   variant="outline"
                                   className={cn("text-xs",
-                                    rx.status === "active" ? "text-released-on-soft border-released-border" :
+                                    (rx.status === "active" || rx.status === "validated" || rx.status === "signed") ? "text-released-on-soft border-released-border" :
                                     rx.status === "draft" ? "text-warning-on-soft border-warning-border" :
                                     rx.status === "suspended" ? "text-critical-on-soft border-critical-border" :
                                     "text-muted-foreground"
                                   )}
                                 >
-                                  {rx.status === "active" ? "Ativa" :
+                                  {rx.status === "validated" ? "Validada" :
+                                   rx.status === "signed" ? "Assinada" :
+                                   rx.status === "active" ? "Ativa" :
                                    rx.status === "draft" ? "Rascunho" :
                                    rx.status === "suspended" ? "Suspensa" :
                                    rx.status === "completed" ? "Finalizada" : rx.status}
@@ -1173,8 +1171,20 @@ const CcihDashboardPage = () => {
                                       {item.name || item.medication}
                                     </span>
                                     {item.dose && <span className="text-muted-foreground">{item.dose}</span>}
+                                    {item.posology && item.posology !== '-' && <span className="text-muted-foreground">{item.posology}</span>}
                                     {item.route && <span className="text-muted-foreground">{item.route}</span>}
-                                    {item.frequency && <span className="text-muted-foreground">{item.frequency}</span>}
+                                    {(() => {
+                                      // D na data daquela prescricao (fonte unica atbCurso).
+                                      const rot = rotuloDia(item.atbStartDate, item.atbPlannedDays, new Date(rx.created_at));
+                                      const fim = dataTermino(item.atbStartDate, item.atbPlannedDays);
+                                      if (!rot && !fim) return <span className="text-muted-foreground italic">início não registrado</span>;
+                                      return (
+                                        <span className="text-foreground/80">
+                                          {rot}{fim ? ` · término ${dataBR(fim)}` : ''}
+                                        </span>
+                                      );
+                                    })()}
+                                    {item.status === 'suspended' && <Badge variant="outline" className="text-xs">Suspenso</Badge>}
                                   </div>
                                 ))}
                               </div>
