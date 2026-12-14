@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Plus, Trash2, Activity, FlaskConical, CalendarCheck, ShieldCheck } from "lucide-react";
+import { Plus, Trash2, Activity, FlaskConical, CalendarCheck, ShieldCheck, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,12 @@ import {
   makeDeviceInstanceId,
 } from "@/lib/devicesCatalog";
 import { calcDIH } from "@/lib/dihCalc";
+import { linhasAntibioticosEmCurso } from "@/lib/atbCurso";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const htmlVazio = (h: string) => !h.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
 
 interface DevicesCulturesSectionProps {
   devices: EvolutionDevice[];
@@ -61,6 +67,38 @@ export const DevicesCulturesSection: React.FC<DevicesCulturesSectionProps> = ({
 }) => {
   const admissionDateBR = parseAdmissionDateBR(admissionDate);
   const [cvcChecklistOpen, setCvcChecklistOpen] = useState(false);
+  const [atualizandoAtb, setAtualizandoAtb] = useState(false);
+  // "Antibioticos em curso" a partir da prescricao (fonte unica atbCurso):
+  // o "(D3)" digitado a mao envelhecia a cada evolucao duplicada.
+  const atualizarAntibioticosPelaPrescricao = async () => {
+    if (!patientId || !onAntibioticosChange) return;
+    setAtualizandoAtb(true);
+    try {
+      const { data, error } = await supabase
+        .from("prescricoes")
+        .select("itens")
+        .eq("internacao_id", patientId)
+        .neq("status", "draft")
+        .order("criado_em", { ascending: false })
+        .limit(1);
+      if (error) throw error;
+      const linhas = linhasAntibioticosEmCurso((data ?? [])[0]?.itens);
+      if (!linhas.length) {
+        toast.info("Nenhum antimicrobiano ativo na última prescrição validada.");
+        return;
+      }
+      if (!htmlVazio(antibioticosHtml)
+        && !window.confirm("Substituir o texto atual de \"Antibióticos em curso\" pelos antimicrobianos da prescrição?")) {
+        return;
+      }
+      onAntibioticosChange(linhas.map((l) => `<p>${escapeHtml(l)}</p>`).join(""));
+    } catch (err) {
+      console.error("[Evolucao] antibioticos da prescricao", err);
+      toast.error("Não foi possível ler a prescrição");
+    } finally {
+      setAtualizandoAtb(false);
+    }
+  };
   const customs = useMemo(() => devices.filter((d) => d.custom), [devices]);
   const catalogIndex = useMemo(() => {
     const m = new Map<string, EvolutionDevice>();
@@ -514,7 +552,23 @@ export const DevicesCulturesSection: React.FC<DevicesCulturesSectionProps> = ({
         </div>
         {onAntibioticosChange && (
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Antibióticos em curso</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-xs text-muted-foreground">Antibióticos em curso</Label>
+              {patientId && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 gap-1 px-2 text-xs"
+                  disabled={atualizandoAtb}
+                  onClick={atualizarAntibioticosPelaPrescricao}
+                  title="Preenche com os antimicrobianos ativos da última prescrição validada, com o dia de terapia de hoje"
+                >
+                  <RefreshCw className={cn("h-3 w-3", atualizandoAtb && "animate-spin")} />
+                  Atualizar pela prescrição
+                </Button>
+              )}
+            </div>
             <RichTextEditor
               value={antibioticosHtml}
               onChange={onAntibioticosChange}
