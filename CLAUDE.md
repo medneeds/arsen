@@ -7,12 +7,13 @@ Instruções permanentes para trabalho neste repositório.
 Arsen é o prontuário eletrônico do **Hospital Municipal Djalma Marques (Socorrão I)**, São Luís/MA. Está em **uso clínico real, à beira do leito**. Erro de software vira erro assistencial.
 
 - Product owner e diretor clínico: **Artur Batista**, médico. Ele aprova antes da execução.
-- Branch de trabalho: **`staging`** (é a que o Dokploy puxa para **`dev-hmdm.arsen.com.br`**, com **auto-deploy ligado**: todo push na `staging` publica na hora, sem barreira). A `main` está centenas de commits atrás — **não use a `main` como referência do estado atual**.
+- Branch de trabalho: **`staging`** (é a que o Dokploy puxa para **`dev-hmdm.arsen.com.br`**, com **auto-deploy ligado**: todo push na `staging` publica na hora, sem barreira).
+- **`main` = PRODUÇÃO** (`hmdm.arsen.com.br`, em uso no hospital), também com **auto-deploy ligado**: push na `main` publica na hora para o hospital. A `main` só avança por **fast-forward até um commit da `staging`**, validado e com aval do Artur para aquele push (ver "Promoção staging → main").
 - Outros desenvolvedores commitam na mesma branch. **Sempre `git fetch` antes de escrever.**
 
 ## Regras não negociáveis
 
-1. **Banco: leitura livre, escrita só com aval caso a caso.** O Supabase de teste da staging é self-hosted em `api.arsen.com.br`. Consultas de leitura você roda direto; qualquer escrita (DDL, DML, função, RLS, trigger, migration) só é executada depois do "pode rodar" do Artur para aquele comando específico. Ver seção "Banco de dados — o fluxo".
+1. **Banco: leitura livre, escrita só com aval caso a caso.** Vale para os dois bancos: o de teste da staging (`api.arsen.com.br`) e o de **produção** (`supabase.arsen.com.br`). Consultas de leitura você roda direto; qualquer escrita (DDL, DML, função, RLS, trigger, migration) só é executada depois do "pode rodar" do Artur para aquele comando específico. **Migration nunca é aplicada automaticamente.** Ver seção "Banco de dados — o fluxo".
 2. **Antes de propor qualquer mudança de banco** (tabela, coluna, RLS, trigger), pare e avise: o que muda, por quê, risco, reversibilidade. Espere aval.
 3. **Prefira solução sem banco.** Verifique se o modelo atual já suporta o que se quer antes de propor mudança estrutural.
 4. **Nunca commite nem dê push sem autorização explícita, caso a caso.**
@@ -114,7 +115,7 @@ Nada visual é verificável por você: interface, layout de impressão, comporta
 
 O Supabase de teste da staging é self-hosted em `api.arsen.com.br` (compose `supabase` no projeto "Arsen Dev" do Dokploy). É o mesmo banco que a aplicação da staging usa — confirmado nas variáveis do Dokploy (`VITE_SUPABASE_URL=https://api.arsen.com.br`).
 
-**Acesso direto (desde 18/11/2026).** Nas sessões do Claude Code no ambiente de nuvem "arsen", o SQL roda direto pelo endpoint `POST https://api.arsen.com.br/pg/query` (pg-meta via Kong), com a `service_role` nos headers `apikey` e `Authorization: Bearer`. Conecta como `supabase_admin` — acesso total, ignora RLS. **A chave nunca vai para arquivo, commit ou repositório.** Ela não está salva no ambiente: se a sessão não a tiver, peça ao Artur.
+**Acesso direto (desde 18/11/2026).** Nas sessões do Claude Code no ambiente de nuvem "arsen", o SQL roda direto pelo endpoint `POST https://api.arsen.com.br/pg/query` (pg-meta via Kong), com a `service_role` no header `apikey` (basta ele: a rota `/pg/` do Kong autentica por key-auth). Conecta como `supabase_admin` — acesso total, ignora RLS. **A chave nunca vai para arquivo, commit ou repositório.** Ela fica salva como network secret do host `api.arsen.com.br` no ambiente "arsen" (header `apikey`, sem prefixo; o proxy injeta). Se responder 401, a salva não é a que o Kong aceita: a correta sai do container `supabase-arsen-dev-kong` (`echo $SUPABASE_SERVICE_KEY`). Nunca peça a chave no chat.
 
 O fluxo é este:
 
@@ -132,6 +133,25 @@ Regras para as consultas:
 
 **O `.env` versionado engana.** Ele aponta para `https://newsb.arsen.com.br`; o Dokploy sobrescreve com as variáveis da aplicação. A fonte da verdade sobre qual banco a staging usa são as variáveis no Dokploy.
 
+### Banco de PRODUÇÃO — `supabase.arsen.com.br`
+
+É um banco **separado** do de teste, com paciente real. É o que `hmdm.arsen.com.br` (branch `main`) usa.
+
+**Acesso (desde 14/12/2026).** No ambiente de nuvem "arsen", a `service_role` de produção está salva como network secret do host `supabase.arsen.com.br`, header `apikey`, sem prefixo: o proxy injeta, você não vê nem envia a chave. SQL por `POST https://supabase.arsen.com.br/pg/query` com body `{"query": "..."}`. Mesmo poder do banco de teste: `supabase_admin`, ignora RLS.
+
+Mesmo fluxo do banco de teste, com estes acréscimos:
+
+1. **Leitura livre** — pré-checagens, confirmações, diagnóstico. **Não traga dado de paciente para o chat além do necessário** (prefira contagens, setor, leito; nunca nome, CPF ou prontuário sem necessidade).
+2. **Escrita só com o "pode rodar" do Artur para aquele comando**, sempre no padrão:
+   - pré-checagem de leitura (o objeto já existe? as dependências existem?);
+   - o comando em `BEGIN; ... COMMIT;`, com `CREATE` **sem** `OR REPLACE` (se mexer em função existente, leia antes `pg_get_functiondef` **do banco de produção**);
+   - confirmação por leitura depois;
+   - bloco de desfazer escrito antes de executar.
+3. **Migration do git não vale para produção até ser aplicada e confirmada lá.** Commit que depende de tabela, coluna, função ou valor de enum novo só vai para a `main` depois disso — senão a tela quebra em produção (ex.: `select` pedindo coluna inexistente derruba o mapa de leitos inteiro).
+4. Se o endpoint responder 401, a chave salva não é a que o Kong aceita: peça ao Artur para conferir (a correta sai do container `supabase-arsen-kong`, `echo $SUPABASE_SERVICE_KEY`). Nunca peça a chave no chat.
+
+**Chaves vencem em 09/01/2027.** A anon key do app e a `service_role` de produção em uso têm `exp` em 09/01/2027 e o `JWT_SECRET` foi exposto em conversa. A troca (segredo novo + chaves de longa duração + atualizar Dokploy, frontend e o network secret do ambiente) está pendente e tem prazo.
+
 ## Dokploy
 
 Painel em `https://painel-hmdm.arsen.com.br`. Nas sessões no ambiente "arsen", o token de API é injetado pelo proxy (header `x-api-key`) — você não o vê nem o envia. Use a API REST (`/api/project.all`, `/api/application.one?applicationId=...`) ou `npx @dokploy/cli` (sem instalar no projeto).
@@ -145,6 +165,28 @@ O token enxerga um projeto, **"Arsen Dev"**:
 
 - **Leitura livre:** status, deployments, logs de build e runtime, configuração, nomes de variáveis. Não imprima valores de variáveis secretas.
 - **Ação só com aval caso a caso:** deploy, redeploy, restart, stop, mudança de variável, exclusão — da aplicação **e** do compose do Supabase.
+- **O webhook do GitHub já falhou:** push na `staging` que não gerou deploy no `dev-hmdm` em ~3 min. Confira em `/api/deployment.all?applicationId=iBMdmmmWfnAMtLUlhYOHN` e peça aval para o deploy manual (`POST /api/application.deploy`).
+
+### Dokploy de PRODUÇÃO — `https://dokploy.arsen.com.br`
+
+Token próprio, também injetado pelo proxy no ambiente "arsen" (header `x-api-key`). Projeto **"Arsen"**, ambiente `production`:
+
+| Serviço | Tipo | Detalhe |
+|---|---|---|
+| Arsen | aplicação | id `MVxeIRlf-jaCKCZahcc6G`, branch `main`, auto-deploy, domínios `hmdm.arsen.com.br`, `arsen.com.br`, `www.arsen.com.br` |
+| site | aplicação | site institucional |
+| supabase | compose (raw) | id `Ph_kk0OWuPh0he-4uqRWb`, o Supabase de `supabase.arsen.com.br` |
+
+Mesmas regras: leitura livre, qualquer ação só com aval caso a caso.
+
+**Armadilha no compose `supabase` de produção.** O `.env` **salvo** no Dokploy pode não ser o que os containers estão rodando (em 14/12/2026 o salvo tinha as chaves de demonstração do Supabase e os containers, as chaves reais). **Deploy, Rebuild ou Fresh Volumes nesse compose** recriam os containers com o `.env` salvo — o app do hospital cai, e Fresh Volumes pode apagar o banco. Antes de qualquer ação ali, compare (só os 4 últimos caracteres) `ANON_KEY`/`SERVICE_ROLE_KEY` salvos com os do container `supabase-arsen-kong` (`/api/docker.getConfig`).
+
+### Promoção staging → main
+
+- Sempre **fast-forward** da `main` até um commit da `staging` (`git push origin <hash>:main`), nunca cherry-pick, merge ou force.
+- Antes: commits em `origin/main..origin/staging`; migration/objeto de banco novo resolvido em produção (ver acima); no commit alvo, typecheck sem erro novo, `npm run test`, `vite build` e ESLint sem aumento; o commit já rodando no `dev-hmdm`.
+- Push só com aval do Artur para aquele push. Depois, acompanhe o deploy de produção até `done`.
+- **Checagem diária automática:** tarefa agendada "Checagem diaria staging para main", 18:59 (São Luís), que roda esse roteiro e pede aprovação por botão. Migration nunca é aplicada sem o botão do Artur.
 
 **Antes de propor qualquer migration**, verifique se o modelo de dados atual já resolve o problema. Solução na camada de apresentação ou lógica é sempre preferível a mudança estrutural.
 
