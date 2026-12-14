@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { aplicarContinuidade, cursoDoAntimicrobiano, dataBR, dataCivil, dataTermino, diaDeTerapia, duracaoDias, type CursoAtb } from "@/lib/atbCurso";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -34,6 +35,10 @@ import { isSemAlergia } from "@/lib/allergyStatus";
 
 interface AntimicrobialEntry {
   id: string;
+  /** Continuidade (atbCurso.ts): inicio herdado de curso em andamento. */
+  cursoContinuado?: string;
+  /** Medico decidiu o inicio (novo curso D1 ou data digitada). */
+  inicioDecidido?: boolean;
   medication: string;
   presentation: string;
   // === FASE 1: dose estruturada (valor + unidade) ===
@@ -148,15 +153,17 @@ interface Props {
   }>) => void;
   mode?: 'review' | 'prescribe';
   patientId?: string;
+  /**
+   * Cursos de ATB em andamento na internacao (ativos ou vistos ha ate 48h).
+   * Represcrever o mesmo farmaco herda o inicio original em vez de D1.
+   */
+  cursosEmAndamento?: CursoAtb[];
 }
 
+// Fonte unica (atbCurso, 14/12/2026): termino = ultimo dia (inicio + N - 1).
 function computeEndDate(startDate: string, days: string): string | null {
-  const n = parseInt(days, 10);
-  if (!startDate || !Number.isFinite(n) || n <= 0) return null;
-  const d = new Date(startDate + "T00:00:00");
-  if (isNaN(d.getTime())) return null;
-  d.setDate(d.getDate() + n - 1);
-  return format(d, "dd/MM/yyyy");
+  const fim = dataTermino(startDate, days);
+  return fim ? dataBR(fim) : null;
 }
 
 const INFECTION_SITES = [
@@ -235,7 +242,7 @@ function createEmptyEntry(
     route: item ? (isMed ? (item as MedicationEntry).defaultRoute : (item as PrescriptionItem).route) : "",
     posology: item ? (isMed ? (item as MedicationEntry).defaultPosology : (item as PrescriptionItem).posology) : "",
     unit: opts?.defaultUnit ?? "",
-    startDate: format(new Date(), "yyyy-MM-dd"),
+    startDate: dataCivil(new Date()),
     plannedDuration: "",
     justification: "",
     infectionSite: "",
@@ -315,7 +322,7 @@ function AntimicrobialCombobox({
 export function AntimicrobialGuideDialog({
   open, onOpenChange, patient, antimicrobialItems = [],
   doctorName: doctorNameProp = "", doctorCrm: doctorCrmProp = "", hospitalName = "",
-  onConfirm, mode = 'review', patientId,
+  onConfirm, mode = 'review', patientId, cursosEmAndamento,
 }: Props) {
   const currentDoctor = useCurrentDoctor();
   // Sincroniza com o usuário logado quando a prescrição não estiver assinada digitalmente
@@ -510,13 +517,55 @@ export function AntimicrobialGuideDialog({
     }
   }, [open, patientId]);
 
+  const cursos = useMemo(() => cursosEmAndamento ?? [], [cursosEmAndamento]);
+  const continuar = useCallback(
+    (e: AntimicrobialEntry) => aplicarContinuidade(e, cursos, dataCivil(new Date())),
+    [cursos],
+  );
+
+  // Continuidade: os cursos chegam de forma assincrona (historico do banco) e
+  // as entradas podem nascer antes. Reaplica sempre que a lista muda; entradas
+  // com decisao do medico (inicioDecidido) nao sao tocadas.
+  useEffect(() => {
+    if (!open) return;
+    setEntries(prev => {
+      let mudou = false;
+      const next = prev.map(e => { const n = continuar(e); if (n !== e) mudou = true; return n; });
+      return mudou ? next : prev;
+    });
+  }, [open, continuar]);
+
   const updateEntry = (id: string, field: keyof AntimicrobialEntry, value: string) => {
-    setEntries(prev => prev.map(e => e.id === id ? { ...e, [field]: value } : e));
+    setEntries(prev => prev.map(e => {
+      if (e.id !== id) return e;
+      // Data digitada pelo medico e decisao dele: a continuidade nao a sobrescreve.
+      if (field === 'startDate') return { ...e, startDate: value, inicioDecidido: true, cursoContinuado: undefined };
+      const next = { ...e, [field]: value };
+      return field === 'medication' ? continuar(next) : next;
+    }));
+  };
+
+  /**
+   * Decisao explicita do medico sobre o inicio:
+   *  - novo curso: inicio hoje (D1), sem continuidade automatica;
+   *  - continuar: devolve a entrada a continuidade (herda o inicio do curso).
+   */
+  const decidirInicio = (id: string, acao: 'novo' | 'continuar') => {
+    setEntries(prev => prev.map(e => {
+      if (e.id !== id) return e;
+      if (acao === 'novo') {
+        return { ...e, startDate: dataCivil(new Date()), cursoContinuado: undefined, inicioDecidido: true };
+      }
+      return continuar({ ...e, inicioDecidido: false, cursoContinuado: undefined });
+    }));
   };
 
   const updateEntryFromMed = (id: string, med: MedicationEntry) => {
-    setEntries(prev => prev.map(e => {
-      if (e.id !== id) return e;
+    setEntries(prev => prev.map(e => (e.id === id ? continuar(entryFromMed(e, med)) : e)));
+  };
+
+  const entryFromMed = (e: AntimicrobialEntry, med: MedicationEntry): AntimicrobialEntry => {
+    {
       const newDose = med.defaultDose || e.dose;
       const parsed = parseDoseLegacy(newDose);
       const updated: AntimicrobialEntry = {
@@ -546,7 +595,7 @@ export function AntimicrobialGuideDialog({
         }, med.name);
       }
       return updated;
-    }));
+    }
   };
 
   /**
@@ -1013,6 +1062,46 @@ export function AntimicrobialGuideDialog({
                       </Select>
                     </div>
                   </div>
+                  {(() => {
+                    // Continuidade do curso (atbCurso.ts, janela de 48h).
+                    const curso = cursoDoAntimicrobiano(cursos, entry.medication);
+                    if (entry.cursoContinuado) {
+                      const dia = diaDeTerapia(entry.cursoContinuado);
+                      const prevista = duracaoDias(curso?.duracao);
+                      const passou = !!(prevista && dia && dia > prevista);
+                      return (
+                        <div className={cn(
+                          "mt-2 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs",
+                          passou ? "border-warning-border bg-warning-soft/40" : "border-primary/30 bg-primary/5",
+                        )}>
+                          <span className={cn("font-medium", !passou && "text-primary")}>
+                            Continuação do curso iniciado em {dataBR(entry.cursoContinuado)}{dia && dia > 0 ? ` (hoje D${dia})` : ''}.
+                          </span>
+                          <span className="text-muted-foreground">
+                            {passou
+                              ? `O curso anterior já passou da duração prevista (${prevista} dias). Se é um novo tratamento, inicie novo curso.`
+                              : 'Ajuste de dose ou reescrita não reinicia a contagem.'}
+                          </span>
+                          <Button type="button" variant="outline" size="sm" className="ml-auto h-6 text-xs" onClick={() => decidirInicio(entry.id, 'novo')}>
+                            Iniciar novo curso (D1)
+                          </Button>
+                        </div>
+                      );
+                    }
+                    if (curso && entry.inicioDecidido && entry.startDate !== curso.inicio) {
+                      return (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-warning-border bg-warning-soft/40 px-3 py-2 text-xs">
+                          <span>
+                            {curso.ativo ? 'Há um curso deste antimicrobiano em andamento' : 'Este antimicrobiano esteve em uso nas últimas 48h'}, iniciado em <strong>{dataBR(curso.inicio)}</strong>.
+                          </span>
+                          <Button type="button" variant="outline" size="sm" className="ml-auto h-6 text-xs" onClick={() => decidirInicio(entry.id, 'continuar')}>
+                            Continuar curso
+                          </Button>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
 
 
 

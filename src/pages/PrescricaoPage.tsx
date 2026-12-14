@@ -366,7 +366,7 @@ import {
 import { computeUnitsFromDose, splitDose } from "@/lib/doseToUnits";
 import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
-import { dataCivil as dataCivilAtb, diaDeTerapia, duracaoDias as duracaoDiasAtb } from "@/lib/atbCurso";
+import { cursosAtbEmAndamento, dataCivil as dataCivilAtb, diaDeTerapia, duracaoDias as duracaoDiasAtb } from "@/lib/atbCurso";
 import { NUTRITION_STRUCTURED_KEYS } from "@/components/NutritionWizard";
 import { ENTERAL_ROUTE_VALUES, SUPPLEMENT_ROUTE_OPTIONS, normalizeEnteralRoute } from "@/lib/enteralRoutes";
 import { readNutritionPlan, type NutritionPlan } from "@/lib/nutritionPlan";
@@ -5090,6 +5090,11 @@ const PrescricaoPage = () => {
 
   // Antimicrobial Guide & Psychotropic Form
   const [antimicrobialGuideOpen, setAntimicrobialGuideOpen] = useState(false);
+  // Continuidade do curso de ATB (14/12/2026): ao abrir a Guia ATM, busca as
+  // prescricoes gravadas da internacao nos ultimos 3 dias. Junto com os itens
+  // da tela, define os cursos em andamento (janela de 48h, atbCurso.ts) — a
+  // guia passa a herdar o inicio original em vez de reiniciar em D1.
+  const [atbPrescricoesRecentes, setAtbPrescricoesRecentes] = useState<Array<{ criadoEm: string; itens: unknown }>>([]);
   const [atmStatusOpen, setAtmStatusOpen] = useState(false);
   const [psychotropicFormOpen, setPsychotropicFormOpen] = useState(false);
   const [psychotropicFormMode, setPsychotropicFormMode] = useState<'edit' | 'print_direct'>('edit');
@@ -7069,6 +7074,38 @@ const PrescricaoPage = () => {
   };
 
   // Callback when antimicrobial guide is confirmed — add both guide entry data and the prescription item
+  useEffect(() => {
+    if (!antimicrobialGuideOpen) return;
+    const internacaoId = searchParams.get('patientId');
+    if (!internacaoId) { setAtbPrescricoesRecentes([]); return; }
+    let cancelado = false;
+    const desde = new Date(Date.now() - 72 * 3_600_000).toISOString();
+    supabase
+      .from('prescricoes')
+      .select('criado_em, itens, status')
+      .eq('internacao_id', internacaoId)
+      .neq('status', 'draft')
+      .gte('criado_em', desde)
+      .order('criado_em', { ascending: false })
+      .then(({ data, error }) => {
+        if (cancelado) return;
+        if (error) {
+          // Sem o historico, a guia ainda continua cursos presentes na tela.
+          console.warn('[Guia ATM] prescricoes recentes indisponiveis', error);
+          setAtbPrescricoesRecentes([]);
+          return;
+        }
+        setAtbPrescricoesRecentes(((data ?? []) as Array<{ criado_em: string; itens: unknown }>)
+          .map((r) => ({ criadoEm: r.criado_em, itens: r.itens })));
+      });
+    return () => { cancelado = true; };
+  }, [antimicrobialGuideOpen, searchParams]);
+
+  const cursosAtbEmCurso = useMemo(
+    () => (antimicrobialGuideOpen ? cursosAtbEmAndamento(items, atbPrescricoesRecentes) : []),
+    [antimicrobialGuideOpen, items, atbPrescricoesRecentes],
+  );
+
   const handleAntimicrobialConfirm = useCallback((confirmedEntries: Array<{
     medication: string; presentation?: string; dose: string; route: string; posology: string;
     startDate?: string; plannedDuration?: string; infectionSite?: string;
@@ -11273,6 +11310,7 @@ const PrescricaoPage = () => {
         doctorCrm={digitalSignature?.crm}
         hospitalName={currentHospital?.name}
         onConfirm={handleAntimicrobialConfirm}
+        cursosEmAndamento={cursosAtbEmCurso}
         mode={(pendingAntimicrobialMed || pendingAtbMode) ? 'prescribe' : 'review'}
         patientId={searchParams.get('patientId') || undefined}
       />
