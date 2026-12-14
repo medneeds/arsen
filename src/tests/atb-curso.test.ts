@@ -201,3 +201,14 @@ test("evolucao: linhas dos antibioticos ativos com D calculado", () => {
   ]);
   assert.deepStrictEqual(linhasAntibioticosEmCurso(null), []);
 });
+
+import { prorrogacaoPendente } from "../lib/atbCurso.ts";
+
+test("guia: curso continuado alem da duracao exige nova duracao", () => {
+  const base = { startDate: "2026-12-01", cursoContinuado: "2026-12-01" };
+  assert.strictEqual(prorrogacaoPendente({ ...base, plannedDuration: "10" }, "2026-12-14"), 14); // D14/10
+  assert.strictEqual(prorrogacaoPendente({ ...base, plannedDuration: "14" }, "2026-12-14"), null); // ultimo dia
+  assert.strictEqual(prorrogacaoPendente({ ...base, plannedDuration: "21" }, "2026-12-14"), null);
+  assert.strictEqual(prorrogacaoPendente({ ...base, plannedDuration: "" }, "2026-12-14"), null); // sem duracao
+  assert.strictEqual(prorrogacaoPendente({ ...base, cursoContinuado: undefined, plannedDuration: "10" }, "2026-12-14"), null); // curso novo
+});

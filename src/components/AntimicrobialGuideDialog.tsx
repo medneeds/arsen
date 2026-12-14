@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { aplicarContinuidade, cursoDoAntimicrobiano, dataBR, dataCivil, dataTermino, diaDeTerapia, duracaoDias, type CursoAtb } from "@/lib/atbCurso";
+import { aplicarContinuidade, cursoDoAntimicrobiano, dataBR, dataCivil, dataTermino, diaDeTerapia, duracaoDias, prorrogacaoPendente, type CursoAtb } from "@/lib/atbCurso";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -203,6 +203,10 @@ function getMissingFields(e: AntimicrobialEntry): string[] {
   if (!e.startDate?.trim()) missing.push(REQUIRED_LABELS.startDate);
   if (!e.infectionSite?.trim()) missing.push(REQUIRED_LABELS.infectionSite);
   if (!e.justification?.trim()) missing.push(REQUIRED_LABELS.justification);
+  // Curso continuado alem da duracao prevista = prorrogacao: exige nova duracao
+  // total, senao a guia copiaria a antiga e nasceria vencida (ex.: D14/10).
+  const diaHoje = prorrogacaoPendente(e);
+  if (diaHoje !== null) missing.push(`Nova duração (hoje D${diaHoje} — prorrogação)`);
   return missing;
 }
 
@@ -1037,8 +1041,24 @@ export function AntimicrobialGuideDialog({
                       <Input type="date" value={entry.startDate} onChange={e => updateEntry(entry.id, "startDate", e.target.value)} className="h-8 text-xs" />
                     </div>
                     <div>
-                      <Label className="text-xs">Duração Prevista (dias)</Label>
-                      <Input value={entry.plannedDuration} onChange={e => updateEntry(entry.id, "plannedDuration", e.target.value)} placeholder="Ex: 7" className="h-8 text-xs" />
+                      <Label className="text-xs">
+                        Duração Prevista (dias){prorrogacaoPendente(entry) !== null && <Req />}
+                      </Label>
+                      <Input
+                        value={entry.plannedDuration}
+                        onChange={e => updateEntry(entry.id, "plannedDuration", e.target.value)}
+                        placeholder="Ex: 7"
+                        className={cn("h-8 text-xs", prorrogacaoPendente(entry) !== null && "border-critical-border")}
+                      />
+                      {(() => {
+                        const diaHoje = prorrogacaoPendente(entry);
+                        if (diaHoje === null) return null;
+                        return (
+                          <div className="text-xs text-critical-on-soft mt-1">
+                            Prorrogação: hoje é D{diaHoje}. Informe a nova duração total (mínimo {diaHoje} dias).
+                          </div>
+                        );
+                      })()}
                       {(() => {
                         const end = computeEndDate(entry.startDate, entry.plannedDuration);
                         return end ? (
@@ -1067,8 +1087,9 @@ export function AntimicrobialGuideDialog({
                     const curso = cursoDoAntimicrobiano(cursos, entry.medication);
                     if (entry.cursoContinuado) {
                       const dia = diaDeTerapia(entry.cursoContinuado);
-                      const prevista = duracaoDias(curso?.duracao);
-                      const passou = !!(prevista && dia && dia > prevista);
+                      // Amarelo enquanto a prorrogacao nao tiver nova duracao.
+                      const prevista = duracaoDias(entry.plannedDuration);
+                      const passou = prorrogacaoPendente(entry) !== null;
                       return (
                         <div className={cn(
                           "mt-2 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs",
@@ -1079,7 +1100,7 @@ export function AntimicrobialGuideDialog({
                           </span>
                           <span className="text-muted-foreground">
                             {passou
-                              ? `O curso anterior já passou da duração prevista (${prevista} dias). Se é um novo tratamento, inicie novo curso.`
+                              ? `O curso já passou da duração prevista (${prevista} dias): para prorrogar, informe a nova duração total; se é um novo tratamento, inicie novo curso.`
                               : 'Ajuste de dose ou reescrita não reinicia a contagem.'}
                           </span>
                           <Button type="button" variant="outline" size="sm" className="ml-auto h-6 text-xs" onClick={() => decidirInicio(entry.id, 'novo')}>

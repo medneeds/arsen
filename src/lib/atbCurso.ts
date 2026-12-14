@@ -307,3 +307,19 @@ export function linhasAntibioticosEmCurso(itens: unknown, ref?: Date | string): 
   }
   return linhas;
 }
+
+/**
+ * Curso continuado que ja passou da duracao prevista: a reescrita e uma
+ * PRORROGACAO e exige nova duracao total (>= D de hoje). Retorna o D de hoje
+ * quando a duracao informada ainda nao cobre o dia atual; senao null.
+ */
+export function prorrogacaoPendente(
+  e: Pick<EntradaContinuidade, "startDate" | "plannedDuration" | "cursoContinuado">,
+  ref?: Date | string,
+): number | null {
+  if (!e.cursoContinuado) return null;
+  const dia = diaDeTerapia(e.startDate, ref);
+  const n = duracaoDias(e.plannedDuration);
+  if (dia === null || n === null) return null;
+  return dia > n ? dia : null;
+}
