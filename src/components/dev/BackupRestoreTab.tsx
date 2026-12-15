@@ -662,6 +662,18 @@ export function BackupRestoreTab() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
+      {/* Aviso (15/12/2026): as edge functions de backup dependem de objetos do
+          schema antigo (user_roles, backup_jobs, backup_audit, RPCs
+          get_public_tables_*, bucket de storage) que nao existem no banco atual.
+          Nenhum backup sai por esta tela; ela fica visivel so para diagnostico. */}
+      <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
+        <p className="font-semibold text-destructive">Backup por esta tela está inoperante</p>
+        <p className="mt-1 text-muted-foreground">
+          As funções de backup e restauração ainda usam tabelas do esquema antigo, que não existem
+          no banco atual. Não confie nesta tela como cópia de segurança: o backup do banco precisa
+          ser feito no servidor (pg_dump agendado) até esta função ser reconstruída.
+        </p>
+      </div>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold uppercase tracking-wider flex items-center gap-2">
