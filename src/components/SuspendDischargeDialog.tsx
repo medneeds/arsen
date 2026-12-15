@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertTriangle, Skull, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
+import { conferirEscritaSecundaria } from "@/lib/escritaSecundaria";
 import { PasswordConfirmDialog } from "@/components/PasswordConfirmDialog";
 
 interface Props {
@@ -117,7 +118,10 @@ export function SuspendDischargeDialog({
           .maybeSingle();
         const leitoId = (inter as { leito_id?: string } | null)?.leito_id ?? null;
         if (leitoId) {
-          await supabase.from("leitos").update({ status: "ocupado" } as never).eq("id", leitoId);
+          conferirEscritaSecundaria(
+            await supabase.from("leitos").update({ status: "ocupado" } as never).eq("id", leitoId),
+            "Status do leito (ocupado)",
+          );
         }
       }
 

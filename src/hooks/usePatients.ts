@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Patient, SectorType, isSectorType } from "@/types/patient";
 import { useToast } from "@/hooks/use-toast";
+import { conferirEscritaSecundaria } from "@/lib/escritaSecundaria";
 import { Department } from "@/contexts/DepartmentContext";
 import { useHospital } from "@/contexts/HospitalContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -613,9 +614,15 @@ export function usePatients(department?: Department, sector?: string) {
         if (leitoId) {
           if (isExtra) {
             // Leito extra: libera e remove a linha do leito.
-            await supabase.from('leitos').delete().eq('id', leitoId);
+            conferirEscritaSecundaria(
+              await supabase.from('leitos').delete().eq('id', leitoId),
+              'Remoção do leito extra',
+            );
           } else {
-            await supabase.from('leitos').update({ status: 'higienizacao' }).eq('id', leitoId);
+            conferirEscritaSecundaria(
+              await supabase.from('leitos').update({ status: 'higienizacao' }).eq('id', leitoId),
+              'Status do leito (higienização)',
+            );
           }
         }
       } else if (isExtra) {

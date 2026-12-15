@@ -4,6 +4,7 @@ import { useHospital } from "@/contexts/HospitalContext";
 import { useDepartment } from "@/contexts/DepartmentContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { conferirEscritaSecundaria } from "@/lib/escritaSecundaria";
 
 // MIGRAÇÃO: bed_allocation_requests → solicitacoes_leito.
 // Colunas novas: id, internacao_id, setor_solicitado_id, status, motivo_rejeicao,
@@ -289,10 +290,13 @@ export function useBedAllocationRequests() {
       // de outro fluxo. Aqui apenas registramos o setor de classificação aprovado.
       if (request?.patient_id && request?.requested_sector) {
         try {
-          await supabase
-            .from("internacoes")
-            .update({ setor_classificacao_id: request.requested_sector } as any)
-            .eq("id", request.patient_id);
+          conferirEscritaSecundaria(
+            await supabase
+              .from("internacoes")
+              .update({ setor_classificacao_id: request.requested_sector } as any)
+              .eq("id", request.patient_id),
+            "Setor de classificação da internação",
+          );
         } catch (e) {
           console.warn("[useBedAllocationRequests] falha ao atualizar setor da internação:", e);
         }

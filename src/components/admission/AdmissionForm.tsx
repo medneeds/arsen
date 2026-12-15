@@ -5,6 +5,7 @@ import { useHospital } from "@/contexts/HospitalContext";
 import { useDepartment } from "@/contexts/DepartmentContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { conferirEscritaSecundaria } from "@/lib/escritaSecundaria";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -1418,7 +1419,10 @@ export function AdmissionForm({ patient, onClose, onSuccess, embedded = false, s
           const pac = (iRow as { paciente?: { id?: string; alergias?: string | null } } | null)?.paciente;
           const atual = (pac?.alergias ?? "").trim();
           if (pac?.id && !atual) {
-            await supabase.from("pacientes").update({ alergias: alergiasAdm } as never).eq("id", pac.id);
+            conferirEscritaSecundaria(
+              await supabase.from("pacientes").update({ alergias: alergiasAdm } as never).eq("id", pac.id),
+              "Alergias no cadastro do paciente",
+            );
           }
         } catch (e) {
           console.warn("[Admissao] falha ao gravar alergias no cadastro (nao fatal):", e);

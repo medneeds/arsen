@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { ArrowRightLeft, BedDouble, Loader2, Shuffle, AlertCircle, User, MapPin, Eye, History, ClipboardList } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { conferirEscritaSecundaria } from "@/lib/escritaSecundaria";
 import { Patient } from "@/types/patient";
 import { SECTOR_BED_CONFIG } from "@/utils/bedNaming";
 import { isGhostBed } from "@/hooks/usePatients";
@@ -173,8 +174,14 @@ export function BedReallocationDialog({ open, onOpenChange, patient, onSuccess }
           .eq("id", patient.id);
         if (error) throw error;
         // Atualiza status dos leitos (origem libera, destino ocupa).
-        await supabase.from("leitos").update({ status: "livre" }).eq("id", currentLeitoId);
-        await supabase.from("leitos").update({ status: "ocupado" }).eq("id", targetLeitoId);
+        conferirEscritaSecundaria(
+          await supabase.from("leitos").update({ status: "livre" }).eq("id", currentLeitoId),
+          "Status do leito de origem (livre)",
+        );
+        conferirEscritaSecundaria(
+          await supabase.from("leitos").update({ status: "ocupado" }).eq("id", targetLeitoId),
+          "Status do leito de destino (ocupado)",
+        );
       } else {
         // Permuta: troca leito_id entre as duas internações. Sem RPC atômica disponível
         // (verificado em types.ts) → dois updates com rollback best-effort.

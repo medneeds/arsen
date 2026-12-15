@@ -5873,8 +5873,14 @@ const PrescricaoPage = () => {
           .update(basePayload)
           .eq('id', currentPrescriptionId);
         if (!sig) consulta = consulta.neq('status', 'signed');
-        const { error } = await consulta;
+        // UPDATE que nao casa nenhuma linha (assinada no meio do caminho, ou
+        // barrada pela RLS) volta SEM erro: conferimos as linhas gravadas para
+        // nao dizer "salvo" quando nada foi gravado.
+        const { data: gravadas, error } = await consulta.select('id');
         if (error) throw error;
+        if (!gravadas || gravadas.length === 0) {
+          throw new Error('A prescrição não foi gravada: ela já foi assinada por outro profissional ou você não tem permissão para alterá-la. Recarregue a tela antes de continuar.');
+        }
       } else {
         // BUGFIX (07/08/2026) — Pontos 1 e 4 da otimização de rascunhos:
         //

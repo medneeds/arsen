@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { conferirEscritaSecundaria } from "@/lib/escritaSecundaria";
 import { useQueryClient } from "@tanstack/react-query";
 
 export type BedStatus =
@@ -150,7 +151,10 @@ export function useBedCensusActions() {
       return false;
     }
 
-    await supabase.from("leitos").update({ status: "ocupado" }).eq("id", destinationBedId);
+    conferirEscritaSecundaria(
+      await supabase.from("leitos").update({ status: "ocupado" }).eq("id", destinationBedId),
+      "Status do leito de destino (ocupado)",
+    );
     const ok = await updateBed(originBedId, { status: "higienizacao" }, "Leito de origem em higienização");
     if (ok) {
       toast({ title: "Paciente movido para o novo leito" });
