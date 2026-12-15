@@ -713,6 +713,35 @@ export const CARE_PROFILES: CareProfile[] = [
     ],
   },
   {
+    id: 'egresso-uti',
+    label: 'Egresso de UTI / Transição',
+    icon: 'Shield',
+    description: 'Enfermaria: paciente recém-saído da UTI, vigilância intermediária',
+    // SV 4/4h, HGT, BH, cabeceira, decubito, mobilizacao, fisio, tosse, degluticao,
+    // Braden + LPP, Morse + grades, AVP, SVD, comunicar instabilidade, acompanhante
+    items: ['c1a', 'c1h', 'c9', 'c2', 'c3', 'c4e', 'c4', 'c4f', 'c5b', 'c6f', 'c6', 'cp3', 'cp4', 'cd1', 'cd2', 'c10', 'cf1'],
+    extraItems: [],
+  },
+  {
+    id: 'neurologico-enfermaria',
+    label: 'Neurológico de Enfermaria',
+    icon: 'Zap',
+    description: 'Enfermaria: AVC/TCE estável, egresso de neurocrítico',
+    // Intensidade de enfermaria (4/4h), diferente do Neurocritico de UTI (2/2h)
+    items: ['c1a', 'cc6', 'c2', 'c3', 'c5b', 'c5', 'c4e', 'c6f', 'c6', 'cp3', 'cp4', 'cf3', 'c7b', 'cf5'],
+    extraItems: [
+      'Escala de Glasgow 4/4h',
+    ],
+  },
+  {
+    id: 'idoso-acamado',
+    label: 'Idoso Acamado (LPP e Queda)',
+    icon: 'ClipboardList',
+    description: 'Enfermaria: prevenção de lesão por pressão e de queda',
+    items: ['c1', 'c3', 'c6b', 'c6f', 'c6', 'c6e', 'c7f', 'cp3', 'cp4', 'cf3', 'cf1', 'c4'],
+    extraItems: [],
+  },
+  {
     id: 'cuidados-paliativos',
     label: 'Cuidados Paliativos',
     icon: 'ClipboardList',

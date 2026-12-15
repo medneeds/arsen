@@ -1136,11 +1136,14 @@ const GlobalPrescriptionSearch = React.forwardRef<GlobalPrescriptionSearchHandle
   onAddNonStandard: (name: string) => void;
   getFavoriteCount?: (id: string) => number;
   onCategoryPopup?: (cat: PrescriptionCategory) => void;
+  /** Abre o Assistente de Cuidados na aba de perfis (pacotes). */
+  onOpenCarePackages?: () => void;
 }>(function GlobalPrescriptionSearch({
   onAddItem,
   onAddNonStandard,
   getFavoriteCount,
   onCategoryPopup,
+  onOpenCarePackages,
 }, ref) {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -1236,6 +1239,21 @@ const GlobalPrescriptionSearch = React.forwardRef<GlobalPrescriptionSearchHandle
             </button>
           );
         })}
+        {/* Pacotes de cuidados: acesso direto aos perfis, mesmo com a prescricao
+            ainda sem nenhum cuidado (antes so existia dentro da secao Cuidados,
+            que nao aparece quando a secao esta vazia — caso da enfermaria). */}
+        {onOpenCarePackages && (
+          <button
+            type="button"
+            onClick={onOpenCarePackages}
+            title="Abrir pacotes de cuidados (perfis prontos)"
+            className="text-xs font-medium px-3 py-1 rounded-full border transition-all flex items-center gap-1 bg-muted/30 text-muted-foreground border-border/50 hover:bg-muted/60 ring-1 ring-current/20"
+          >
+            <ClipboardList className="h-3 w-3" />
+            Pacotes de cuidados
+            <span className="text-xs opacity-60 ml-1">▸</span>
+          </button>
+        )}
       </div>
 
       {/* Search input */}
@@ -9800,6 +9818,7 @@ const PrescricaoPage = () => {
                 setNutritionConfirmOpen(true);
               }
             }}
+            onOpenCarePackages={() => setCareCatalogOpen(true)}
           />
         </div>
       </div>
@@ -11020,7 +11039,7 @@ const PrescricaoPage = () => {
               <>
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2 text-base">
-                    <span>{profile.icon}</span> Aplicar perfil: {profile.label}
+                    {(() => { const PIcon = CATEGORY_ICONS[profile.icon] || ClipboardList; return <PIcon className="h-4 w-4" />; })()} Aplicar perfil: {profile.label}
                   </DialogTitle>
                   <DialogDescription className="text-xs">
                     Desmarque o que não se aplica antes de incluir. Itens já presentes na prescrição aparecem como "já incluído".
