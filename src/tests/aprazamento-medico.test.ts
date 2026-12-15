@@ -84,8 +84,10 @@ test("validacao 12:25: historico, ATB novo, grade, posologia mudou, sem horario"
 
   const dip = linhaDe(p, "dip");
   assert.strictEqual(dip.origem, "anterior");
-  assert.deepStrictEqual(dip.horarios.map(hm), ["18", "0", "6"]);
-  assert.deepStrictEqual(dip.proximas, [12], "12h ja passou as 12:25: vai para a proxima prescricao");
+  // Regra das 12h (15/12/2026): as 12h vao para o fim, como 12h do dia seguinte nesta prescricao.
+  assert.deepStrictEqual(dip.horarios.map(hm), ["18", "0", "6", "12"]);
+  assert.strictEqual(dip.horarios[3].getTime(), p.janela.end.getTime(), "12h do dia seguinte");
+  assert.deepStrictEqual(dip.proximas, [], "12h nao fica mais como proxima");
 
   const ptz = linhaDe(p, "ptz");
   assert.strictEqual(ptz.origem, "atb_novo");
@@ -101,18 +103,22 @@ test("validacao 12:25: historico, ATB novo, grade, posologia mudou, sem horario"
 
   const ond = linhaDe(p, "ond");
   assert.strictEqual(ond.origem, "grade");
-  // intercala: ondansetrona nao divide hora com dipirona nem com os ATB
+  // intercala: ondansetrona divide no maximo 1 hora com dipirona e os ATB. Com
+  // a regra das 12h a dipirona tambem ocupa as 12h do dia seguinte e nenhuma
+  // opcao de 8/8h fica livre neste cenario: vence a de menor choque.
   const outros = new Set([...dip.horarios, ...ptz.horarios.slice(1), ...mero.horarios].map(hm));
-  assert.ok(ond.horarios.every((d) => !outros.has(hm(d))), ond.horarios.map(hm).join(","));
+  assert.ok(ond.horarios.filter((d) => outros.has(hm(d))).length <= 1, ond.horarios.map(hm).join(","));
+  assert.match(ond.nota ?? "", /1 choque/);
 
   assert.strictEqual(linhaDe(p, "meto").origem, "sem_horario");
   assert.strictEqual(linhaDe(p, "meto").semHorario, "S/N · intervalo mín. 8h");
   assert.strictEqual(linhaDe(p, "nor").semHorario, "contínuo · sem aprazamento");
   assert.strictEqual(linhaDe(p, "ins").origem, "sem_horario");
 
-  // nenhuma dose fora da vigencia nem antes da validacao
+  // nenhuma dose fora da vigencia nem antes da validacao (unica excecao: 12h do dia seguinte, no fim)
   for (const l of p.linhas) for (const d of l.horarios) {
-    assert.ok(d.getTime() >= L(11, 12, 25).getTime() && d.getTime() < p.janela.end.getTime(), `${l.itemId} ${hm(d)}`);
+    const fim = d.getTime() === p.janela.end.getTime();
+    assert.ok(d.getTime() >= L(11, 12, 25).getTime() && (d.getTime() < p.janela.end.getTime() || fim), `${l.itemId} ${hm(d)}`);
   }
 });
 
@@ -123,7 +129,9 @@ test("validacao 10:40 (antes das 12h): apraza a vigencia das 12h; ATB novo com 1
   assert.strictEqual(hm(ptz.horarios[0]), "10:40");
   for (const d of ptz.horarios.slice(1)) assert.ok(d.getTime() >= L(11, 12).getTime());
   const dip = linhaDe(p, "dip");
-  assert.deepStrictEqual(dip.horarios.map(hm), ["12", "18", "0", "6"], "vigencia inteira: 12h entra");
+  // Transicao: a conferencia de ontem (regra antiga) nao deixou as 12h de hoje
+  // previstas, entao as 12h de hoje continuam, e as de amanha entram no fim.
+  assert.deepStrictEqual(dip.horarios.map(hm), ["12", "18", "0", "6", "12"], "transicao: 12h de hoje + 12h do dia seguinte");
   assert.deepStrictEqual(dip.proximas, []);
   for (const l of p.linhas) if (l.itemId !== "ptz") for (const d of l.horarios) assert.ok(d.getTime() >= L(11, 12).getTime(), l.itemId);
 });
@@ -164,7 +172,7 @@ test("impresso: so sai com item intacto e validado na mesma vigencia", () => {
   const a = aprazamentoParaGravar(linhaDe(p, "dip"), it, p, { nome: "Dr. Teste", crm: "0000" }, L(11, 12, 27))!;
   const gravado = { ...it, aprazamentoMedico: a };
   assert.ok(aprazamentoParaImpressao(gravado));
-  assert.deepStrictEqual(caixasDoImpresso(a).map((c) => c.rotulo + (c.proxima ? "*" : "")), ["18h", "00h", "06h", "12h*"]);
+  assert.deepStrictEqual(caixasDoImpresso(a).map((c) => c.rotulo + (c.proxima ? "*" : "")), ["18h", "00h", "06h", "12h D+1"]);
   // editado depois
   assert.strictEqual(aprazamentoParaImpressao({ ...gravado, posology: "8/8h" }), null);
   // renovado na virada (05h do dia 12) e revalidado as 09h do dia 12: outra vigencia

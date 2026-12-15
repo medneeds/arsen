@@ -151,6 +151,13 @@ export interface ScheduleInput {
    * 1a dose e "agora" dentro da vigencia, como sempre foi.
    */
   primeiraDose?: Date;
+  /**
+   * Regra das 12h do aprazamento MEDICO (15/12/2026): a dose das 12h sai do
+   * inicio da vigencia e entra no fim (12h do dia seguinte), salvo ATB novo,
+   * que mantem a de hoje. Serve para o custo (intercalar) ja considerar a
+   * dose do fim. Ausente/false = comportamento da enfermagem, inalterado.
+   */
+  meioDiaNoFim?: boolean;
 }
 
 export type ModoAprazamento = "padrao" | "alternativo" | "livre" | "agora" | "sn" | "continuo" | "prescricao";
@@ -221,6 +228,10 @@ export function suggestSchedule(
       }
     } else {
       horarios = optionDates(opt, w, desde);
+    }
+    if (input.meioDiaNoFim && opt.hours.includes(12)) {
+      const ini = w.start.getTime();
+      horarios = [...horarios.filter((d) => input.novoAntibiotico || d.getTime() !== ini), new Date(w.end.getTime())];
     }
     let choques = 0;
     let trocas = 0;

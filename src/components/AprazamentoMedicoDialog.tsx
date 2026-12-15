@@ -24,8 +24,8 @@ const ORIGEM: Record<OrigemAprazamento, { label: string; cls: string; Icon: Reac
   medico: { label: "Horário avulso", cls: "bg-primary/15 text-primary border-primary/40", Icon: Pencil },
 };
 
-/** Vigencia 12h -> 12h: a grade de horas comeca no meio-dia. */
-const HORAS_DA_VIGENCIA = Array.from({ length: 24 }, (_, i) => (i + 12) % 24);
+/** Vigencia 12h -> 12h, com a dose das 12h no fim (12h do dia seguinte): 13h ... 12h. */
+const HORAS_DA_VIGENCIA = Array.from({ length: 24 }, (_, i) => (i + 13) % 24);
 
 /**
  * Seletor de horarios avulsos (hora cheia): 24 botoes na ordem da vigencia.
@@ -43,7 +43,8 @@ function SeletorHorasAvulsas({ linha, plano, disabled, onDefinir, onRestaurar }:
   const pDesde = fortalezaParts(desde);
   // Horas que ja passaram na validacao (exceto a hora em curso, que vale como "agora").
   const posDesde = (pDesde.hour - 12 + 24) % 24;
-  const passou = (h: number) => desde.getTime() > plano.janela.start.getTime() && (h - 12 + 24) % 24 < posDesde;
+  // 12h nunca "passou": vai para as 12h do dia seguinte, ja nesta prescricao.
+  const passou = (h: number) => h !== 12 && desde.getTime() > plano.janela.start.getTime() && (h - 12 + 24) % 24 < posDesde;
   const alternar = (h: number) => {
     const next = new Set(marcadas);
     if (next.has(h)) next.delete(h); else next.add(h);
@@ -60,7 +61,7 @@ function SeletorHorasAvulsas({ linha, plano, disabled, onDefinir, onRestaurar }:
       <PopoverContent align="end" className="w-[300px] p-3 space-y-2">
         <div className="text-xs font-semibold">{linha.nome}</div>
         <div className="text-[11px] text-muted-foreground">
-          Toque nas horas para marcar ou desmarcar. Vigência 12h → 12h.{linha.intervaloH ? ` Posologia: intervalo de ${linha.intervaloH}h.` : ""}
+          Toque nas horas para marcar ou desmarcar. Vigência 12h → 12h; as 12h ficam no fim (dia seguinte).{linha.intervaloH ? ` Posologia: intervalo de ${linha.intervaloH}h.` : ""}
         </div>
         <div className="grid grid-cols-6 gap-1">
           {HORAS_DA_VIGENCIA.map((h) => {
@@ -71,7 +72,7 @@ function SeletorHorasAvulsas({ linha, plano, disabled, onDefinir, onRestaurar }:
                 key={h}
                 type="button"
                 onClick={() => alternar(h)}
-                title={prox ? "Já passou: fica para a próxima prescrição" : h === pDesde.hour && desde > plano.janela.start ? "Hora em curso: dose agora" : undefined}
+                title={prox ? "Já passou: fica para a próxima prescrição" : h === pDesde.hour && desde > plano.janela.start ? "Hora em curso: dose agora" : h === 12 ? "12h do dia seguinte, já nesta prescrição" : undefined}
                 className={cn(
                   "h-8 rounded-md border text-xs font-semibold tabular-nums transition-colors",
                   on && !prox && "border-primary bg-primary text-primary-foreground",
@@ -195,11 +196,12 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
                           <div className="flex flex-wrap gap-1">
                             {l.horarios.map((d, idx) => {
                               const primeira = idx === 0 && l.origem === "atb_novo";
+                              const diaSeguinte = d.getTime() === plano.janela.end.getTime();
                               return (
                                 <span key={d.toISOString()} className={cn(
                                   "inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums",
                                   primeira ? "border-critical/40 bg-critical/10 text-critical-on-soft" : "border-border bg-background text-foreground",
-                                )}>{formatarHoraAprazamento(d)}{primeira ? " · 1ª" : ""}</span>
+                                )} title={diaSeguinte ? "12h do dia seguinte, já prevista nesta prescrição" : undefined}>{formatarHoraAprazamento(d)}{primeira ? " · 1ª" : ""}{diaSeguinte ? " · dia seg." : ""}</span>
                               );
                             })}
                             {l.proximas.map((h) => (
