@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, History, Loader2, Pencil, Pill, RefreshCw, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, History, Loader2, Pencil, Pill, RefreshCw, Repeat, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fortalezaParts } from "@/lib/docPrefixes";
-import { formatarHoraAprazamento, horasDaLinha, type LinhaAprazamento, type OrigemAprazamento, type PlanoAprazamento } from "@/lib/aprazamentoMedico";
+import { choquesDeHorario, formatarHoraAprazamento, gruposDeFrequencia, horasDaLinha, proximaOpcao, type LinhaAprazamento, type OrigemAprazamento, type PlanoAprazamento } from "@/lib/aprazamentoMedico";
 
 const ORIGEM: Record<OrigemAprazamento, { label: string; cls: string; Icon: React.ElementType }> = {
   anterior: { label: "Mantido da anterior", cls: "bg-primary/10 text-primary border-primary/20", Icon: History },
@@ -122,16 +122,20 @@ interface Props {
   /** "validacao": aberto sozinho apos a senha. "manual": pelo botao Aprazar da barra. */
   modo?: "validacao" | "manual";
   onTrocarOpcao: (itemId: string, opcaoKey: string) => void;
+  /** Passa todos os itens da frequencia (na grade) para a proxima opcao. */
+  onAlternarFrequencia?: (intervaloH: number) => void;
   onDefinirHoras: (itemId: string, horas: number[]) => void;
   onRestaurar: (itemId: string) => void;
   onConfirmar: () => void;
   onPular: () => void;
 }
 
-export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmarBloqueado, modo = "validacao", onTrocarOpcao, onDefinirHoras, onRestaurar, onConfirmar, onPular }: Props) {
+export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmarBloqueado, modo = "validacao", onTrocarOpcao, onAlternarFrequencia, onDefinirHoras, onRestaurar, onConfirmar, onPular }: Props) {
   const aprazados = useMemo(() => plano?.linhas.filter((l) => l.horarios.length > 0 || l.proximas.length > 0).length ?? 0, [plano]);
   const ajustados = useMemo(() => plano?.linhas.some((l) => l.origem === "medico") ?? false, [plano]);
   const total = plano?.linhas.length ?? 0;
+  const grupos = useMemo(() => (plano ? gruposDeFrequencia(plano) : []), [plano]);
+  const choques = useMemo(() => (plano ? choquesDeHorario(plano) : new Map<string, string>()), [plano]);
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && !salvando) onPular(); }}>
@@ -163,6 +167,24 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
           )}
           {erro && (
             <div className="m-6 rounded-md border border-critical/30 bg-critical/10 p-3 text-sm text-critical-on-soft">{erro}</div>
+          )}
+          {plano && onAlternarFrequencia && grupos.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/30 px-6 py-2 text-[11px]">
+              <span className="font-semibold text-muted-foreground">Alternar todos da grade:</span>
+              {grupos.map((g) => (
+                <Button
+                  key={g.intervaloH}
+                  variant="outline"
+                  size="sm"
+                  disabled={salvando}
+                  className="h-7 gap-1 px-2 text-[11px]"
+                  title={`Passa os ${g.itens} itens de ${g.rotulo} na grade para a próxima opção. Itens "como na anterior" e horários avulsos não mudam.`}
+                  onClick={() => onAlternarFrequencia(g.intervaloH)}
+                >
+                  <Repeat className="h-3 w-3" />{g.rotulo} · {g.opcaoLabel}<span className="text-muted-foreground">({g.itens})</span>
+                </Button>
+              ))}
+            </div>
           )}
           {plano && (
             <table className="w-full text-sm">
@@ -211,9 +233,11 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
                         ) : <span className="text-xs text-muted-foreground">{l.semHorario}</span>}
                         {l.nota && (l.horarios.length > 0 || l.proximas.length > 0) && <div className="mt-1 text-[11px] text-muted-foreground">{l.nota}</div>}
                         {l.aviso && <div className="mt-1 flex items-center gap-1 text-[11px] text-warning-on-soft"><AlertTriangle className="h-3 w-3 shrink-0" />{l.aviso}</div>}
+                        {choques.get(l.itemId) && <div className="mt-1 flex items-center gap-1 text-[11px] text-warning-on-soft"><AlertTriangle className="h-3 w-3 shrink-0" />Mesmo horário: {choques.get(l.itemId)}</div>}
                       </td>
                       <td className="py-2 pr-6 space-y-1.5">
                         {(l.origem === "medico" ? (l.sugestao?.opcoes.length ?? 0) > 0 : l.opcoes.length > 0 && (l.horarios.length > 0 || l.proximas.length > 0)) && (
+                          <div className="flex gap-1">
                           <Select key={`${l.itemId}-${l.opcaoKey ?? "avulso"}`} value={l.opcaoKey ?? undefined} onValueChange={(v) => onTrocarOpcao(l.itemId, v)} disabled={salvando}>
                             <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Avulso · trocar por grade" /></SelectTrigger>
                             <SelectContent>
@@ -224,6 +248,22 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
                               ))}
                             </SelectContent>
                           </Select>
+                          {(() => {
+                            const prox = proximaOpcao(l);
+                            if (!prox) return null;
+                            return (
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 shrink-0"
+                                disabled={salvando}
+                                title="Alternar para a próxima opção de horário"
+                                aria-label="Alternar para a próxima opção de horário"
+                                onClick={() => onTrocarOpcao(l.itemId, prox)}
+                              ><Repeat className="h-3.5 w-3.5" /></Button>
+                            );
+                          })()}
+                          </div>
                         )}
                         {plano && (
                           <SeletorHorasAvulsas

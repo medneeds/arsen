@@ -168,6 +168,8 @@ export interface LinhaAprazamento {
   sugestao?: LinhaAprazamento | null;
   /** Excecao da regra das 12h: a dose das 12h de HOJE continua (ATB novo, intervalo, transicao). */
   manter12Hoje?: boolean;
+  /** Classe para intercalar (antitermico, analgesico, antibiotico, antiemetico). */
+  classe?: ClasseFarmaco;
 }
 
 export interface PlanoAprazamento {
@@ -302,6 +304,7 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
   const linhas = new Map<string, LinhaAprazamento>();
   const base = (i: ItemAprazavel): Omit<LinhaAprazamento, "origem" | "opcoes" | "opcaoKey" | "horarios" | "proximas" | "semHorario" | "nota" | "aviso"> => ({
     itemId: i.itemId, nome: i.nome, resumo: i.resumo, mav: i.mav, tipo: i.tipo, intervaloH: intervaloHoras(i.frequencia),
+    classe: i.classe,
   });
 
   // 1) Sem horario fixo. Se o mesmo item recebeu horarios avulsos do medico
@@ -519,6 +522,102 @@ export function definirHorasAvulsas(plano: PlanoAprazamento, itemId: string, hor
       };
     }),
   };
+}
+
+// ─── Alternancia entre os horarios padrao (botoes do dialogo, 15/12/2026) ────
+
+/** Opcoes do seletor da linha (as da sugestao, se a linha foi ajustada a mao). */
+function opcoesDoSeletor(l: LinhaAprazamento): GradeOption[] {
+  return l.origem === "medico" && l.sugestao ? l.sugestao.opcoes : l.opcoes;
+}
+
+/**
+ * Proxima opcao do seletor, em ciclo (Padrao -> Alt 1 -> ... -> Padrao). Linha
+ * com horario avulso vai para a primeira opcao. null: nada para alternar.
+ */
+export function proximaOpcao(l: LinhaAprazamento): string | null {
+  const ops = opcoesDoSeletor(l);
+  if (!ops.length) return null;
+  const idx = l.origem === "medico" ? -1 : ops.findIndex((o) => o.key === l.opcaoKey);
+  const prox = ops[(idx + 1) % ops.length];
+  return prox.key === l.opcaoKey && l.origem !== "medico" ? null : prox.key;
+}
+
+/**
+ * Linha que entra na alternancia em lote: esta numa opcao da GRADE (nao na
+ * "anterior", que preserva a continuidade de ontem, nem em horario avulso) e
+ * tem mais de uma opcao de grade.
+ */
+function elegivelEmLote(l: LinhaAprazamento): boolean {
+  if (l.origem === "medico" || !l.opcaoKey || l.opcaoKey === "anterior" || l.intervaloH == null) return false;
+  return l.opcoes.filter((o) => o.key !== "anterior").length > 1;
+}
+
+export interface GrupoFrequencia {
+  intervaloH: number;
+  /** "6/6h" */
+  rotulo: string;
+  /** Opcao comum aos itens do grupo; null quando estao em opcoes diferentes. */
+  opcaoKey: string | null;
+  opcaoLabel: string;
+  itens: number;
+}
+
+/** Frequencias com itens na grade, para o botao "alternar todos". */
+export function gruposDeFrequencia(plano: PlanoAprazamento): GrupoFrequencia[] {
+  const porIh = new Map<number, LinhaAprazamento[]>();
+  for (const l of plano.linhas) {
+    if (!elegivelEmLote(l)) continue;
+    porIh.set(l.intervaloH as number, [...(porIh.get(l.intervaloH as number) ?? []), l]);
+  }
+  return [...porIh.entries()].sort((a, b) => a[0] - b[0]).map(([ih, ls]) => {
+    const keys = new Set(ls.map((l) => l.opcaoKey));
+    const key = keys.size === 1 ? ls[0].opcaoKey : null;
+    const label = key ? (ls[0].opcoes.find((o) => o.key === key)?.label ?? key) : "misto";
+    return { intervaloH: ih, rotulo: `${ih}/${ih}h`, opcaoKey: key, opcaoLabel: label, itens: ls.length };
+  });
+}
+
+/**
+ * Passa TODOS os itens elegiveis da frequencia para a proxima opcao da grade,
+ * em ciclo. Grupo misto vai para a opcao seguinte a do primeiro item.
+ * Itens "como na anterior" e avulsos ficam como estao.
+ */
+export function alternarFrequencia(plano: PlanoAprazamento, intervaloH: number): PlanoAprazamento {
+  const ls = plano.linhas.filter((l) => l.intervaloH === intervaloH && elegivelEmLote(l));
+  if (!ls.length) return plano;
+  const ops = ls[0].opcoes.filter((o) => o.key !== "anterior");
+  const grupo = gruposDeFrequencia(plano).find((g) => g.intervaloH === intervaloH);
+  const atual = grupo?.opcaoKey ?? ls[0].opcaoKey;
+  const prox = ops[(ops.findIndex((o) => o.key === atual) + 1) % ops.length];
+  let out = plano;
+  for (const l of ls) if (l.opcoes.some((o) => o.key === prox.key)) out = trocarOpcao(out, l.itemId, prox.key);
+  return out;
+}
+
+/**
+ * Choque de horario entre itens que se intercalam (antitermico, analgesico,
+ * antibiotico, antiemetico), por item: "18h com Dipirona". A 1a dose imediata
+ * do ATB novo nao conta (mesma regra da grade). Serve de aviso depois de
+ * alternar opcoes; nao bloqueia.
+ */
+export function choquesDeHorario(plano: PlanoAprazamento): Map<string, string> {
+  const INTERCALA = new Set<ClasseFarmaco>(["antitermico", "analgesico", "antibiotico", "antiemetico"]);
+  const porHora = new Map<number, LinhaAprazamento[]>();
+  for (const l of plano.linhas) {
+    if (!l.classe || !INTERCALA.has(l.classe)) continue;
+    const horas = new Set(l.horarios.filter((_, i) => !(i === 0 && l.origem === "atb_novo")).map(horaLocal));
+    for (const h of horas) porHora.set(h, [...(porHora.get(h) ?? []), l]);
+  }
+  const out = new Map<string, string[]>();
+  for (const [h, ls] of [...porHora.entries()].sort((a, b) => posFluxo(a[0]) - posFluxo(b[0]))) {
+    if (ls.length < 2) continue;
+    for (const l of ls) {
+      const outros = ls.filter((x) => x.itemId !== l.itemId).map((x) => x.nome).join(", ");
+      out.set(l.itemId, [...(out.get(l.itemId) ?? []), `${String(h).padStart(2, "0")}h com ${outros}`]);
+    }
+  }
+  return new Map([...out.entries()].map(([k, v]) => [k, v.join(" · ")]));
 }
 
 /** Desfaz o ajuste manual da linha. */

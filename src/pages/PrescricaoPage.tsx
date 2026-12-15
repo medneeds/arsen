@@ -74,7 +74,7 @@ import { PostValidationPrintDialog } from "@/components/PostValidationPrintDialo
 import { AprazamentoMedicoDialog } from "@/components/AprazamentoMedicoDialog";
 import { FEATURE_APRAZAMENTO_MEDICO } from "@/config/featureFlags";
 import {
-  aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, definirHorasAvulsas, historicoDosItens,
+  alternarFrequencia, aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, definirHorasAvulsas, historicoDosItens,
   janelaDaValidacao, planejarAprazamentoMedico, restaurarSugestao, rodapeAprazamento, textoSemHorarioDoItem, trocarOpcao,
   type AprazamentoMedico, type PlanoAprazamento,
 } from "@/lib/aprazamentoMedico";
@@ -12081,6 +12081,7 @@ const PrescricaoPage = () => {
           confirmarBloqueado={!apzGravacaoPronta}
           modo={apzModo}
           onTrocarOpcao={(itemId, key) => setApzPlano((p) => (p ? trocarOpcao(p, itemId, key) : p))}
+          onAlternarFrequencia={(ih) => setApzPlano((p) => (p ? alternarFrequencia(p, ih) : p))}
           onDefinirHoras={(itemId, horas) => setApzPlano((p) => (p ? definirHorasAvulsas(p, itemId, horas) : p))}
           onRestaurar={(itemId) => setApzPlano((p) => (p ? restaurarSugestao(p, itemId) : p))}
           onConfirmar={confirmarAprazamento}
