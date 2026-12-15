@@ -5138,7 +5138,6 @@ const PrescricaoPage = () => {
   const [nutritionManualText, setNutritionManualText] = useState("");
   const [nutritionManualType, setNutritionManualType] = useState<NonNullable<PrescriptionItem['nutritionType']>>('diet_oral');
   const [nutritionManualRecs, setNutritionManualRecs] = useState("");
-  const [manualOpenCategories, setManualOpenCategories] = useState<Set<PrescriptionCategory>>(new Set());
   const [hydrationWizardOpen, setHydrationWizardOpen] = useState(false);
   const [replacementWizardOpen, setReplacementWizardOpen] = useState(false);
   const [itemAssistantTargetId, setItemAssistantTargetId] = useState<string | null>(null);
@@ -9875,7 +9874,7 @@ const PrescricaoPage = () => {
                 { id: 'cuidados', label: 'Cuidados e orientações', cats: ['care', 'nonstandard'] },
               ];
               return GROUPS.map(group => {
-                const visibleCats = group.cats.filter(c => itemsByCategory[c].length > 0 || manualOpenCategories.has(c));
+                const visibleCats = group.cats.filter(c => itemsByCategory[c].length > 0);
                 if (visibleCats.length === 0) return null;
                 return (
                   <div key={group.id} className="space-y-3">
@@ -9891,7 +9890,7 @@ const PrescricaoPage = () => {
               const simple = isSimpleCategory(cat);
               const IconComp = CATEGORY_ICONS[config.icon] || Pill;
 
-              if (catItems.length === 0 && !manualOpenCategories.has(cat)) return null;
+              if (catItems.length === 0) return null;
 
               return (
                 <div key={cat} id={`prescription-cat-${cat}`} className="rounded-lg border border-border bg-card scroll-mt-24">
