@@ -1,13 +1,13 @@
-# ARS-20 — typecheck (linha de base), build e suite de testes em push e PR
-# para a staging. Usa bun (o deploy roda `bun install --frozen-lockfile`);
+# ARS-20 — typecheck e ESLint (linha de base), build e suite de testes em push
+# e PR para a staging e para a main (producao). Usa bun (o deploy roda `bun install --frozen-lockfile`);
 # nunca npm install, que reescreve os lockfiles.
 name: testes
 
 on:
   push:
-    branches: [staging]
+    branches: [staging, main]
   pull_request:
-    branches: [staging]
+    branches: [staging, main]
 
 concurrency:
   group: testes-${{ github.ref }}
@@ -31,6 +31,9 @@ jobs:
 
       - name: Typecheck contra a linha de base
         run: bash scripts/typecheck-baseline.sh
+
+      - name: ESLint contra a linha de base
+        run: bash scripts/eslint-baseline.sh
 
       - name: Build
         run: npx vite build
