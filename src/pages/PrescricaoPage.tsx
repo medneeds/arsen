@@ -151,6 +151,7 @@ import { useMedicationFavorites } from "@/hooks/useMedicationFavorites";
 import { useQuickPrescriptionTemplates, type QuickPrescriptionTemplate, type QuickTemplateItem } from "@/hooks/useQuickPrescriptionTemplates";
 import { SaveTemplateDialog } from "@/components/SaveTemplateDialog";
 import { CareCatalogDialog } from "@/components/CareCatalogDialog";
+import { separarPerfisPorSetor } from "@/lib/careProfilesSetor";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10054,7 +10055,7 @@ const PrescricaoPage = () => {
                       <div>
                         <p className="text-xs font-medium text-muted-foreground tracking-wider mb-2">Perfis de Cuidados</p>
                         <div className="flex flex-wrap gap-2">
-                          {CARE_PROFILES.map(profile => {
+                          {(() => { const { sugeridos, outros } = separarPerfisPorSetor(CARE_PROFILES, patient?.unit); return [...sugeridos, ...outros]; })().map(profile => {
                             const ProfileIcon = CATEGORY_ICONS[profile.icon] || ClipboardList;
                             const applied = appliedCareProfiles.has(profile.id);
                             return (
@@ -11697,6 +11698,7 @@ const PrescricaoPage = () => {
         }}
         appliedProfileIds={appliedCareProfiles}
         patientName={patient?.name}
+        setor={patient?.unit}
       />
 
       {/* Pop-up de alterações não salvas — botão Voltar do browser (popstate) */}

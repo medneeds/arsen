@@ -14,6 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   ClipboardList,
+  Droplets,
+  FlaskConical,
   Search,
   Shield,
   Zap,
@@ -33,6 +35,7 @@ import {
   type CareProfile,
   type MedicationEntry,
 } from "@/data/medicationsDatabase";
+import { separarPerfisPorSetor } from "@/lib/careProfilesSetor";
 
 type CareEntry = MedicationEntry & { group?: string };
 
@@ -43,6 +46,8 @@ const PROFILE_ICONS: Record<string, React.ComponentType<{ className?: string }>>
   AlertTriangle,
   Wind,
   ClipboardList,
+  Droplets,
+  FlaskConical,
 };
 
 interface CareCatalogDialogProps {
@@ -53,6 +58,8 @@ interface CareCatalogDialogProps {
   onAddBulk: (structured: MedicationEntry[], extras: string[], profile?: CareProfile) => void;
   appliedProfileIds: Set<string>;
   patientName?: string;
+  /** Setor do paciente: os pacotes desse setor aparecem primeiro. */
+  setor?: string;
 }
 
 /**
@@ -69,6 +76,7 @@ export function CareCatalogDialog({
   onAddBulk,
   appliedProfileIds,
   patientName,
+  setor,
 }: CareCatalogDialogProps) {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"rapido" | "perfis">("perfis");
@@ -115,6 +123,8 @@ export function CareCatalogDialog({
     if (!searchQuery) return CARE_PROFILES;
     return CARE_PROFILES.filter((p) => norm(p.label).includes(searchQuery) || norm(p.description).includes(searchQuery));
   }, [searchQuery]);
+
+  const perfisPorSetor = useMemo(() => separarPerfisPorSetor(CARE_PROFILES, setor), [setor]);
 
   const activeProfile = useMemo(
     () => CARE_PROFILES.find((p) => p.id === activeProfileId) ?? null,
@@ -544,8 +554,8 @@ export function CareCatalogDialog({
             </>
           ) : tab === "perfis" ? (
             <ScrollArea className="flex-1 min-h-0">
-              <div className="px-4 py-3 grid sm:grid-cols-2 gap-2">
-                {CARE_PROFILES.map((profile) => {
+              {(() => {
+                const renderCard = (profile: CareProfile) => {
                   const Icon = PROFILE_ICONS[profile.icon] ?? ClipboardList;
                   const applied = appliedProfileIds.has(profile.id);
                   const totalItems = profile.items.length + profile.extraItems.length;
@@ -585,8 +595,32 @@ export function CareCatalogDialog({
                       </div>
                     </button>
                   );
-                })}
-              </div>
+                };
+                const { sugeridos, outros } = perfisPorSetor;
+                if (sugeridos.length === 0) {
+                  return (
+                    <div className="px-4 py-3 grid sm:grid-cols-2 gap-2">
+                      {CARE_PROFILES.map(renderCard)}
+                    </div>
+                  );
+                }
+                return (
+                  <div className="px-4 py-3 space-y-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground mb-2">
+                        Sugeridos para {setor}
+                      </p>
+                      <div className="grid sm:grid-cols-2 gap-2">{sugeridos.map(renderCard)}</div>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground mb-2">
+                        Outros pacotes
+                      </p>
+                      <div className="grid sm:grid-cols-2 gap-2">{outros.map(renderCard)}</div>
+                    </div>
+                  </div>
+                );
+              })()}
             </ScrollArea>
           ) : (
             <>
