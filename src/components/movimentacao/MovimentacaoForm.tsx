@@ -788,6 +788,19 @@ export function MovimentacaoForm({
                 )}
               </SelectContent>
             </Select>
+            {subtypeDef?.id === "TRANSFERENCIA_INTERNA" && (
+              // O setor atual nao entra na lista de destinos (transferencia e entre
+              // setores). Sem este aviso, quem queria so trocar de leito no mesmo
+              // setor nao achava o caminho e contornava com duas transferencias.
+              <p className="flex items-start gap-1.5 text-xs text-muted-foreground leading-snug">
+                <Info className="h-3.5 w-3.5 mt-px shrink-0" />
+                <span>
+                  O setor atual ({sectorLabelFromCode(patient.sector) || patient.sector || "do paciente"}) não aparece aqui.
+                  Para trocar de leito dentro do mesmo setor, use <strong>Remanejar paciente (mesmo setor)</strong> no
+                  menu do leito, no Mapa de Leitos.
+                </span>
+              </p>
+            )}
             {destination === "OUTRO" && subtypeDef?.id !== "TRANSFERENCIA_INTERNA" && (
               <Input
                 placeholder="Especifique o destino"
