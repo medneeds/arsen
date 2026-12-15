@@ -1,11 +1,12 @@
 /**
- * Regra das 12h no fim do fluxo (Direcao Clinica, 15/12/2026).
+ * Regra das 12h no fim do fluxo (Direcao Clinica, 15/12/2026) e item so com
+ * doses da proxima prescricao (ex.: hidratacao 24/24h validada depois das 16h).
  * Aprazamento MEDICO na validacao; a enfermagem nao muda.
  */
 import { test } from "node:test";
 import assert from "node:assert";
 import {
-  aprazamentoParaGravar, caixasDoImpresso, chaveItem, definirHorasAvulsas,
+  aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, chaveItem, definirHorasAvulsas,
   historicoDosItens, horasDaLinha, planejarAprazamentoMedico, trocarOpcao, type AprazamentoMedico,
 } from "../lib/aprazamentoMedico.ts";
 import { suggestSchedule } from "../lib/aprazamentoHmdm.ts";
@@ -144,6 +145,22 @@ test("impresso: 12h do dia seguinte marcada D+1", () => {
   const p = planejarAprazamentoMedico([it], [], L(15, 9));
   const a = aprazamentoParaGravar(linha(p, "a"), it, p, quem, L(15, 9, 2));
   assert.deepStrictEqual(caixasDoImpresso(a).map((c) => c.rotulo), ["18h", "00h", "06h", "12h D+1"]);
+});
+
+test("hidratacao 24/24h validada depois das 16h: sai no impresso como proxima (antes ficava em branco)", () => {
+  const it = { ...item("h", "Soro fisiológico 0,9% 500mL", "24/24h", "hydration", { dose: "500mL", route: "Intravenosa" }), validatedAt: L(15, 17, 10).toISOString() };
+  const p = planejarAprazamentoMedico([it], [], L(15, 17, 10));
+  const l = linha(p, "h");
+  assert.strictEqual(l.horarios.length, 0);
+  assert.deepStrictEqual(l.proximas, [16]);
+  const a = aprazamentoParaGravar(l, it, p, quem, L(15, 17, 12));
+  assert.notStrictEqual(a.origem, "sem_horario");
+  const gravado = { ...it, aprazamentoMedico: a };
+  assert.ok(aprazamentoParaImpressao(gravado), "coluna do impresso nao fica em branco");
+  assert.deepStrictEqual(caixasDoImpresso(a).map((c) => c.rotulo + (c.proxima ? "*" : "")), ["16h*"]);
+  // dia seguinte: historico com so a proxima mantem as 16h
+  const p2 = planejarAprazamentoMedico([it], historicoDosItens([[gravado]]), L(16, 9));
+  assert.deepStrictEqual(linha(p2, "h").horarios.map(hm), ["16"]);
 });
 
 test("enfermagem inalterada: sem a flag, a grade da enfermagem continua abrindo com 12h", () => {

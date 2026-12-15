@@ -5965,7 +5965,7 @@ const PrescricaoPage = () => {
         if (!error) anteriores = ((data ?? []) as Array<{ itens: unknown }>).map((r) => (Array.isArray(r.itens) ? r.itens : []));
       }
       const plano = planejarAprazamentoMedico(itensValidados, historicoDosItens([itensValidados, ...anteriores]), validadoEm);
-      if (modo === 'validacao' && !plano.linhas.some((l) => l.horarios.length > 0)) {
+      if (modo === 'validacao' && !plano.linhas.some((l) => l.horarios.length > 0 || l.proximas.length > 0)) {
         // Nada a aprazar (so continuos / S/N): vai direto para a impressao.
         setApzAberto(false);
         setJustValidatedPrescription(validadoEm);

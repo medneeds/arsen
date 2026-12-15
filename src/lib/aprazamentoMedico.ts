@@ -562,7 +562,9 @@ export function aprazamentoParaGravar(
 export function aprazamentoParaImpressao(item: (ItemBase & { aprazamentoMedico?: unknown; validatedAt?: unknown; status?: unknown }) | null | undefined): AprazamentoMedico | null {
   if (!item || item.status === "suspended") return null;
   const a = lerAprazamento(item.aprazamentoMedico);
-  if (!a || a.origem === "sem_horario" || !a.horarios.length) return null;
+  // So doses da proxima prescricao (ex.: 24/24h validado depois das 16h) tambem
+  // sai: antes a coluna ficava em branco e o item parecia nao aprazado.
+  if (!a || a.origem === "sem_horario" || (!a.horarios.length && !(a.proximas ?? []).length)) return null;
   if (a.assinatura !== chaveItem(item)) return null;
   const v = typeof item.validatedAt === "string" ? new Date(item.validatedAt) : null;
   if (!v || Number.isNaN(v.getTime())) return null;

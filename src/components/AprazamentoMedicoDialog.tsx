@@ -129,7 +129,7 @@ interface Props {
 }
 
 export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmarBloqueado, modo = "validacao", onTrocarOpcao, onDefinirHoras, onRestaurar, onConfirmar, onPular }: Props) {
-  const aprazados = useMemo(() => plano?.linhas.filter((l) => l.horarios.length > 0).length ?? 0, [plano]);
+  const aprazados = useMemo(() => plano?.linhas.filter((l) => l.horarios.length > 0 || l.proximas.length > 0).length ?? 0, [plano]);
   const ajustados = useMemo(() => plano?.linhas.some((l) => l.origem === "medico") ?? false, [plano]);
   const total = plano?.linhas.length ?? 0;
 
@@ -192,7 +192,7 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
                         </span>
                       </td>
                       <td className="py-2 pr-2">
-                        {l.horarios.length > 0 ? (
+                        {l.horarios.length > 0 || l.proximas.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {l.horarios.map((d, idx) => {
                               const primeira = idx === 0 && l.origem === "atb_novo";
@@ -209,11 +209,11 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
                             ))}
                           </div>
                         ) : <span className="text-xs text-muted-foreground">{l.semHorario}</span>}
-                        {l.nota && l.horarios.length > 0 && <div className="mt-1 text-[11px] text-muted-foreground">{l.nota}</div>}
+                        {l.nota && (l.horarios.length > 0 || l.proximas.length > 0) && <div className="mt-1 text-[11px] text-muted-foreground">{l.nota}</div>}
                         {l.aviso && <div className="mt-1 flex items-center gap-1 text-[11px] text-warning-on-soft"><AlertTriangle className="h-3 w-3 shrink-0" />{l.aviso}</div>}
                       </td>
                       <td className="py-2 pr-6 space-y-1.5">
-                        {(l.origem === "medico" ? (l.sugestao?.opcoes.length ?? 0) > 0 : l.opcoes.length > 0 && l.horarios.length > 0) && (
+                        {(l.origem === "medico" ? (l.sugestao?.opcoes.length ?? 0) > 0 : l.opcoes.length > 0 && (l.horarios.length > 0 || l.proximas.length > 0)) && (
                           <Select key={`${l.itemId}-${l.opcaoKey ?? "avulso"}`} value={l.opcaoKey ?? undefined} onValueChange={(v) => onTrocarOpcao(l.itemId, v)} disabled={salvando}>
                             <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Avulso · trocar por grade" /></SelectTrigger>
                             <SelectContent>
