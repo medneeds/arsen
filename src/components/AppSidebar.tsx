@@ -22,8 +22,10 @@ import {
   ArrowRight,
   Terminal,
   HelpCircle,
+  MessageSquareWarning,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { RelatarProblemaDialog } from "@/components/RelatarProblemaDialog";
 import { Home as HomeIcon } from "lucide-react";
 import { whitelabel } from "@/config/whitelabel";
 import { CLINICAL_NAV_TABS } from "@/lib/clinicalNavTabs";
@@ -141,6 +143,7 @@ export function AppSidebar() {
   const [showPasswordDialog, setShowPasswordDialog] = useState(false);
   const [password, setPassword] = useState("");
   const [showProfileSwitcher, setShowProfileSwitcher] = useState(false);
+  const [showRelato, setShowRelato] = useState(false);
   const [availableProfiles, setAvailableProfiles] = useState<AccessProfile[]>([]);
 
   useEffect(() => {
@@ -936,6 +939,25 @@ export function AppSidebar() {
           </button>
         )}
 
+        {/* Relatar problema — canal direto do profissional para a equipe tecnica */}
+        <button
+          type="button"
+          onClick={() => setShowRelato(true)}
+          title="Relatar problema ou sugestão"
+          className={cn(
+            "group w-full flex items-center rounded-lg transition-all duration-200",
+            "hover:bg-primary/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+            isCollapsed ? "justify-center p-2" : "gap-3 px-3 py-2"
+          )}
+        >
+          <MessageSquareWarning className="h-4 w-4 flex-shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
+          {!isCollapsed && (
+            <span className="text-xs text-muted-foreground group-hover:text-foreground transition-colors">
+              Relatar problema
+            </span>
+          )}
+        </button>
+
         {/* Tema — alternador claro/escuro. Cobre todas as telas internas
             (a sidebar aparece em toda pagina sob MainLayout), inclusive as que
             nao usam o PlatformHeader. Usa tokens (nao onDark): a sidebar tem
@@ -991,6 +1013,7 @@ export function AppSidebar() {
         </div>
       </SidebarFooter>
       <Suspense fallback={null}><ProfileSwitcherDialog open={showProfileSwitcher} onOpenChange={setShowProfileSwitcher} /></Suspense>
+      <RelatarProblemaDialog open={showRelato} onOpenChange={setShowRelato} setor={currentSectorLabel || currentDepartment} />
     </>
   );
 

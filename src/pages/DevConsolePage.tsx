@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Activity, Database, Users, AlertTriangle, Bot, Send, RefreshCw, ShieldAlert, Terminal, Sliders, ListChecks, ShieldCheck, GitMerge, Eraser, Archive, HardDrive, UserCog } from "lucide-react";
+import { Loader2, Activity, Database, Users, AlertTriangle, Bot, Send, RefreshCw, ShieldAlert, Terminal, Sliders, ListChecks, ShieldCheck, GitMerge, Eraser, Archive, HardDrive, UserCog, MessageSquareWarning } from "lucide-react";
 import { CustomizationTab } from "@/components/dev/CustomizationTab";
 import { PendenciesTab } from "@/components/dev/PendenciesTab";
 import { MergesTab } from "@/components/dev/MergesTab";
@@ -16,6 +16,7 @@ import { ClearSignalingTab } from "@/components/dev/ClearSignalingTab";
 import { ResidualHistoryTab } from "@/components/dev/ResidualHistoryTab";
 import { BackupRestoreTab } from "@/components/dev/BackupRestoreTab";
 import { PatientOpsTab } from "@/components/dev/PatientOpsTab";
+import { ErrosRelatosTab } from "@/components/dev/ErrosRelatosTab";
 import IpAllowlistPage from "@/pages/admin/IpAllowlistPage";
 import { toast } from "sonner";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -92,6 +93,7 @@ export default function DevConsolePage() {
             <TabsList className="bg-transparent gap-1 h-auto p-0 w-full justify-start flex-wrap">
               {[
                 { v: "pendencies", icon: ListChecks, label: "Pendências" },
+                { v: "erros", icon: MessageSquareWarning, label: "Erros e relatos" },
                 { v: "health", icon: Activity, label: "Saúde" },
                 { v: "logs", icon: Database, label: "Logs" },
                 { v: "merges", icon: GitMerge, label: "Mesclagens" },
@@ -116,6 +118,7 @@ export default function DevConsolePage() {
           </div>
 
           <TabsContent value="pendencies"><PendenciesTab /></TabsContent>
+          <TabsContent value="erros"><ErrosRelatosTab /></TabsContent>
           <TabsContent value="health"><HealthTab /></TabsContent>
           <TabsContent value="logs"><LogsTab /></TabsContent>
           <TabsContent value="merges"><MergesTab /></TabsContent>

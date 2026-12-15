@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { isStaleChunkError, recoverFromStaleChunk } from "@/lib/staleChunkRecovery";
+import { registrarErroFront } from "@/lib/relatoErros";
 
 /**
  * Captura erros de renderizacao e de efeitos, evitando a TELA BRANCA.
@@ -52,6 +53,12 @@ export class ErrorBoundary extends Component<Props, State> {
     }
     // Mantem o rastro no console para quem for investigar.
     console.error("[ErrorBoundary] erro nao tratado:", error, info.componentStack);
+    // Registro best-effort (nunca lanca): a tela de erro aparece de qualquer jeito.
+    void registrarErroFront({
+      mensagem: error?.message || String(error),
+      stack: `${error?.stack ?? ""}\n--- componente ---${info.componentStack ?? ""}`,
+      origem: "error-boundary",
+    });
   }
 
   private recarregar = () => {

@@ -7,6 +7,11 @@ import { HospitalProvider } from "./contexts/HospitalContext";
 import App from "./App.tsx";
 import "./index.css";
 import { recoverFromStaleChunk } from "./lib/staleChunkRecovery";
+import { instalarCapturaDeErros } from "./lib/relatoErros";
+
+// Registro de erros da tela em logs_auditoria (tipo_evento 'erro_front'):
+// best-effort, sem repeticao, com limite por sessao. Ver src/lib/relatoErros.ts.
+instalarCapturaDeErros();
 
 // Auto-recuperacao de deploy: quando um chunk hasheado some apos um deploy novo,
 // o import dinamico falha e o Vite emite `vite:preloadError`. Recarregamos uma vez
