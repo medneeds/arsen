@@ -2,6 +2,10 @@
 # ESLint contra a linha de base (mesma filosofia do typecheck): a meta nao e
 # zerar os erros herdados, e nao aumentar. Conta os ERROS de `eslint src` e
 # falha se passar de scripts/eslint-baseline.txt. Se cair, avisa para baixar.
+#
+# A linha de base vale para o ambiente do CI (bun install --frozen-lockfile,
+# ESLint do lockfile). Um node_modules instalado de outro jeito pode ter outra
+# versao do ESLint e contar diferente: confira sempre pelo resultado do CI.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
