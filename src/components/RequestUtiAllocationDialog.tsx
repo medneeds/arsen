@@ -259,13 +259,18 @@ export function RequestUtiAllocationDialog({ open, onOpenChange, onAllocated }: 
       // são DEGRADADOS. Ver MIGRACAO_DEGRADACOES.md.
       const requestedSectorCode = utiSectorMap[targetUti]; // "UTI 1"→blue, "UTI 2"→yellow
 
-      // Resolve o setor de destino (por código `tipo`) no hospital atual.
+      // Resolve o setor de destino pelo NOME ("UTI 1" / "UTI 2") no hospital atual.
+      // Antes comparava setores.tipo com o codigo de cor (blue/yellow), mas tipo
+      // vale "clinico"/"cirurgico": nunca casava e a pre-admissao ficava sem destino.
       let setorDestinoId: string | null = null;
       const { data: setoresData } = await (supabase
         .from("setores")
-        .select("id, tipo, ala:alas!inner(hospital_id)") as any)
+        .select("id, nome, tipo, ala:alas!inner(hospital_id)") as any)
         .eq("ala.hospital_id", currentHospital.id);
-      const match = ((setoresData || []) as any[]).find((s) => s.tipo === requestedSectorCode);
+      const normNome = (v: unknown) => String(v ?? "").trim().toLowerCase();
+      const match =
+        ((setoresData || []) as any[]).find((s) => normNome(s.nome) === normNome(targetUti)) ??
+        ((setoresData || []) as any[]).find((s) => s.tipo === requestedSectorCode);
       setorDestinoId = match?.id ?? null;
 
       const dadosExtraidos = {
