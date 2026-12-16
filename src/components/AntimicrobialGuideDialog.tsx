@@ -6,7 +6,7 @@ import { ptBR } from "date-fns/locale";
 import {
   Shield, Printer, Plus, Trash2, AlertTriangle, FileText, ClipboardList,
   Loader2, FlaskConical, Check, ChevronsUpDown, Pill, CheckCircle2, AlertCircle,
-  Beaker, Info, X,
+  Beaker, Info, X, CalendarDays,
 } from "lucide-react";
 import { getReconstitutionDefault, hasReconstitutionSuggestion } from "@/lib/ivMedicationFlags";
 import { logReconstitutionFeedback } from "@/lib/auditReconstitution";
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { Button } from "@/components/ui/button";
+import { abrirCalendarioNativo } from "@/lib/abrirCalendarioNativo";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -1038,7 +1039,29 @@ export function AntimicrobialGuideDialog({
                     </div>
                     <div>
                       <Label className="text-xs">Data de Início{mode === 'prescribe' && <Req />}</Label>
-                      <Input type="date" value={entry.startDate} onChange={e => updateEntry(entry.id, "startDate", e.target.value)} className="h-8 text-xs" />
+                      <div className="flex items-center gap-1">
+                        <Input
+                          type="date"
+                          value={entry.startDate}
+                          onChange={e => updateEntry(entry.id, "startDate", e.target.value)}
+                          onClick={e => abrirCalendarioNativo(e.currentTarget)}
+                          className="h-8 text-xs cursor-pointer"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 shrink-0"
+                          title="Abrir calendário (data de início)"
+                          aria-label="Abrir calendário da data de início"
+                          onClick={e => {
+                            const campo = e.currentTarget.previousElementSibling;
+                            if (campo instanceof HTMLInputElement) abrirCalendarioNativo(campo);
+                          }}
+                        >
+                          <CalendarDays className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </div>
                     <div>
                       <Label className="text-xs">

@@ -371,6 +371,7 @@ import {
   ENTERAL_DILUTION_DEFAULT_ML, quantityUnitShort, buildSolutoTokenLabeled, buildSolutoTokenLabeledBare, buildPrepSegments, isContinuousInfusionShared, DRIP_FACTOR_MACRO, roundGtsToHospital, parseDecimalBR, isIVRoute, isOralLikeRoute } from "@/lib/solutoToken";
 import { computeUnitsFromDose, splitDose } from "@/lib/doseToUnits";
 import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, observacaoAoTrocarVia } from "@/lib/padroesItemCatalogo";
+import { abrirCalendarioNativo } from "@/lib/abrirCalendarioNativo";
 import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
 import { cursosAtbEmAndamento, dataCivil as dataCivilAtb, diaDeTerapia, duracaoDias as duracaoDiasAtb } from "@/lib/atbCurso";
@@ -2965,12 +2966,31 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
                     </div>
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-primary/80 font-medium">Início:</span>
+                      {/* O indicador nativo do calendario ficava espremido dentro do
+                          campo (124px) e o medico nao achava onde clicar. Agora o clique
+                          em qualquer ponto do campo abre o calendario, e ha um botao
+                          proprio, visivel, ao lado. */}
                       <Input
                         type="date"
                         value={item.atbStartDate || ''}
                         onChange={(e) => onUpdate(item.id, 'atbStartDate' as any, e.target.value)}
-                        className="h-6 text-xs bg-card border-primary/30 w-[124px] px-2"
+                        onClick={(e) => abrirCalendarioNativo(e.currentTarget)}
+                        className="h-6 text-xs bg-card border-primary/30 w-[136px] px-2 cursor-pointer"
                       />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-6 w-6 shrink-0 border-primary/40 text-primary hover:bg-primary/10"
+                        title="Abrir calendário (data de início do antibiótico)"
+                        aria-label="Abrir calendário da data de início do antibiótico"
+                        onClick={(e) => {
+                          const campo = e.currentTarget.previousElementSibling;
+                          if (campo instanceof HTMLInputElement) abrirCalendarioNativo(campo);
+                        }}
+                      >
+                        <CalendarDays className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-primary/80 font-medium">Duração:</span>
