@@ -40,6 +40,7 @@ import {
   type ClasseFarmaco, type GradeOption,
 } from "./aprazamentoHmdm.ts";
 import { itensAprazaveis, type ItemAprazavel, type TipoAprazamento } from "./aprazamentoItens.ts";
+import { etapasLivres } from "./prescriptionIntervals.ts";
 import { nextWindow, prescriptionValidityWindow, windowHourToDate, type ValidityWindow } from "./prescriptionValidity.ts";
 import { fortalezaParts } from "./docPrefixes.ts";
 
@@ -212,7 +213,12 @@ const fmtDuracao = (ms: number) => {
 function textoSemHorario(item: ItemAprazavel): string {
   const f = item.frequencia;
   if (item.tipo === "continuo") return "contínuo · sem aprazamento";
-  if (item.tipo === "manual") return "frequência não reconhecida · aprazar à mão";
+  if (item.tipo === "manual") {
+    // Hidratacao em "N etapas" (sem intervalo fixo): e manual de proposito.
+    const etapas = f.tipo === "desconhecida" ? etapasLivres(f.bruto) : null;
+    if (etapas) return `${etapas} etapas sem intervalo fixo · defina os horários`;
+    return "frequência não reconhecida · aprazar à mão";
+  }
   if (item.tipo === "orientacao") return item.nota ?? "orientação · sem horário";
   if (f.tipo === "acm") return "a critério médico";
   const ih = intervaloHoras(f);

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { MedicationEntry } from "@/data/medicationsDatabase";
 import { useWizardItemQueue } from "@/hooks/useWizardItemQueue";
 import { WizardItemQueue } from "@/components/shared/WizardItemQueue";
+import { ETAPAS_LIVRES_OPCOES, etapasLivresValor } from "@/lib/prescriptionIntervals";
 import { parseDecimalBR } from "@/lib/solutoToken";
 import {
   WaterOfferingFields,
@@ -57,6 +58,8 @@ interface IvSnapshot {
   additives: string;
   volumePhase: string;
   phases: number;
+  /** Etapas sem intervalo fixo ("2 etapas"): horarios no aprazamento. */
+  livre?: boolean;
   phaseTimeValue: string;
   phaseTimeUnit: "h" | "min";
   dripUnit: "gtt/min" | "mL/h";
@@ -73,9 +76,15 @@ interface EnteralSnapshot {
 
 type HydrationSnapshot = IvSnapshot | EnteralSnapshot;
 
+/** Posologia gravada no item: intervalo fixo ("12/12h") ou etapas livres ("2 etapas"). */
+function intervaloDoWizard(phases: number, livre?: boolean): string {
+  if (livre && phases >= 2) return etapasLivresValor(phases);
+  return PHASE_OPTIONS.find(p => p.phases === phases)?.interval ?? "—";
+}
+
 function ivSnapshotToEntry(s: IvSnapshot): MedicationEntry {
   const sel = SOLUTIONS.find(x => x.key === s.solution)!;
-  const interval = PHASE_OPTIONS.find(p => p.phases === s.phases)?.interval ?? "—";
+  const interval = intervaloDoWizard(s.phases, s.livre);
   const tempoMin = (parseDecimalBR(s.phaseTimeValue) || 0) * (s.phaseTimeUnit === "h" ? 60 : 1);
   const vol = parseDecimalBR(s.volumePhase) || 0;
   const mlh = tempoMin > 0 ? vol / (tempoMin / 60) : 0;
@@ -85,7 +94,10 @@ function ivSnapshotToEntry(s: IvSnapshot): MedicationEntry {
   const isCustom = s.solution === "custom";
   const baseName = isCustom ? `${s.base} ${vol}mL + ${s.additives}` : `${sel.label} ${vol}mL`;
   const flags = [s.prn && "Se necessário", s.criterio && "A critério médico"].filter(Boolean).join(" · ");
-  const instr = `${s.phases} ${(s.phases) === 1 ? 'fase' : 'fases'} de ${vol}mL · ${interval} · ${s.phaseTimeValue}${s.phaseTimeUnit}/fase · ${dripStr} · Acesso: ${s.access} · Total ${volumeTotal}mL/24h`;
+  const cabecaFases = s.livre && s.phases >= 2
+    ? `${s.phases} etapas de ${vol}mL · horários no aprazamento`
+    : `${s.phases} ${(s.phases) === 1 ? 'fase' : 'fases'} de ${vol}mL · ${interval}`;
+  const instr = `${cabecaFases} · ${s.phaseTimeValue}${s.phaseTimeUnit}/fase · ${dripStr} · Acesso: ${s.access} · Total ${volumeTotal}mL/24h`;
   return {
     id: `hyd-iv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: baseName,
@@ -160,6 +172,7 @@ export function HydrationWizard({
   const [additives, setAdditives] = useState<string>("NaCl 20% 20mL + KCl 19,1% 10mL");
   const [volumePhase, setVolumePhase] = useState<string>("500");
   const [phases, setPhases] = useState<number>(4);
+  const [livre, setLivre] = useState(false);
   const [phaseTimeValue, setPhaseTimeValue] = useState<string>("2");
   const [phaseTimeUnit, setPhaseTimeUnit] = useState<"h" | "min">("h");
   const [dripUnit, setDripUnit] = useState<"gtt/min" | "mL/h">("mL/h");
@@ -174,7 +187,7 @@ export function HydrationWizard({
   const queue = useWizardItemQueue<HydrationSnapshot>();
 
   const sel = SOLUTIONS.find(s => s.key === solution)!;
-  const interval = PHASE_OPTIONS.find(p => p.phases === phases)?.interval ?? "—";
+  const interval = intervaloDoWizard(phases, livre);
   const tempoMin = (parseDecimalBR(phaseTimeValue) || 0) * (phaseTimeUnit === "h" ? 60 : 1);
   const vol = parseDecimalBR(volumePhase) || 0;
   const mlh = tempoMin > 0 ? vol / (tempoMin / 60) : 0;
@@ -184,10 +197,10 @@ export function HydrationWizard({
 
   const currentSnapshot: HydrationSnapshot = useMemo(() => {
     if (mode === "iv") {
-      return { mode, solution, base, additives, volumePhase, phases, phaseTimeValue, phaseTimeUnit, dripUnit, access, prn, criterio, notes };
+      return { mode, solution, base, additives, volumePhase, phases, livre, phaseTimeValue, phaseTimeUnit, dripUnit, access, prn, criterio, notes };
     }
     return { mode, water };
-  }, [mode, solution, base, additives, volumePhase, phases, phaseTimeValue, phaseTimeUnit, dripUnit, access, prn, criterio, notes, water]);
+  }, [mode, solution, base, additives, volumePhase, phases, livre, phaseTimeValue, phaseTimeUnit, dripUnit, access, prn, criterio, notes, water]);
 
   const previewEntry = useMemo(() => snapshotToEntry(currentSnapshot), [currentSnapshot]);
 
@@ -200,7 +213,7 @@ export function HydrationWizard({
     setMode(s.mode);
     if (s.mode === "iv") {
       setSolution(s.solution); setBase(s.base); setAdditives(s.additives);
-      setVolumePhase(s.volumePhase); setPhases(s.phases);
+      setVolumePhase(s.volumePhase); setPhases(s.phases); setLivre(!!s.livre);
       setPhaseTimeValue(s.phaseTimeValue); setPhaseTimeUnit(s.phaseTimeUnit);
       setDripUnit(s.dripUnit); setAccess(s.access);
       setPrn(s.prn); setCriterio(s.criterio); setNotes(s.notes);
@@ -331,12 +344,24 @@ export function HydrationWizard({
                 </div>
                 <div>
                   <Label className="text-xs uppercase tracking-wider text-muted-foreground">Fases / intervalo</Label>
-                  <Select value={String(phases)} onValueChange={(v) => setPhases(Number(v))}>
+                  {/* Valor "L<n>" = n etapas sem intervalo fixo (horarios no aprazamento). */}
+                  <Select
+                    value={livre && phases >= 2 ? `L${phases}` : String(phases)}
+                    onValueChange={(v) => {
+                      if (v.startsWith("L")) { setLivre(true); setPhases(Number(v.slice(1))); }
+                      else { setLivre(false); setPhases(Number(v)); }
+                    }}
+                  >
                     <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent className="z-[90]">
                       {PHASE_OPTIONS.map(p => (
                         <SelectItem key={p.phases} value={String(p.phases)} className="text-xs">
                           {p.phases} fase{p.phases > 1 ? "s" : ""} ({p.interval})
+                        </SelectItem>
+                      ))}
+                      {ETAPAS_LIVRES_OPCOES.map(n => (
+                        <SelectItem key={`L${n}`} value={`L${n}`} className="text-xs">
+                          {n} etapas · horário livre
                         </SelectItem>
                       ))}
                     </SelectContent>

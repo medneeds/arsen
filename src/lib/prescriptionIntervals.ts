@@ -112,8 +112,32 @@ export function findInterval(value: string | undefined | null): PrescriptionInte
   return PRESCRIPTION_INTERVALS.find(i => i.value === value);
 }
 
+/**
+ * Hidratacao em N ETAPAS SEM INTERVALO FIXO ("2 etapas"): o medico define os
+ * horarios no aprazamento, em vez de a posologia impor 12/12h, 8/8h...
+ * Pedido da direcao clinica (16/12/2026). Fica fora de PRESCRIPTION_INTERVALS
+ * de proposito: nao e intervalo e nao deve aparecer no seletor de medicamento.
+ * No aprazamento cai como frequencia nao reconhecida (tipo manual), que e
+ * exatamente "horario definido a mao".
+ */
+export const ETAPAS_LIVRES_OPCOES = [2, 3, 4, 6] as const;
+
+export function etapasLivresValor(n: number): string {
+  return `${n} etapas`;
+}
+
+/** "2 etapas" -> 2. Qualquer outra posologia -> null. */
+export function etapasLivres(value: string | undefined | null): number | null {
+  const m = /^\s*(\d{1,2})\s*etapas\s*$/i.exec(value || '');
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 2 && n <= 24 ? n : null;
+}
+
 /** Quantas administrações em 24 h (default: 1). Compatível com `posologyToIntervals` legacy. */
 export function intervalToPhases(value: string | undefined | null): number {
+  const livres = etapasLivres(value);
+  if (livres) return livres;
   const hit = findInterval(value || '');
   return hit?.phases ?? 1;
 }

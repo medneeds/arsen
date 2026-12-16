@@ -25,7 +25,7 @@
 // tela compacta; os impressos mostravam apenas Vol/tempo/vazão genéricos.
 // buildHydrationLine unifica — mesma frase nas 3 superfícies.
 
-import { intervalToPhases } from '@/lib/prescriptionIntervals';
+import { intervalToPhases, etapasLivres } from '@/lib/prescriptionIntervals';
 import { DRIP_FACTOR_MACRO, roundGtsToHospital, isOralLikeRoute } from '@/lib/solutoToken';
 
 export interface NutritionPrintFields {
@@ -178,7 +178,9 @@ export function buildHydrationLine(f: HydrationLineFields): string {
   }
   return [
     vol ? (hasPhases ? `${vol}mL/fase` : `${vol}mL`) : '',
-    hasPhases ? `${phases} fase${phases > 1 ? 's' : ''} (${interval})` : (f.posology || ''),
+    // Etapas sem intervalo fixo: os horarios vem do aprazamento, nao da posologia.
+    etapasLivres(f.posology) ? `${phases} etapas (horários no aprazamento)`
+      : hasPhases ? `${phases} fase${phases > 1 ? 's' : ''} (${interval})` : (f.posology || ''),
     !isOral && f.hydrationOpen ? 'correr ABERTO' : '',
     !isOral && !f.hydrationOpen && tVal ? `correr em ${tVal}${tUnit}` : '',
     rate ? `(${rate})` : '',

@@ -58,6 +58,9 @@ import {
   isExclusiveInterval,
   isNowInterval,
   normalizeLegacyIntervalFlags,
+  ETAPAS_LIVRES_OPCOES,
+  etapasLivresValor,
+  etapasLivres,
 } from "@/lib/prescriptionIntervals";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -1696,6 +1699,8 @@ const HYDRATION_PHASE_OPTIONS: Array<{ phases: number; interval: string; label?:
   { phases: 8,  interval: '3/3h' },
   { phases: 12, interval: '2/2h' },
   { phases: 24, interval: '1/1h' },
+  // Etapas sem intervalo fixo: horarios definidos no aprazamento (16/12/2026).
+  ...ETAPAS_LIVRES_OPCOES.map((n) => ({ phases: n, interval: etapasLivresValor(n), label: `${n} etapas · horário livre` })),
   { phases: 1,  interval: 'ACM',       label: 'ACM' },
   { phases: 1,  interval: 'SOS',       label: 'SOS' },
   { phases: 1,  interval: 'Agora',     label: 'Agora' },
@@ -1782,14 +1787,14 @@ function HydrationFields({
           type="number"
           value={item.volumeTotal || ''}
           onChange={(e) => onUpdate(item.id, 'volumeTotal', e.target.value)}
-          className="h-6 text-xs bg-card border-border w-16 text-center font-medium focus-visible:ring-1 focus-visible:ring-ring"
+          className="h-6 text-xs bg-card border-border w-24 text-center font-medium focus-visible:ring-1 focus-visible:ring-ring"
           placeholder="mL"
         />
         <span className="text-xs text-muted-foreground">mL</span>
 
         <NutFieldLabel>Fases / intervalo:</NutFieldLabel>
         <Select value={interval} onValueChange={handlePhasesChange}>
-          <SelectTrigger className="h-6 text-xs bg-card border-border w-36 focus:ring-1 focus:ring-ring"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-6 text-xs bg-card border-border w-44 focus:ring-1 focus:ring-ring"><SelectValue /></SelectTrigger>
           <SelectContent>
             {HYDRATION_PHASE_OPTIONS.map(o => (
               <SelectItem key={o.interval} value={o.interval} className="text-xs">
@@ -1798,6 +1803,11 @@ function HydrationFields({
             ))}
           </SelectContent>
         </Select>
+        {etapasLivres(item.posology) && (
+          <span className="text-xs text-muted-foreground" title="Sem intervalo fixo: defina o horário de cada etapa no aprazamento, ao validar (Definir horários).">
+            horários no aprazamento
+          </span>
+        )}
 
         {/* Toggle Controlado <-> Aberto (fluxo livre) — so em via de infusao (EV).
             Espelha a toggle de bolus: ao ligar, limpa tempo/vazao e o impresso
