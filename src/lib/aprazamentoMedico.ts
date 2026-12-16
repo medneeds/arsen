@@ -109,6 +109,11 @@ export interface EntradaHistorico {
   ultimaDose: Date | null;
   /** Doses aprazadas (instantes): diz se as 12h de hoje ja estavam previstas. */
   doses: Date[];
+  /**
+   * Horas para uma vigencia SEGUINTE: sem a 1a dose imediata do ATB novo, que
+   * nao vira horario fixo. Na mesma vigencia (reabrir "Aprazar") valem `horas`.
+   */
+  horasFixas: number[];
 }
 
 /**
@@ -130,6 +135,11 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
       // Registro sem horario tambem entra (horas vazias): o mais recente vence e
       // apaga horarios de conferencias mais antigas.
       const horas = a.origem === "sem_horario" ? [] : [...new Set([...ds.map(horaLocal), ...(a.proximas ?? [])])];
+      // ATB novo: a 1a dose imediata (hora da validacao) NAO entra nas horas que
+      // se repetem no dia seguinte; senao um 6/6h iniciado as 08:10 voltava com
+      // 08h e 09h. As seguintes ja estao na grade (regra 2 do HMDM).
+      const fixas = a.origem === "atb_novo" ? ds.slice(1) : ds;
+      const horasFixas = a.origem === "sem_horario" ? [] : [...new Set([...fixas.map(horaLocal), ...(a.proximas ?? [])])];
       const e: EntradaHistorico = {
         chave: a.assinatura,
         farmaco: chaveFarmaco(it),
@@ -138,6 +148,7 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
         horas,
         ultimaDose: ds.length ? ds.reduce((x, y) => (y > x ? y : x)) : null,
         doses: a.origem === "sem_horario" ? [] : ds,
+        horasFixas,
       };
       const atual = porChave.get(e.chave);
       if (!atual || e.janelaInicio > atual.janelaInicio) porChave.set(e.chave, e);
@@ -289,6 +300,8 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     h.janelaInicio.getTime() === inicio
       ? h.doses.some((d) => d.getTime() === inicio)
       : comAnterior.has(farmaco) && !previsto12.has(farmaco);
+  /** Horas do historico a repetir: todas na mesma vigencia; nas seguintes, sem a 1a dose imediata. */
+  const horasDe = (h: EntradaHistorico) => (h.janelaInicio.getTime() === inicio ? h.horas : h.horasFixas);
   const histPorFarmaco = new Map<string, EntradaHistorico>();
   for (const e of historico) {
     const atual = histPorFarmaco.get(e.farmaco);
@@ -339,15 +352,17 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     const h = histPorChave.get(chaveItem(porId.get(i.itemId)));
     // ATB iniciado hoje com historico de vigencia ANTERIOR e um reinicio: segue a regra do ATB novo.
     const reinicioAtb = i.novoAntibiotico && h && h.janelaInicio.getTime() < w.start.getTime();
-    if (!h || reinicioAtb) { restantes.push(i); continue; }
+    // Historico so com a 1a dose imediata (ex.: ATB 24/24h) nao tem horario fixo a repetir.
+    if (!h || reinicioAtb || !horasDe(h).length) { restantes.push(i); continue; }
     const manter = manter12(h, chaveFarmaco(porId.get(i.itemId)));
-    const horarios = aplicarMeioDia(horariosDasHoras(h.horas, w, desde), h.horas, w, manter);
+    const hs = horasDe(h);
+    const horarios = aplicarMeioDia(horariosDasHoras(hs, w, desde), hs, w, manter);
     horarios.forEach((d) => ocupar(d, i.classe));
     const mesmaVigencia = h.janelaInicio.getTime() === w.start.getTime();
     linhas.set(i.itemId, {
       ...base(i), origem: "anterior",
-      opcoes: [{ key: "anterior", label: mesmaVigencia ? "Como conferido" : "Como na anterior", hours: [...h.horas] }, ...gradeOptions(i.frequencia)],
-      opcaoKey: "anterior", horarios, proximas: semMeioDia(horasPassadas(h.horas, w, desde), h.horas),
+      opcoes: [{ key: "anterior", label: mesmaVigencia ? "Como conferido" : "Como na anterior", hours: [...hs] }, ...gradeOptions(i.frequencia)],
+      opcaoKey: "anterior", horarios, proximas: semMeioDia(horasPassadas(hs, w, desde), hs),
       semHorario: null,
       nota: mesmaVigencia ? "horários já conferidos nesta vigência" : "mesmo item e posologia: horários da prescrição anterior",
       aviso: null,
@@ -366,7 +381,9 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     const opcoes = gradeOptions(i.frequencia);
     const ih = intervaloHoras(i.frequencia);
     const prev = histPorFarmaco.get(chaveFarmaco(porId.get(i.itemId)));
-    const mudou = !!prev && prev.janelaInicio.getTime() <= w.start.getTime();
+    // Mesmo item (so a 1a dose imediata no historico, ex.: ATB 24/24h de ontem) nao e "posologia mudou".
+    const mesmoItem = !!prev && prev.chave === chaveItem(porId.get(i.itemId));
+    const mudou = !!prev && !mesmoItem && prev.janelaInicio.getTime() <= w.start.getTime();
     // Regra das 12h. ATB novo: as 12h de hoje continuam (1a dose imediata e
     // seguintes na grade). Posologia mudou: continuam se, sem elas, o intervalo
     // desde a ultima dose aprazada ficaria maior que o prescrito.
@@ -392,6 +409,11 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
       } else {
         nota = "posologia mudou: recalculado pela grade";
       }
+    }
+    if (mesmoItem && !i.novoAntibiotico && prev.ultimaDose && s.horarios[0] && prev.ultimaDose.getTime() < s.horarios[0].getTime()) {
+      const gap = s.horarios[0].getTime() - prev.ultimaDose.getTime();
+      nota = `seguintes na grade: ${fmtDuracao(gap)} desde a 1ª dose (${fmtHora(prev.ultimaDose)})`;
+      if (ih && gap < (ih * HOUR_MS) / 2) aviso = `intervalo desde a 1ª dose (${fmtDuracao(gap)}) menor que metade de ${ih}h`;
     }
     if (i.novoAntibiotico) aviso = avisoAtb(s.horarios, ih);
     linhas.set(i.itemId, {

@@ -168,3 +168,33 @@ test("enfermagem inalterada: sem a flag, a grade da enfermagem continua abrindo 
   const s = suggestSchedule({ frequencia: "6/6h", agora: L(15, 12) }, w);
   assert.deepStrictEqual(s.horarios.map(hm), ["12", "18", "0", "6"]);
 });
+
+test("ATB novo: no dia seguinte a hora da 1a dose imediata NAO vira horario fixo", () => {
+  const it = item("atb", "Cefepime", "6/6h", "antimicrobial", { atbStartDate: "2026-12-15" });
+  const p1 = planejarAprazamentoMedico([it], [], L(15, 8, 10));
+  const l1 = linha(p1, "atb");
+  assert.strictEqual(hm(l1.horarios[0]), "8:10");
+  const d1 = { ...it, aprazamentoMedico: aprazamentoParaGravar(l1, it, p1, quem, L(15, 8, 12)) };
+  const l2 = linha(planejarAprazamentoMedico([it], historicoDosItens([[d1]]), L(16, 9)), "atb");
+  assert.strictEqual(l2.origem, "anterior");
+  assert.strictEqual(l2.horarios.length, 4, `6/6h = 4 doses: ${l2.horarios.map(hm).join(",")}`);
+  assert.ok(!l2.horarios.some((d) => fortalezaParts(d).hour === 8), "sem 08h repetida");
+  for (let i = 1; i < l2.horarios.length; i++) assert.ok(l2.horarios[i].getTime() - l2.horarios[i - 1].getTime() >= 5 * 3_600_000);
+  // reabrir "Aprazar" no mesmo dia: so doses futuras, sem nova 1a dose
+  const mesmo = linha(planejarAprazamentoMedico([it], historicoDosItens([[d1]]), L(15, 14)), "atb");
+  assert.ok(mesmo.horarios.every((d) => d.getTime() >= L(15, 14).getTime()), mesmo.horarios.map(hm).join(","));
+});
+
+test("ATB novo 24/24h: dia seguinte vai para a grade, sem rotulo de posologia mudou", () => {
+  const it = item("atb", "Ceftriaxona", "24/24h", "antimicrobial", { atbStartDate: "2026-12-15" });
+  const p1 = planejarAprazamentoMedico([it], [], L(15, 17, 10));
+  const d1 = { ...it, aprazamentoMedico: aprazamentoParaGravar(linha(p1, "atb"), it, p1, quem, L(15, 17, 12)) };
+  const l2 = linha(planejarAprazamentoMedico([it], historicoDosItens([[d1]]), L(16, 9)), "atb");
+  assert.strictEqual(l2.origem, "grade");
+  assert.deepStrictEqual(l2.horarios.map(hm), ["16"]);
+  assert.match(l2.nota ?? "", /desde a 1ª dose \(17:10\)/);
+  assert.strictEqual(l2.aviso, null);
+  // reabrir no mesmo dia: nao cria outra 1a dose
+  const mesmo = linha(planejarAprazamentoMedico([it], historicoDosItens([[d1]]), L(15, 18)), "atb");
+  assert.ok(!mesmo.horarios.some((d) => d.getTime() >= L(15, 18).getTime() && d.getTime() < L(15, 19).getTime()), mesmo.horarios.map(hm).join(","));
+});
