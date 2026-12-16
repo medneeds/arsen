@@ -123,6 +123,17 @@ O fluxo é este:
 2. **Escrita** (DDL, DML, função, RLS, trigger, migration): você mostra o SQL e explica o que faz, o risco e se é reversível. **Só executa depois do "pode rodar" do Artur para aquele comando.** Aval não se estende ao próximo.
 3. Depois de executar, **confirme o efeito com uma consulta de leitura** — não conclua pelo retorno do comando.
 
+**Padrão de qualidade para toda escrita (regra do Artur, 16/12/2026):**
+
+1. Pré-checagem de leitura: as linhas exatas (por `id`), as FKs que apontam para a tabela (com `ON DELETE`) e o que depende delas (sinônimos, apresentações etc.). Nunca apagar algo que deixe órfão visível no app (ex.: medicamento sem apresentação vira "Apresentação padrão").
+2. Mostrar o SQL em `BEGIN; ... COMMIT;`, com `WHERE` por `id` **e** conferindo o valor antigo (se a linha já mudou, o comando não faz nada).
+3. Declarar o risco, o que se perde e o efeito na tela.
+4. Escrever o **bloco de desfazer** com os valores lidos na pré-checagem, antes de executar.
+5. Pedir o aval com um **botão "Pode rodar"** (pergunta de múltipla escolha), um botão por comando. Só executar depois do clique.
+6. Executar e confirmar por leitura; relatar a tabela antes/depois.
+
+O mesmo cuidado vale para mudança de padrão clínico no código (dose, diluição, tempo de infusão): casos de borda em teste, efeito em cada caminho de entrada (catálogo, Guia ATB, protocolo, modelo salvo) e o que o médico precisa conferir.
+
 **Nunca conclua o estado do banco lendo `supabase/migrations`.** Commitar migration não a aplica. Este projeto já teve os dois desvios: migration no git nunca aplicada, e função criada direto no banco sem migration nenhuma. O banco **não tem** a tabela `supabase_migrations.schema_migrations` — não há registro no banco de quais arquivos já foram aplicados.
 
 Regras para as consultas:
