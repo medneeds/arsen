@@ -103,20 +103,20 @@ const PROTOCOL_DB: Record<string, PosologyProtocol[]> = {
 
   // ===== ANTIBIÓTICOS COMUNS =====
   "ceftriaxona": [
-    { label: "PAC/ITU", dose: "1 g", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "30", evidence: "A" },
-    { label: "Meningite/sepse grave", dose: "2 g", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "30", evidence: "A" },
+    { label: "PAC/ITU", dose: "1 g", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "90", evidence: "A" },
+    { label: "Meningite/sepse grave", dose: "2 g", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "90", evidence: "A" },
   ],
   "piperacilina": [
-    { label: "Sepse — empírico", dose: "4,5 g", route: "Intravenosa", posology: "6/6h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "30", evidence: "A" },
+    { label: "Sepse — empírico", dose: "4,5 g", route: "Intravenosa", posology: "6/6h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "240", evidence: "A" },
     { label: "Infusão estendida", dose: "4,5 g", route: "Intravenosa", posology: "8/8h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "240", instructions: "Infusão estendida 4h", evidence: "B" },
   ],
   "meropenem": [
-    { label: "Sepse grave/Pseudomonas", dose: "1 g", route: "Intravenosa", posology: "8/8h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "30", evidence: "A" },
-    { label: "Meningite/SNC", dose: "2 g", route: "Intravenosa", posology: "8/8h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "30", evidence: "A" },
+    { label: "Sepse grave/Pseudomonas", dose: "1 g", route: "Intravenosa", posology: "8/8h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "180", evidence: "A" },
+    { label: "Meningite/SNC", dose: "2 g", route: "Intravenosa", posology: "8/8h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "180", evidence: "A" },
   ],
   "vancomicina": [
-    { label: "Empírico — adulto", dose: "1 g", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "250 mL", infusionTime: "60", instructions: "Vancocinemia no 3º dia (alvo 15-20).", evidence: "A" },
-    { label: "Sepse grave/peso", dose: "15-20 mg/kg", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "250 mL", infusionTime: "60", evidence: "A" },
+    { label: "Empírico — adulto", dose: "1 g", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "250 mL", infusionTime: "90", instructions: "Vancocinemia no 3º dia (alvo 15-20).", evidence: "A" },
+    { label: "Sepse grave/peso", dose: "15-20 mg/kg", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "250 mL", infusionTime: "90", evidence: "A" },
   ],
   "ciprofloxacino": [
     { label: "ITU complicada", dose: "400 mg", route: "Intravenosa", posology: "12/12h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "60", evidence: "A" },
@@ -131,10 +131,10 @@ const PROTOCOL_DB: Record<string, PosologyProtocol[]> = {
     { label: "PAC — VO", dose: "500 mg", route: "Oral", posology: "1x/dia", evidence: "A" },
   ],
   "metronidazol": [
-    { label: "Anaeróbios", dose: "500 mg", route: "Intravenosa", posology: "8/8h", infusionTime: "30", evidence: "A" },
+    { label: "Anaeróbios", dose: "500 mg", route: "Intravenosa", posology: "8/8h", infusionTime: "90", evidence: "A" },
   ],
   "clindamicina": [
-    { label: "Pele/partes moles", dose: "600 mg", route: "Intravenosa", posology: "8/8h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "30", evidence: "A" },
+    { label: "Pele/partes moles", dose: "600 mg", route: "Intravenosa", posology: "8/8h", diluent: "SF 0,9%", diluentVolume: "100 mL", infusionTime: "90", evidence: "A" },
   ],
 
   // ===== CARDIO / HEMODINÂMICA =====

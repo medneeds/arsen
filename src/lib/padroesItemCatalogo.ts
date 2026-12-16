@@ -9,6 +9,8 @@
  * nao passam por createItem, e o que o medico salvou prevalece.
  */
 
+import { getReconstitutionDefault } from "./ivMedicationFlags.ts";
+
 const semAcento = (s?: string) =>
   (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
@@ -194,4 +196,110 @@ export function observacaoAoTrocarVia(
   const antiga = observacaoPadrao(nome, viaAnterior);
   if (!nova && antiga && atual === antiga) return "";
   return undefined;
+}
+
+// ─── Antibioticos: padrao institucional HMDM ───────────────────────────────
+//
+// Definido pela direcao clinica com a farmacia clinica (16/12/2026), com a
+// regra de estender o tempo de infusao. Os valores vivem na lista de
+// reconstituicao (ivMedicationFlags, entradas institucional: true), que tambem
+// pre-preenche a Guia ATB. Aqui eles PREVALECEM sobre o perfil generico de
+// infusao (30 min) e a diluicao do cadastro do banco.
+
+/** Valor ausente na lista ("—", vazio). */
+const vazio = (v?: string) => !v || !v.trim() || v.trim() === "—" || v.trim() === "-";
+
+/** Minutos -> campo do item: 240 -> 4 h; 180 -> 3 h; 90 -> 90 min. */
+export function tempoInfusaoItem(minutos?: string): { infusionTime: string; infusionTimeUnit: "min" | "h" } | null {
+  const m = numBR(minutos || "");
+  if (!(m > 0)) return null;
+  if (m >= 120 && m % 60 === 0) return { infusionTime: String(m / 60), infusionTimeUnit: "h" };
+  return { infusionTime: fmtBR(m), infusionTimeUnit: "min" };
+}
+
+/** Diluente final da lista/Guia -> campos do item. "Ja pronto (...)" = bolsa/frasco pronto. */
+export function diluenteFinalItem(diluente?: string, volume?: string): { diluent: string; diluentVolume: string; volumeTotal: string } | null {
+  if (vazio(diluente)) return null;
+  const vol = vazio(volume) ? "" : (volume as string).trim();
+  if (/^j[aá] pront/i.test((diluente as string).trim())) return { diluent: "sem_diluente", diluentVolume: "", volumeTotal: vol };
+  return { diluent: (diluente as string).trim(), diluentVolume: vol, volumeTotal: vol };
+}
+
+export interface CamposPreparoAtb {
+  reconstitutionSolvent?: string;
+  reconstitutionVolume?: string;
+  diluent?: string;
+  diluentVolume?: string;
+  volumeTotal?: string;
+  infusionTime?: string;
+  infusionTimeUnit?: "min" | "h";
+}
+
+/** Campos do padrao institucional para o antibiotico EV, ou null se nao houver padrao. */
+export function padraoAtbInstitucional(nome?: string): CamposPreparoAtb | null {
+  if (!nome) return null;
+  const r = getReconstitutionDefault(nome);
+  if (!r.institucional) return null;
+  const out: CamposPreparoAtb = {};
+  if (r.required && !vazio(r.solvent) && !vazio(r.volumeMl)) {
+    out.reconstitutionSolvent = r.solvent;
+    out.reconstitutionVolume = r.volumeMl;
+  }
+  const dil = diluenteFinalItem(r.finalDiluent, r.finalVolumeMl);
+  if (dil) Object.assign(out, dil);
+  const t = tempoInfusaoItem(r.infusionTimeMin);
+  if (t) Object.assign(out, t);
+  return out;
+}
+
+/** "2 g", "2g", "1500 mg", "1,5 g" -> mg. */
+function mgDeTexto(texto?: string): number | null {
+  const m = semAcento(texto).match(/^(\d+(?:[.,]\d+)?)\s*(mg|g)\b/);
+  if (!m) return null;
+  const v = numBR(m[1]);
+  return m[2] === "g" ? v * 1000 : v;
+}
+
+/**
+ * Vancomicina acima de 1 g: o padrao (250 mL, 90 min) vale para 1 g. Acima
+ * disso, mantem concentracao <= 5 mg/mL (500 mL) e 90 min por grama (2 g ->
+ * 3 h), na direcao de estender a infusao. So mexe se o item ainda esta no
+ * padrao (o medico nao alterou volume e tempo).
+ */
+export function ajusteVancomicinaPorDose(
+  nome: string | undefined,
+  doseTotal: string | undefined,
+  item: { diluentVolume?: string; volumeTotal?: string; infusionTime?: string; infusionTimeUnit?: string },
+): CamposPreparoAtb | null {
+  if (!/vancomicin/.test(semAcento(nome))) return null;
+  const mg = mgDeTexto(doseTotal);
+  if (!mg || mg <= 1000) return null;
+  const noPadrao = item.diluentVolume === "250" && item.infusionTime === "90" && (item.infusionTimeUnit || "min") === "min";
+  if (!noPadrao) return null;
+  const min = Math.ceil((mg / 1000) * 90);
+  return {
+    diluentVolume: mg <= 1250 ? "250" : "500",
+    volumeTotal: mg <= 1250 ? "250" : "500",
+    ...(tempoInfusaoItem(String(min)) as { infusionTime: string; infusionTimeUnit: "min" | "h" }),
+  };
+}
+
+/**
+ * Enoxaparina: ao mudar a dose (campo dose total, texto livre ou protocolo),
+ * a Qtd em mL acompanha, se ainda era a automatica (ou estava vazia). Sem
+ * isto, 40 -> 60 mg mantinha 0,4 mL. Dose que nao da para calcular (ex.
+ * "1 mg/kg") limpa a Qtd automatica em vez de deixar um volume errado.
+ * Retorna undefined quando nao deve mexer (outro farmaco, Qtd editada a mao).
+ */
+export function qtdEnoxaparinaAoMudarDose(
+  antes: { name?: string; presentation?: string; dose?: string; quantity?: string },
+  doseNova: string | undefined,
+): string | undefined {
+  if (!ehEnoxaparina(antes.name)) return undefined;
+  const autoAntes = padraoEnoxaparina({ name: antes.name, presentation: antes.presentation, dose: antes.dose })?.quantity ?? "";
+  const atual = (antes.quantity || "").trim();
+  if (atual && atual !== autoAntes) return undefined;
+  const nova = padraoEnoxaparina({ name: antes.name, presentation: antes.presentation, dose: doseNova });
+  if (!nova) return "";
+  return nova.quantity;
 }

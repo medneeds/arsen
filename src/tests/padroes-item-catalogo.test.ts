@@ -3,7 +3,8 @@
  * dipirona EV (bolus, sem "diluir em 100 mL").
  * Rodar: npx tsx src/tests/padroes-item-catalogo.test.ts
  */
-import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, observacaoAoTrocarVia } from "../lib/padroesItemCatalogo.ts";
+import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, observacaoAoTrocarVia,
+  padraoAtbInstitucional, tempoInfusaoItem, diluenteFinalItem, ajusteVancomicinaPorDose, qtdEnoxaparinaAoMudarDose } from "../lib/padroesItemCatalogo.ts";
 
 let ok = 0, falhas = 0;
 function t(nome: string, fn: () => void) {
@@ -98,6 +99,82 @@ t("troca de via: sonda -> VO poe; VO -> sonda tira a padrao; texto editado fica"
   eq(observacaoAoTrocarVia("Domperidona", "VO", "SNE", "Dar com agua"), undefined);
   eq(observacaoAoTrocarVia("Domperidona", "SNE", "VO", "Dar com agua"), undefined);
   eq(observacaoAoTrocarVia("Dipirona", "VO", "EV", ""), undefined);
+});
+
+console.log("Antibioticos - padrao institucional HMDM");
+t("ceftriaxona: AD 10 mL, SF 100 mL, 90 min", () => {
+  eq(padraoAtbInstitucional("Ceftriaxona"), { reconstitutionSolvent: "AD", reconstitutionVolume: "10", diluent: "SF 0,9%", diluentVolume: "100", volumeTotal: "100", infusionTime: "90", infusionTimeUnit: "min" });
+});
+t("piperacilina + tazobactam: AD 20 mL, SF 100, 4 h", () => {
+  const r = padraoAtbInstitucional("Piperacilina + Tazobactam")!;
+  eq([r.reconstitutionSolvent, r.reconstitutionVolume, r.diluentVolume, r.infusionTime, r.infusionTimeUnit], ["AD", "20", "100", "4", "h"]);
+  eq(padraoAtbInstitucional("Tazocin")?.infusionTime, "4");
+});
+t("meropenem: AD 20 mL, SF 100, 3 h", () => {
+  const r = padraoAtbInstitucional("Meropenem")!;
+  eq([r.reconstitutionSolvent, r.reconstitutionVolume, r.diluent, r.diluentVolume, r.infusionTime, r.infusionTimeUnit], ["AD", "20", "SF 0,9%", "100", "3", "h"]);
+});
+t("polimixina B: AD 2 mL, SG 5% 250 mL, 90 min", () => {
+  const r = padraoAtbInstitucional("Polimixina B")!;
+  eq([r.reconstitutionSolvent, r.reconstitutionVolume, r.diluent, r.diluentVolume, r.infusionTime], ["AD", "2", "SG 5%", "250", "90"]);
+});
+t("vancomicina: AD 10 mL por FA, SF 250 mL, 90 min", () => {
+  const r = padraoAtbInstitucional("Vancomicina")!;
+  eq([r.reconstitutionSolvent, r.reconstitutionVolume, r.diluent, r.diluentVolume, r.infusionTime, r.infusionTimeUnit], ["AD", "10", "SF 0,9%", "250", "90", "min"]);
+});
+t("clindamicina (liquida): sem reconstituicao, SF 100, 90 min", () => {
+  eq(padraoAtbInstitucional("Clindamicina"), { diluent: "SF 0,9%", diluentVolume: "100", volumeTotal: "100", infusionTime: "90", infusionTimeUnit: "min" });
+});
+t("metronidazol (frasco pronto): sem diluente, vol 100, 90 min", () => {
+  eq(padraoAtbInstitucional("Metronidazol"), { diluent: "sem_diluente", diluentVolume: "", volumeTotal: "100", infusionTime: "90", infusionTimeUnit: "min" });
+});
+t("sem padrao institucional: cefepime, amicacina, linezolida -> null", () => {
+  eq(padraoAtbInstitucional("Cefepime"), null);
+  eq(padraoAtbInstitucional("Amicacina"), null);
+  eq(padraoAtbInstitucional("Linezolida"), null);
+});
+t("tempo: 240 -> 4 h, 180 -> 3 h, 90 -> 90 min, 135 -> 135 min, vazio -> null", () => {
+  eq(tempoInfusaoItem("240"), { infusionTime: "4", infusionTimeUnit: "h" });
+  eq(tempoInfusaoItem("180"), { infusionTime: "3", infusionTimeUnit: "h" });
+  eq(tempoInfusaoItem("90"), { infusionTime: "90", infusionTimeUnit: "min" });
+  eq(tempoInfusaoItem("135"), { infusionTime: "135", infusionTimeUnit: "min" });
+  eq(tempoInfusaoItem(""), null);
+});
+t("diluente da Guia: 'Ja pronto' vira sem diluente; '—' ignorado", () => {
+  eq(diluenteFinalItem("Já pronto (500 mg / 100 mL)", "100"), { diluent: "sem_diluente", diluentVolume: "", volumeTotal: "100" });
+  eq(diluenteFinalItem("—", "100"), null);
+  eq(diluenteFinalItem("SG 5%", "300"), { diluent: "SG 5%", diluentVolume: "300", volumeTotal: "300" });
+});
+t("vancomicina: 1 g fica no padrao; 1,5 g -> 500 mL 135 min; 2 g -> 500 mL 3 h", () => {
+  const padrao = { diluentVolume: "250", volumeTotal: "250", infusionTime: "90", infusionTimeUnit: "min" };
+  eq(ajusteVancomicinaPorDose("Vancomicina", "1 g", padrao), null);
+  eq(ajusteVancomicinaPorDose("Vancomicina", "1000 mg", padrao), null);
+  eq(ajusteVancomicinaPorDose("Vancomicina", "1,5 g", padrao), { diluentVolume: "500", volumeTotal: "500", infusionTime: "135", infusionTimeUnit: "min" });
+  eq(ajusteVancomicinaPorDose("Vancomicina", "2 g", padrao), { diluentVolume: "500", volumeTotal: "500", infusionTime: "3", infusionTimeUnit: "h" });
+});
+t("vancomicina: medico alterou volume/tempo -> nao mexe; outro ATB -> null", () => {
+  eq(ajusteVancomicinaPorDose("Vancomicina", "2 g", { diluentVolume: "300", infusionTime: "90", infusionTimeUnit: "min" }), null);
+  eq(ajusteVancomicinaPorDose("Vancomicina", "2 g", { diluentVolume: "250", infusionTime: "2", infusionTimeUnit: "h" }), null);
+  eq(ajusteVancomicinaPorDose("Meropenem", "2 g", { diluentVolume: "250", infusionTime: "90" }), null);
+});
+
+console.log("Enoxaparina - Qtd acompanha a dose");
+t("40 -> 60 mg: 0,4 -> 0,6 mL; 40 -> 20 mg: 0,2", () => {
+  const it = { name: "Enoxaparina", presentation: "40mg/0,4mL - Seringa", dose: "40 mg", quantity: "0,4" };
+  eq(qtdEnoxaparinaAoMudarDose(it, "60 mg"), "0,6");
+  eq(qtdEnoxaparinaAoMudarDose(it, "20mg"), "0,2");
+});
+t("Qtd vazia tambem recalcula", () => {
+  eq(qtdEnoxaparinaAoMudarDose({ name: "Enoxaparina", presentation: "40mg/0,4mL - Seringa", dose: "40 mg", quantity: "" }, "80 mg"), "0,8");
+});
+t("Qtd editada a mao nao e tocada", () => {
+  eq(qtdEnoxaparinaAoMudarDose({ name: "Enoxaparina", presentation: "40mg/0,4mL - Seringa", dose: "40 mg", quantity: "0,5" }, "60 mg"), undefined);
+});
+t("dose nao calculavel (1 mg/kg) limpa a Qtd automatica", () => {
+  eq(qtdEnoxaparinaAoMudarDose({ name: "Enoxaparina", presentation: "40mg/0,4mL - Seringa", dose: "40 mg", quantity: "0,4" }, "1 mg/kg"), "");
+});
+t("outro farmaco: undefined", () => {
+  eq(qtdEnoxaparinaAoMudarDose({ name: "Heparina", presentation: "5.000UI/0,25mL", dose: "5000 UI", quantity: "1" }, "7500 UI"), undefined);
 });
 
 console.log(`\n${ok} ok, ${falhas} falha(s)`);

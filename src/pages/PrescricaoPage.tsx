@@ -370,7 +370,7 @@ import {
   isNoDiluent,
   ENTERAL_DILUTION_DEFAULT_ML, quantityUnitShort, buildSolutoTokenLabeled, buildSolutoTokenLabeledBare, buildPrepSegments, isContinuousInfusionShared, DRIP_FACTOR_MACRO, roundGtsToHospital, parseDecimalBR, isIVRoute, isOralLikeRoute } from "@/lib/solutoToken";
 import { computeUnitsFromDose, splitDose } from "@/lib/doseToUnits";
-import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, observacaoAoTrocarVia } from "@/lib/padroesItemCatalogo";
+import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, observacaoAoTrocarVia, padraoAtbInstitucional, diluenteFinalItem, tempoInfusaoItem, ajusteVancomicinaPorDose, qtdEnoxaparinaAoMudarDose } from "@/lib/padroesItemCatalogo";
 import { abrirCalendarioNativo } from "@/lib/abrirCalendarioNativo";
 import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
@@ -3161,6 +3161,17 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
                       presentation: next.presentation, doseValue: next.doseValue, doseUnit: next.doseUnit,
                       dose: (next.doseValue && next.doseUnit) ? undefined : next.dose,
                     });
+                    // Enoxaparina (seringa): computeUnitsFromDose nao calcula;
+                    // a Qtd em mL acompanha a dose pela regra propria.
+                    {
+                      const doseTxt = (x: PrescriptionItem) => (x.doseValue && x.doseUnit) ? `${x.doseValue} ${x.doseUnit}` : x.dose;
+                      const qEnoxa = qtdEnoxaparinaAoMudarDose({ ...item, dose: doseTxt(item) }, doseTxt(next));
+                      if (qEnoxa !== undefined) {
+                        onUpdate(item.id, "quantity", qEnoxa);
+                        onUpdate(item.id, "quantityUnit", "mL");
+                        return;
+                      }
+                    }
                     if (r && r.ok) {
                       const prevQty = prev && prev.ok ? prev.quantity : '';
                       const curQty = (item.quantity || '').trim();
@@ -6714,6 +6725,10 @@ const PrescricaoPage = () => {
       // 30 min antes das refeicoes). So via oral e so em observacao vazia.
       const obs = observacaoPadrao(med.name, baseItem.route);
       if (obs && !(baseItem.instructions || '').trim()) baseItem.instructions = obs;
+      // Antibioticos EV com padrao institucional HMDM (16/12/2026): preparo e
+      // tempo de infusao da farmacia clinica prevalecem sobre o perfil generico.
+      const atb = isIV ? padraoAtbInstitucional(med.name) : null;
+      if (atb) Object.assign(baseItem, atb);
     }
     // Autofill inhalation defaults from catalog
     if (med.category === 'inhalation') {
@@ -6868,8 +6883,11 @@ const PrescricaoPage = () => {
   const applyPosologyProtocol = (itemId: string, p: PosologyProtocol) => {
     setItems((prev) => prev.map((it) => {
       if (it.id !== itemId) return it;
+      // Enoxaparina: protocolo que troca a dose leva a Qtd em mL junto.
+      const qEnoxa = p.dose ? qtdEnoxaparinaAoMudarDose(it, p.dose) : undefined;
       return {
         ...it,
+        ...(qEnoxa !== undefined ? { quantity: qEnoxa, quantityUnit: 'mL' } : {}),
         dose: p.dose || it.dose,
         route: p.route || it.route,
         posology: p.posology || it.posology,
@@ -6877,7 +6895,11 @@ const PrescricaoPage = () => {
         instructions: p.instructions || it.instructions,
         diluent: p.diluent ?? it.diluent,
         diluentVolume: p.diluentVolume ?? it.diluentVolume,
-        infusionTime: p.infusionTime ?? it.infusionTime,
+        // Protocolos gravam o tempo em MINUTOS. A unidade precisa ir junto:
+        // um item em horas (ex.: pip-tazo 4 h) recebendo "30" viraria 30 h.
+        ...(p.infusionTime
+          ? (tempoInfusaoItem(p.infusionTime) ?? { infusionTime: p.infusionTime, infusionTimeUnit: 'min' as const })
+          : {}),
       };
     }));
     toast.success(`Protocolo "${p.label}" aplicado`);
@@ -7067,39 +7089,43 @@ const PrescricaoPage = () => {
       // reconstitutionSolvent/reconstitutionVolume. Sem este mapeamento a
       // reconstituicao escolhida pelo medico era DESCARTADA e nunca saia na
       // tela nem no impresso. (Correção 23/07/2026, reportado pelo gestor.)
-      const reconSolv = (entry.reconSolvent || '').trim();
-      if (reconSolv && !base.reconstitutionSolvent) {
+      // O que esta na Guia (pre-preenchido com o padrao institucional e
+      // revisavel pelo medico) PREVALECE sobre o que createItem trouxe. Antes
+      // so preenchia campos vazios: como createItem ja vinha com o perfil
+      // generico (30 min, 100 mL), a edicao feita na Guia era descartada.
+      // "—" na lista significa "nao se aplica" e nao e gravado.
+      const naGuia = (v?: string) => {
+        const t = (v || '').trim();
+        return t && t !== '—' && t !== '-' ? t : '';
+      };
+      const reconSolv = naGuia(entry.reconSolvent);
+      const reconVol = naGuia(entry.reconVolume);
+      if (reconSolv && reconVol) {
         base.reconstitutionSolvent = reconSolv;
-      }
-      const reconVol = (entry.reconVolume || '').trim();
-      if (reconVol && !base.reconstitutionVolume) {
         base.reconstitutionVolume = reconVol;
       }
-      // Diluente final + volume final → item.diluent / item.diluentVolume
-      const finalDil = (entry.reconFinalDiluent || '').trim();
-      if (finalDil && !base.diluent) {
-        base.diluent = finalDil;
+      // Diluente final + volume -> diluent/diluentVolume/volumeTotal
+      // ("Ja pronto (...)" vira sem diluente, com o volume da bolsa).
+      const dilGuia = diluenteFinalItem(naGuia(entry.reconFinalDiluent), naGuia(entry.reconFinalVolume));
+      if (dilGuia) {
+        // Diluente com alternativa ("SF 0,9% ou SG 5%") nao substitui um
+        // diluente unico ja definido: a prescricao nao pode sair ambigua.
+        if (!(/\sou\s/i.test(dilGuia.diluent) && (base.diluent || '').trim())) base.diluent = dilGuia.diluent;
+        if (dilGuia.diluentVolume || dilGuia.diluent === 'sem_diluente') base.diluentVolume = dilGuia.diluentVolume;
+        if (dilGuia.volumeTotal) base.volumeTotal = dilGuia.volumeTotal;
       }
-      const finalVol = (entry.reconFinalVolume || '').trim();
-      if (finalVol && !base.diluentVolume) {
-        base.diluentVolume = finalVol;
+      // Tempo de infusao (a Guia grava em minutos; 240 -> 4 h no item)
+      const tGuia = tempoInfusaoItem(naGuia(entry.reconInfusionTime));
+      if (tGuia) {
+        base.infusionTime = tGuia.infusionTime;
+        base.infusionTimeUnit = tGuia.infusionTimeUnit;
+        base.infusionRate = '';
       }
-      // Tempo de infusão → item.infusionTime (assume minutos, padrão da Guia)
-      const infTime = (entry.reconInfusionTime || '').trim();
-      if (infTime && !base.infusionTime) {
-        base.infusionTime = infTime;
-        if (!base.infusionTimeUnit) base.infusionTimeUnit = 'min';
-      }
-      // Reconstituição (solvente + volume): grava nos campos ESTRUTURADOS, que o
-      // buildPrepSegments ja renderiza como head "Reconstituir: X FA em SOLV VOL mL"
-      // na tela e no impresso (fonte unica). Antes era concatenado TAMBEM no texto
-      // livre `instructions`, e a reconstituicao saia DUPLICADA no impresso (head
-      // estruturado + linha de instrucao).
-      const solv = (entry.reconSolvent || '').trim();
-      const solvVol = (entry.reconVolume || '').trim();
-      if (solv && solvVol) {
-        if (!base.reconstitutionSolvent) base.reconstitutionSolvent = solv;
-        if (!base.reconstitutionVolume) base.reconstitutionVolume = solvVol;
+      // Vancomicina > 1 g: volume e tempo escalam com a dose (padrao e 1 g).
+      {
+        const doseTotal = base.doseValue && base.doseUnit ? `${base.doseValue} ${base.doseUnit}` : base.dose;
+        const vanco = ajusteVancomicinaPorDose(base.name, doseTotal, base);
+        if (vanco) Object.assign(base, vanco);
       }
       return base;
     });

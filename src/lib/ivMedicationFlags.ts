@@ -28,6 +28,12 @@ export interface ReconstitutionDefault {
   infusionTimeMin?: string;  // Tempo de infusão sugerido (min)
   source?: string;           // Fonte da evidência (curta, p/ rodapé do campo)
   notes?: string;            // Avisos curtos (ex.: "NÃO usar SG", "fotossensível")
+  /**
+   * Padrao institucional HMDM (farmacia clinica + direcao clinica, 16/12/2026).
+   * Na entrada pelo catalogo, estes valores PREVALECEM sobre o perfil generico
+   * de infusao e a diluicao do cadastro (padroesItemCatalogo.padraoAtbInstitucional).
+   */
+  institucional?: boolean;
 }
 
 const PHOTO_PROTECTION_RX = /(nitroprussiato|anfotericina|dacarbazina|epinefrina\b|adrenalina|nimodipino|vitamina k|fitomenadiona|furosemida|metronidazol|nipride)/i;
@@ -54,12 +60,13 @@ const PUMP_RX = /(noradrenalina|noraepinefrina|adrenalina|epinefrina|dobutamina|
 const RECONSTITUTION: Array<{ rx: RegExp } & ReconstitutionDefault> = [
   // ===== Glicopeptídeos / Lipopeptídeos / Oxazolidinonas =====
   {
-    rx: /vancomicin/i, required: true,
+    rx: /vancomicin/i, required: true, institucional: true,
+    // 10 mL por frasco de 500 mg (1 g = 2 FA em 20 mL); 1 g em 250 mL, 90 min.
     solvent: 'AD', volumeMl: '10',
-    finalDiluent: 'SF 0,9% ou SG 5%', finalVolumeMl: '100',
-    infusionTimeMin: '60',
-    source: 'ANVISA + ASHP',
-    notes: 'Concentração final ≤ 5 mg/mL. Síndrome do homem vermelho se infusão < 60 min.',
+    finalDiluent: 'SF 0,9%', finalVolumeMl: '250',
+    infusionTimeMin: '90',
+    source: 'Padrão HMDM (farmácia clínica, 16/12/2026)',
+    notes: 'Concentração final ≤ 5 mg/mL. Síndrome do homem vermelho se infusão < 60 min/g.',
   },
   {
     rx: /teicoplanin/i, required: true,
@@ -88,11 +95,11 @@ const RECONSTITUTION: Array<{ rx: RegExp } & ReconstitutionDefault> = [
 
   // ===== Polimixinas =====
   {
-    rx: /polimixina\s*b/i, required: true,
+    rx: /polimixina\s*b/i, required: true, institucional: true,
     solvent: 'AD', volumeMl: '2',
-    finalDiluent: 'SG 5%', finalVolumeMl: '100',
+    finalDiluent: 'SG 5%', finalVolumeMl: '250',
     infusionTimeMin: '90',
-    source: 'ANVISA + Sanford',
+    source: 'Padrão HMDM (farmácia clínica, 16/12/2026)',
     notes: 'Infundir em 60–90 min. Nefrotoxicidade dose-dependente.',
   },
   {
@@ -147,12 +154,12 @@ const RECONSTITUTION: Array<{ rx: RegExp } & ReconstitutionDefault> = [
     notes: 'Risco de flebite — preferir acesso de bom calibre ou central.',
   },
   {
-    rx: /piperacilina\s*[+/-]?\s*tazobactam|tazocin|pip[\s.+/-]*tazo/i, required: true,
-    solvent: 'AD ou SF 0,9%', volumeMl: '20',
+    rx: /piperacilina\s*[+/-]?\s*tazobactam|tazocin|pip[\s.+/-]*tazo/i, required: true, institucional: true,
+    solvent: 'AD', volumeMl: '20',
     finalDiluent: 'SF 0,9%', finalVolumeMl: '100',
-    infusionTimeMin: '30',
-    source: 'ANVISA + IDSA',
-    notes: 'Infusão estendida (4 h) em sepse grave por gram-negativo — protocolo institucional.',
+    infusionTimeMin: '240',
+    source: 'Padrão HMDM (farmácia clínica, 16/12/2026)',
+    notes: 'Infusão estendida (4 h) — padrão institucional.',
   },
 
   // ===== Cefalosporinas =====
@@ -171,11 +178,11 @@ const RECONSTITUTION: Array<{ rx: RegExp } & ReconstitutionDefault> = [
     source: 'ANVISA',
   },
   {
-    rx: /ceftriaxon/i, required: true,
+    rx: /ceftriaxon/i, required: true, institucional: true,
     solvent: 'AD', volumeMl: '10',
     finalDiluent: 'SF 0,9%', finalVolumeMl: '100',
-    infusionTimeMin: '30',
-    source: 'ANVISA + ASHP',
+    infusionTimeMin: '90',
+    source: 'Padrão HMDM (farmácia clínica, 16/12/2026)',
     notes: 'IM: usar lidocaína 1% s/ vasoconstrictor 3,5 mL p/ 1 g. NUNCA Ringer + ceftriaxona EV (cálcio).',
   },
   {
@@ -225,12 +232,12 @@ const RECONSTITUTION: Array<{ rx: RegExp } & ReconstitutionDefault> = [
 
   // ===== Carbapenêmicos =====
   {
-    rx: /meropenem/i, required: true,
+    rx: /meropenem/i, required: true, institucional: true,
     solvent: 'AD', volumeMl: '20',
     finalDiluent: 'SF 0,9%', finalVolumeMl: '100',
-    infusionTimeMin: '30',
-    source: 'ANVISA + Sanford',
-    notes: 'Infusão estendida (3 h) em UTI — protocolo institucional.',
+    infusionTimeMin: '180',
+    source: 'Padrão HMDM (farmácia clínica, 16/12/2026)',
+    notes: 'Infusão estendida (3 h) — padrão institucional.',
   },
   {
     rx: /imipenem/i, required: true,
@@ -285,11 +292,11 @@ const RECONSTITUTION: Array<{ rx: RegExp } & ReconstitutionDefault> = [
 
   // ===== Lincosamidas / Macrolídeos =====
   {
-    rx: /clindamicin/i, required: false,
+    rx: /clindamicin/i, required: false, institucional: true,
     solvent: '—', volumeMl: '—',
     finalDiluent: 'SF 0,9%', finalVolumeMl: '100',
-    infusionTimeMin: '30',
-    source: 'ANVISA + ASHP',
+    infusionTimeMin: '90',
+    source: 'Padrão HMDM (farmácia clínica, 16/12/2026)',
     notes: 'Concentração final ≤ 18 mg/mL. Doses > 1,2 g em 250 mL.',
   },
   {
@@ -310,11 +317,11 @@ const RECONSTITUTION: Array<{ rx: RegExp } & ReconstitutionDefault> = [
 
   // ===== Nitroimidazólicos =====
   {
-    rx: /metronidazol/i, required: false,
+    rx: /metronidazol/i, required: false, institucional: true,
     solvent: '—', volumeMl: '—',
     finalDiluent: 'Já pronto (500 mg / 100 mL)', finalVolumeMl: '100',
-    infusionTimeMin: '30',
-    source: 'ANVISA',
+    infusionTimeMin: '90',
+    source: 'Padrão HMDM (farmácia clínica, 16/12/2026)',
     notes: 'Frasco já preparado. Fotossensível.',
   },
 
