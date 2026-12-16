@@ -45,7 +45,16 @@ import { fortalezaParts } from "./docPrefixes.ts";
 
 const HOUR_MS = 3_600_000;
 
-export type OrigemAprazamento = "anterior" | "recalculado" | "grade" | "atb_novo" | "sem_horario" | "medico";
+export type OrigemAprazamento = "anterior" | "recalculado" | "grade" | "atb_novo" | "hidratacao_nova" | "sem_horario" | "medico";
+
+/**
+ * Origens com 1a dose IMEDIATA (na hora da validacao) e seguintes na grade:
+ * ATB novo e hidratacao nova (Direcao Clinica, 16/12/2026: hidratacao nova
+ * nao espera o horario da grade, ex.: 24/24h validada depois das 16h).
+ */
+export function iniciaNaValidacao(origem: OrigemAprazamento | null | undefined): boolean {
+  return origem === "atb_novo" || origem === "hidratacao_nova";
+}
 
 /** O que fica gravado no item (prescricoes.itens[i].aprazamentoMedico). */
 export interface AprazamentoMedico {
@@ -138,7 +147,7 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
       // ATB novo: a 1a dose imediata (hora da validacao) NAO entra nas horas que
       // se repetem no dia seguinte; senao um 6/6h iniciado as 08:10 voltava com
       // 08h e 09h. As seguintes ja estao na grade (regra 2 do HMDM).
-      const fixas = a.origem === "atb_novo" ? ds.slice(1) : ds;
+      const fixas = iniciaNaValidacao(a.origem) ? ds.slice(1) : ds;
       const horasFixas = a.origem === "sem_horario" ? [] : [...new Set([...fixas.map(horaLocal), ...(a.proximas ?? [])])];
       const e: EntradaHistorico = {
         chave: a.assinatura,
@@ -373,8 +382,11 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
   // 3) Demais: ATB primeiro, depois a ordem da prescricao (mesma regra da enfermagem).
   const ordem = [...restantes.filter((i) => i.classe === "antibiotico"), ...restantes.filter((i) => i.classe !== "antibiotico")];
   for (const i of ordem) {
+    // Hidratacao nova (sem historico do mesmo soro): 1a fase na hora da validacao, como o ATB novo.
+    const hidratacaoNova = i.categoria === "hydration" && !histPorFarmaco.has(chaveFarmaco(porId.get(i.itemId)));
+    const imediata = i.novoAntibiotico || hidratacaoNova;
     const s = suggestSchedule(
-      { frequencia: i.posologia, classe: i.classe, novoAntibiotico: i.novoAntibiotico, recomendacaoPrescricao: [], agora: desde, primeiraDose: i.novoAntibiotico ? agora : undefined, meioDiaNoFim: true },
+      { frequencia: i.posologia, classe: i.classe, novoAntibiotico: imediata, recomendacaoPrescricao: [], agora: desde, primeiraDose: imediata ? agora : undefined, meioDiaNoFim: true },
       w,
       ocupados,
     );
@@ -388,18 +400,18 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     // seguintes na grade). Posologia mudou: continuam se, sem elas, o intervalo
     // desde a ultima dose aprazada ficaria maior que o prescrito.
     const horasOpcao = s.option?.hours ?? [];
-    let manter = !!i.novoAntibiotico;
+    let manter = imediata;
     if (!manter && mudou && prev?.ultimaDose && ih) {
       const semHoje = aplicarMeioDia(s.horarios, horasOpcao, w, false);
       const proxima = semHoje.find((d) => d.getTime() > prev.ultimaDose!.getTime());
       manter = !!proxima && proxima.getTime() - prev.ultimaDose.getTime() > ih * HOUR_MS;
     }
-    s.horarios = aplicarMeioDia(s.horarios, horasOpcao, w, manter, i.novoAntibiotico ? undefined : desde);
+    s.horarios = aplicarMeioDia(s.horarios, horasOpcao, w, manter, imediata ? undefined : desde);
     s.horarios.forEach((d) => ocupar(d, i.classe));
     let nota: string | null = s.motivo;
     let aviso: string | null = null;
-    let origem: OrigemAprazamento = i.novoAntibiotico ? "atb_novo" : "grade";
-    if (mudou && !i.novoAntibiotico) {
+    let origem: OrigemAprazamento = i.novoAntibiotico ? "atb_novo" : hidratacaoNova ? "hidratacao_nova" : "grade";
+    if (mudou && !imediata) {
       origem = "recalculado";
       const primeira = s.horarios[0];
       if (prev.ultimaDose && primeira && prev.ultimaDose.getTime() < primeira.getTime()) {
@@ -410,16 +422,16 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
         nota = "posologia mudou: recalculado pela grade";
       }
     }
-    if (mesmoItem && !i.novoAntibiotico && prev.ultimaDose && s.horarios[0] && prev.ultimaDose.getTime() < s.horarios[0].getTime()) {
+    if (mesmoItem && !imediata && prev.ultimaDose && s.horarios[0] && prev.ultimaDose.getTime() < s.horarios[0].getTime()) {
       const gap = s.horarios[0].getTime() - prev.ultimaDose.getTime();
       nota = `seguintes na grade: ${fmtDuracao(gap)} desde a 1ª dose (${fmtHora(prev.ultimaDose)})`;
       if (ih && gap < (ih * HOUR_MS) / 2) aviso = `intervalo desde a 1ª dose (${fmtDuracao(gap)}) menor que metade de ${ih}h`;
     }
-    if (i.novoAntibiotico) aviso = avisoAtb(s.horarios, ih);
+    if (imediata) aviso = avisoAtb(s.horarios, ih);
     linhas.set(i.itemId, {
       ...base(i), origem, opcoes, opcaoKey: s.option?.key ?? null,
       horarios: s.horarios,
-      proximas: i.novoAntibiotico || !s.option ? [] : semMeioDia(horasPassadas(s.option.hours, w, desde), s.option.hours),
+      proximas: imediata || !s.option ? [] : semMeioDia(horasPassadas(s.option.hours, w, desde), s.option.hours),
       semHorario: s.horarios.length ? null : s.motivo, nota, aviso,
       manter12Hoje: manter,
     });
@@ -443,7 +455,7 @@ export function trocarOpcao(plano: PlanoAprazamento, itemId: string, opcaoKey: s
       if (!o) return l;
       let horarios = aplicarMeioDia(horariosDasHoras(o.hours, w, desde), o.hours, w, !!l.manter12Hoje);
       let aviso: string | null = null;
-      if (l.origem === "atb_novo") {
+      if (iniciaNaValidacao(l.origem)) {
         const ih = l.intervaloH;
         const primeira = plano.agora;
         horarios = [primeira, ...horarios.filter((d) => ih == null || d.getTime() - primeira.getTime() >= (ih * HOUR_MS) / 2)];
@@ -451,7 +463,7 @@ export function trocarOpcao(plano: PlanoAprazamento, itemId: string, opcaoKey: s
       }
       return {
         ...l, opcaoKey, horarios, aviso,
-        proximas: l.origem === "atb_novo" ? [] : semMeioDia(horasPassadas(o.hours, w, desde), o.hours),
+        proximas: iniciaNaValidacao(l.origem) ? [] : semMeioDia(horasPassadas(o.hours, w, desde), o.hours),
         nota: opcaoKey === "anterior" ? l.nota : `${o.label} escolhida na conferência`,
       };
     }),
@@ -628,7 +640,7 @@ export function choquesDeHorario(plano: PlanoAprazamento): Map<string, string> {
   const porHora = new Map<number, LinhaAprazamento[]>();
   for (const l of plano.linhas) {
     if (!l.classe || !INTERCALA.has(l.classe)) continue;
-    const horas = new Set(l.horarios.filter((_, i) => !(i === 0 && l.origem === "atb_novo")).map(horaLocal));
+    const horas = new Set(l.horarios.filter((_, i) => !(i === 0 && iniciaNaValidacao(l.origem))).map(horaLocal));
     for (const h of horas) porHora.set(h, [...(porHora.get(h) ?? []), l]);
   }
   const out = new Map<string, string[]>();
@@ -702,7 +714,7 @@ export function caixasDoImpresso(a: AprazamentoMedico): CaixaHorario[] {
   const fim = new Date(a.janelaInicio).getTime() + 24 * HOUR_MS;
   const caixas: CaixaHorario[] = ds.map((d, idx) => {
     const diaSeguinte = d.getTime() === fim;
-    return { rotulo: diaSeguinte ? `${fmtHora(d)} D+1` : fmtHora(d), primeira: idx === 0 && a.origem === "atb_novo", proxima: false, diaSeguinte };
+    return { rotulo: diaSeguinte ? `${fmtHora(d)} D+1` : fmtHora(d), primeira: idx === 0 && iniciaNaValidacao(a.origem), proxima: false, diaSeguinte };
   });
   for (const h of a.proximas ?? []) caixas.push({ rotulo: `${String(h).padStart(2, "0")}h`, primeira: false, proxima: true });
   return caixas;

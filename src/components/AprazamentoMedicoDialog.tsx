@@ -10,16 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, History, Loader2, Pencil, Pill, RefreshCw, Repeat, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Droplets, History, Loader2, Pencil, Pill, RefreshCw, Repeat, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fortalezaParts } from "@/lib/docPrefixes";
-import { choquesDeHorario, formatarHoraAprazamento, gruposDeFrequencia, horasDaLinha, proximaOpcao, type LinhaAprazamento, type OrigemAprazamento, type PlanoAprazamento } from "@/lib/aprazamentoMedico";
+import { choquesDeHorario, formatarHoraAprazamento, gruposDeFrequencia, horasDaLinha, iniciaNaValidacao, proximaOpcao, type LinhaAprazamento, type OrigemAprazamento, type PlanoAprazamento } from "@/lib/aprazamentoMedico";
 
 const ORIGEM: Record<OrigemAprazamento, { label: string; cls: string; Icon: React.ElementType }> = {
   anterior: { label: "Mantido da anterior", cls: "bg-primary/10 text-primary border-primary/20", Icon: History },
   recalculado: { label: "Posologia mudou", cls: "bg-warning/10 text-warning-on-soft border-warning/30", Icon: RefreshCw },
   grade: { label: "Novo · grade HMDM", cls: "bg-released/10 text-released-on-soft border-released/30", Icon: Sparkles },
   atb_novo: { label: "ATB novo · 1ª dose agora", cls: "bg-critical/10 text-critical-on-soft border-critical/30", Icon: Pill },
+  hidratacao_nova: { label: "Hidratação nova · 1ª fase agora", cls: "bg-critical/10 text-critical-on-soft border-critical/30", Icon: Droplets },
   sem_horario: { label: "Sem horário fixo", cls: "bg-muted text-muted-foreground border-border", Icon: CalendarClock },
   medico: { label: "Horário avulso", cls: "bg-primary/15 text-primary border-primary/40", Icon: Pencil },
 };
@@ -217,7 +218,7 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
                         {l.horarios.length > 0 || l.proximas.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {l.horarios.map((d, idx) => {
-                              const primeira = idx === 0 && l.origem === "atb_novo";
+                              const primeira = idx === 0 && iniciaNaValidacao(l.origem);
                               const diaSeguinte = d.getTime() === plano.janela.end.getTime();
                               return (
                                 <span key={d.toISOString()} className={cn(

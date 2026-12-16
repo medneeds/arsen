@@ -42,7 +42,7 @@ test("todas as frequencias: nenhuma abre com 12h; com 12h na grade, 12h do dia s
   for (const f of ["24/24h", "12/12h", "8/8h", "6/6h", "4/4h", "3/3h", "2/2h", "1/1h"]) {
     for (const hora of [6, 10, 12.5, 14, 17, 20]) {
       const agora = L(15, Math.floor(hora), hora % 1 ? 30 : 10);
-      const p = planejarAprazamentoMedico([item("x", "Soro", f, "hydration")], [], agora);
+      const p = planejarAprazamentoMedico([item("x", "Omeprazol", f)], [], agora);
       const l = linha(p, "x");
       const fim = p.janela.end.getTime();
       assert.ok(!l.horarios.some((d) => d.getTime() === p.janela.start.getTime()), `${f} ${hora}: sem 12h de hoje`);
@@ -60,7 +60,7 @@ test("todas as frequencias: nenhuma abre com 12h; com 12h na grade, 12h do dia s
 });
 
 test("2/2h (grade calculada): comeca 14h e termina 12h do dia seguinte", () => {
-  const l = linha(planejarAprazamentoMedico([item("x", "Soro", "2/2h", "hydration")], [], L(15, 9)), "x");
+  const l = linha(planejarAprazamentoMedico([item("x", "Omeprazol", "2/2h")], [], L(15, 9)), "x");
   assert.strictEqual(hm(l.horarios[0]), "14");
   assert.strictEqual(hm(l.horarios[l.horarios.length - 1]), "12");
   assert.strictEqual(l.horarios.length, 12);
@@ -147,8 +147,8 @@ test("impresso: 12h do dia seguinte marcada D+1", () => {
   assert.deepStrictEqual(caixasDoImpresso(a).map((c) => c.rotulo), ["18h", "00h", "06h", "12h D+1"]);
 });
 
-test("hidratacao 24/24h validada depois das 16h: sai no impresso como proxima (antes ficava em branco)", () => {
-  const it = { ...item("h", "Soro fisiológico 0,9% 500mL", "24/24h", "hydration", { dose: "500mL", route: "Intravenosa" }), validatedAt: L(15, 17, 10).toISOString() };
+test("item 24/24h validado depois das 16h: sai no impresso como proxima (antes ficava em branco)", () => {
+  const it = { ...item("h", "Omeprazol", "24/24h"), validatedAt: L(15, 17, 10).toISOString() };
   const p = planejarAprazamentoMedico([it], [], L(15, 17, 10));
   const l = linha(p, "h");
   assert.strictEqual(l.horarios.length, 0);
@@ -197,4 +197,31 @@ test("ATB novo 24/24h: dia seguinte vai para a grade, sem rotulo de posologia mu
   // reabrir no mesmo dia: nao cria outra 1a dose
   const mesmo = linha(planejarAprazamentoMedico([it], historicoDosItens([[d1]]), L(15, 18)), "atb");
   assert.ok(!mesmo.horarios.some((d) => d.getTime() >= L(15, 18).getTime() && d.getTime() < L(15, 19).getTime()), mesmo.horarios.map(hm).join(","));
+});
+
+test("hidratacao nova: 1a fase na hora da validacao, seguintes na grade (como ATB novo)", () => {
+  const soro = (pos: string) => item("h", "Soro fisiológico 0,9% 500mL", pos, "hydration", { dose: "500mL", route: "Intravenosa" });
+  const l24 = linha(planejarAprazamentoMedico([soro("24/24h")], [], L(15, 17, 10)), "h");
+  assert.strictEqual(l24.origem, "hidratacao_nova");
+  assert.deepStrictEqual(l24.horarios.map(hm), ["17:10"], "comeca agora, nao amanha as 16h");
+  const l6 = linha(planejarAprazamentoMedico([soro("6/6h")], [], L(15, 8, 10)), "h");
+  assert.strictEqual(hm(l6.horarios[0]), "8:10");
+  for (let i = 1; i < l6.horarios.length; i++) assert.ok(l6.horarios[i].getTime() - l6.horarios[i - 1].getTime() >= 3 * 3_600_000, l6.horarios.map(hm).join(","));
+  // impresso marca a 1a fase
+  const it = { ...soro("24/24h"), validatedAt: L(15, 17, 10).toISOString() };
+  const p = planejarAprazamentoMedico([it], [], L(15, 17, 10));
+  const a = aprazamentoParaGravar(linha(p, "h"), it, p, quem, L(15, 17, 12));
+  assert.ok(caixasDoImpresso(a)[0].primeira);
+  // dia seguinte: nao e mais nova; segue a grade, sem repetir 17h
+  const l2 = linha(planejarAprazamentoMedico([it], historicoDosItens([[{ ...it, aprazamentoMedico: a }]]), L(16, 9)), "h");
+  assert.strictEqual(l2.origem, "grade");
+  assert.deepStrictEqual(l2.horarios.map(hm), ["16"]);
+});
+
+test("hidratacao com historico (renovada) nao comeca de novo na validacao", () => {
+  const it = item("h", "Ringer lactato 500mL", "8/8h", "hydration", { dose: "500mL", route: "Intravenosa" });
+  const ontem = [{ ...it, aprazamentoMedico: conferido(it, [L(14, 14), L(14, 22), L(15, 6)]) }];
+  const l = linha(planejarAprazamentoMedico([it], historicoDosItens([ontem]), L(15, 9)), "h");
+  assert.strictEqual(l.origem, "anterior");
+  assert.deepStrictEqual(l.horarios.map(hm), ["14", "22", "6"]);
 });
