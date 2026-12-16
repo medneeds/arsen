@@ -367,6 +367,7 @@ import {
   isNoDiluent,
   ENTERAL_DILUTION_DEFAULT_ML, quantityUnitShort, buildSolutoTokenLabeled, buildSolutoTokenLabeledBare, buildPrepSegments, isContinuousInfusionShared, DRIP_FACTOR_MACRO, roundGtsToHospital, parseDecimalBR, isIVRoute, isOralLikeRoute } from "@/lib/solutoToken";
 import { computeUnitsFromDose, splitDose } from "@/lib/doseToUnits";
+import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, observacaoAoTrocarVia } from "@/lib/padroesItemCatalogo";
 import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
 import { cursosAtbEmAndamento, dataCivil as dataCivilAtb, diaDeTerapia, duracaoDias as duracaoDiasAtb } from "@/lib/atbCurso";
@@ -3288,7 +3289,7 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
                   if (!canBolusToggle) return null;
                   const isBolus = !!item.ivBolus;
                   const nameLower = (item.name || '').toLowerCase();
-                  const isBolusSafeDrug = /\b(atropina|adrenalina|epinefrina)\b/.test(nameLower);
+                  const isBolusSafeDrug = /\b(atropina|adrenalina|epinefrina)\b/.test(nameLower) || ehDipirona(item.name);
                   return (
                     <div className="flex items-center gap-2 px-2 py-1 rounded-md border border-warning-border bg-warning-soft/60">
                       <span className={`text-xs font-medium ${!isBolus ? 'text-foreground' : 'text-muted-foreground'}`}>Tempo</span>
@@ -6670,6 +6671,20 @@ const PrescricaoPage = () => {
     // a Ceftriaxona entrava COM reconstituição estruturada pelo catálogo e
     // CRUA pelo template. Agora ambos os caminhos chamam a mesma função.
     applyIvClinicalAutofills(baseItem, med.name, med.presentation, isIV);
+    // Padroes pontuais da direcao clinica (16/12/2026), so na entrada pelo
+    // catalogo: enoxaparina com Qtd em mL pela seringa (40 mg -> 0,4 mL) e
+    // dipirona EV ja em bolus, sem o "diluir em 100 mL" do cadastro;
+    // observacao padrao de administracao (domperidona).
+    {
+      const enoxa = padraoEnoxaparina({ name: med.name, presentation: med.presentation, dose: baseItem.dose });
+      if (enoxa) Object.assign(baseItem, enoxa);
+      const dipi = padraoDipironaEV(med.name, isIV, baseItem);
+      if (dipi) Object.assign(baseItem, dipi);
+      // Observacao de administracao orientada pela farmacia (domperidona VO:
+      // 30 min antes das refeicoes). So via oral e so em observacao vazia.
+      const obs = observacaoPadrao(med.name, baseItem.route);
+      if (obs && !(baseItem.instructions || '').trim()) baseItem.instructions = obs;
+    }
     // Autofill inhalation defaults from catalog
     if (med.category === 'inhalation') {
       const preset = getInhalationDefaults(med.name);
@@ -7182,6 +7197,13 @@ const PrescricaoPage = () => {
         return item;
       }
       const next = { ...item, [field]: value } as PrescriptionItem;
+      // Domperidona: a orientacao "30 min antes das refeicoes" so vale por via
+      // oral. Troca de via poe ou tira a observacao padrao (texto editado pelo
+      // medico nao e tocado).
+      if (field === 'route') {
+        const obs = observacaoAoTrocarVia(item.name, item.route, value, item.instructions);
+        if (obs !== undefined) next.instructions = obs;
+      }
       // NOTA (22/07/2026): aqui existia um remendo que sincronizava
       // posology ↔ flags 'sn'/'acm' só para a mesma informação não sair
       // duplicada no impresso. Com a unificação dessas marcações no campo
