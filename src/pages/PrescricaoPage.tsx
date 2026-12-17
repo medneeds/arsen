@@ -12215,18 +12215,24 @@ const PrescricaoPage = () => {
 // === PRINTABLE PRESCRIPTION (portal-based, ATM guide aesthetic) ===
 // Exportado para o Historico do paciente reimprimir no MESMO layout oficial
 // (HistoricoPacientePage carrega este modulo sob demanda, so no clique).
-/** Caixinhas de horario do impresso (aprazamento medico, temporario). */
+/**
+ * Horarios do impresso (aprazamento medico, temporario). So o horario, sem
+ * caixa nem contorno: a enfermagem checa com caneta em cima da hora
+ * (Direcao Clinica, 17/12/2026). 10,5pt cabe 6 horarios (4/4h) na coluna.
+ */
 function CaixasAprazamento({ apz }: { apz: AprazamentoMedico }) {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap' }}>
-      {caixasDoImpresso(apz).map((c, i) => c.proxima ? (
-        <span key={`p${i}`} style={{ display: 'inline-block', border: '0.75px dashed #94a3b8', borderRadius: '2px', margin: '0 3px 3px 0', padding: '0.5px 3px', fontSize: '6.5pt', color: '#64748b' }}>{c.rotulo} próx.</span>
-      ) : (
-        <span key={i} style={{ display: 'inline-flex', alignItems: 'stretch', border: '0.75px solid #0f172a', borderRadius: '2px', margin: '0 3px 3px 0', fontSize: '7pt', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums', backgroundColor: c.primeira ? '#fee2e2' : undefined }}>
-          <span style={{ padding: '0.5px 3px' }}>{c.rotulo}{c.primeira ? ' 1ª' : ''}</span>
-          <span style={{ width: '15px', borderLeft: '0.75px solid #0f172a' }} />
-        </span>
-      ))}
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline' }}>
+      {caixasDoImpresso(apz).map((c, i) => {
+        const [hora, d1] = c.diaSeguinte ? [c.rotulo.replace(/\s*D\+1$/, ''), true] : [c.rotulo, false];
+        return c.proxima ? (
+          <span key={`p${i}`} style={{ margin: '0 6px 4px 0', fontSize: '8pt', fontWeight: 600, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>{c.rotulo} próx.</span>
+        ) : (
+          <span key={i} style={{ margin: '0 6px 4px 0', padding: '0 1px', fontSize: '10.5pt', fontWeight: 800, lineHeight: 1.3, color: '#0f172a', fontVariantNumeric: 'tabular-nums', backgroundColor: c.primeira ? '#fee2e2' : undefined, borderRadius: c.primeira ? '2px' : undefined }}>
+            {hora}{c.primeira ? ' 1ª' : ''}{d1 && <span style={{ fontSize: '7.5pt', fontWeight: 700 }}>{'\u00a0'}D+1</span>}
+          </span>
+        );
+      })}
     </div>
   );
 }
