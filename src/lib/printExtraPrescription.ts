@@ -159,14 +159,14 @@ function regulatoryChip(it: ExtraPrintItem): string {
   const sec = it.securityCategory;
   if (sec === 'MAV_PORT_344') {
     const tail = it.controlledList ? ` · ${it.controlledList}` : '';
-    return `<span style="display:inline-block;background:#7e22ce;color:#fff;font-size:6pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">MAV + PORT.344${tail}</span>`;
+    return `<span style="display:inline-block;background:#7e22ce;color:#fff;font-size:7.5pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">MAV + PORT.344${tail}</span>`;
   }
   if (sec === 'MAV' || (it.highAlert && sec !== 'PORT_344')) {
-    return `<span style="display:inline-block;background:#991b1b;color:#fff;font-size:6pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">MAV</span>`;
+    return `<span style="display:inline-block;background:#991b1b;color:#fff;font-size:7.5pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">MAV</span>`;
   }
   if (sec === 'PORT_344' || it.controlled) {
     const tail = it.controlledList ? ` · ${it.controlledList}` : '';
-    return `<span style="display:inline-block;background:#1d4ed8;color:#fff;font-size:6pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">PORT.344${tail}</span>`;
+    return `<span style="display:inline-block;background:#1d4ed8;color:#fff;font-size:7.5pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">PORT.344${tail}</span>`;
   }
   return '';
 }
@@ -194,7 +194,7 @@ function buildLine2(it: ExtraPrintItem): string {
       it.posology && it.posology !== '-' ? escape(it.posology) : null,
     ].filter(Boolean);
     if (!parts.length) return '';
-    return `<div style="font-size:8pt;color:#444;line-height:1.4;margin-top:2pt">${parts.join(` ${SEP} `)}</div>`;
+    return `<div style="font-size:9.5pt;font-weight:600;color:#0f172a;line-height:1.4;margin-top:3pt">${parts.join(` ${SEP} `)}</div>`;
   }
 
   if (isNutrition) {
@@ -205,7 +205,7 @@ function buildLine2(it: ExtraPrintItem): string {
     // nutConsistency e nutProgression) e rótulos divergentes.
     const parts = buildNutritionParts(it).map(escape);
     if (!parts.length) return '';
-    return `<div style="font-size:8pt;color:#444;line-height:1.4;margin-top:2pt">${parts.join(` ${SEP} `)}</div>`;
+    return `<div style="font-size:9.5pt;font-weight:600;color:#0f172a;line-height:1.4;margin-top:3pt">${parts.join(` ${SEP} `)}</div>`;
   }
 
   if (isHydration) {
@@ -217,7 +217,7 @@ function buildLine2(it: ExtraPrintItem): string {
       it.route && it.route !== '-' ? escape(it.route) : null,
     ].filter(Boolean);
     if (!parts.length) return '';
-    return `<div style="font-size:8pt;color:#444;line-height:1.4;margin-top:2pt">${parts.join(` ${SEP} `)}</div>`;
+    return `<div style="font-size:9.5pt;font-weight:600;color:#0f172a;line-height:1.4;margin-top:3pt">${parts.join(` ${SEP} `)}</div>`;
   }
 
   // Medicação / Hidratação / ATB / High Alert — campos explícitos, SEM frases automáticas
@@ -286,7 +286,7 @@ function buildLine2(it: ExtraPrintItem): string {
   }
 
   if (!parts.length) return '';
-  return `<div style="font-size:8pt;color:#444;line-height:1.4;margin-top:2pt">${parts.join(` ${SEP} `)}</div>`;
+  return `<div style="font-size:9.5pt;font-weight:600;color:#0f172a;line-height:1.4;margin-top:3pt">${parts.join(` ${SEP} `)}</div>`;
 }
 
 export async function printExtraPrescription(opts: ExtraPrintOptions) {
@@ -314,19 +314,19 @@ export async function printExtraPrescription(opts: ExtraPrintOptions) {
             ? (it.flags || []).filter(f => f.toLowerCase() !== 'bi')
             : (it.flags || []);
           const flagsChip = shownFlags.length
-            ? `<span style="background:#334155;color:#fff;font-size:6pt;font-weight:700;padding:0.5pt 4pt;border-radius:2pt;margin-left:4pt;letter-spacing:0.3pt">${escape(shownFlags.join(', ').toUpperCase())}</span>`
+            ? `<span style="background:#334155;color:#fff;font-size:8pt;font-weight:700;padding:0.5pt 4pt;border-radius:2pt;margin-left:4pt;letter-spacing:0.3pt">${escape(shownFlags.join(', ').toUpperCase())}</span>`
             : '';
           return `
         <tr style="page-break-inside:avoid">
-          <td style="border:0.5pt solid #cbd5e1;width:22pt;text-align:center;vertical-align:top;font-weight:800;font-size:7.5pt;color:#0f172a;padding:3pt 0;background:${idx % 2 === 0 ? '#fff' : '#fafbfc'}">${idx + 1}</td>
+          <td style="border:0.5pt solid #cbd5e1;width:22pt;text-align:center;vertical-align:top;font-weight:800;font-size:9.5pt;color:#0f172a;padding:3pt 0;background:${idx % 2 === 0 ? '#fff' : '#fafbfc'}">${idx + 1}</td>
           <td style="border:0.5pt solid #cbd5e1;padding:3pt 6pt;vertical-align:top;background:${idx % 2 === 0 ? '#fff' : '#fafbfc'}">
-            <div style="font-size:9pt;font-weight:bold;color:#0f172a;line-height:1.4">
+            <div style="font-size:10.5pt;font-weight:bold;color:#0f172a;line-height:1.35">
               ${regulatoryChip(it)}
-              ${it.doubleCheck ? '<span style="display:inline-block;background:#0f172a;color:#fff;font-size:5.5pt;font-weight:800;padding:0.5pt 3pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">2x CHECK</span>' : ''}
+              ${it.doubleCheck ? '<span style="display:inline-block;background:#0f172a;color:#fff;font-size:7pt;font-weight:800;padding:0.5pt 3pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">2x CHECK</span>' : ''}
               ${it.insulinPlan ? escape(`Insulinoterapia — ${describeInsulinPlan(it.insulinPlan).headline}`) : escape(it.name)}
-              ${it.presentation && it.presentation !== '-' ? `<span style="color:#334155;font-weight:500;font-size:8pt"> (${escape(it.presentation)})</span>` : ''}
+              ${it.presentation && it.presentation !== '-' ? `<span style="color:#1e293b;font-weight:600;font-size:9pt"> (${escape(it.presentation)})</span>` : ''}
               ${it.concentration ? `<span style="color:#334155;font-weight:500"> — ${escape(it.concentration)}</span>` : ''}
-              <span style="background:#fff7ed;color:#9a3412;font-size:5.5pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-left:4pt;border:0.5pt solid #fdba74;letter-spacing:0.3pt">EXTRA</span>
+              <span style="background:#fff7ed;color:#9a3412;font-size:7pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-left:4pt;border:0.5pt solid #fdba74;letter-spacing:0.3pt">EXTRA</span>
               ${flagsChip}
             </div>
             ${buildLine2(it)}
@@ -335,10 +335,10 @@ export async function printExtraPrescription(opts: ExtraPrintOptions) {
               const lines = insulinDesc.lines.map(ln =>
                 `<div style="font-weight:${ln.startsWith('  •') ? 500 : 600};padding-left:${ln.startsWith('  •') ? '6pt' : 0}">${escape(ln.replace(/^  •\s*/, '• '))}</div>`
               ).join('');
-              return `<div style="font-size:7pt;color:#1e293b;line-height:1.3;margin-top:3pt;padding:3pt 6pt 3pt 8pt;border-left:2pt solid #991b1b;background:#fef2f2;border-radius:0 2pt 2pt 0"><div style="font-weight:800;font-size:7pt;color:#991b1b;text-transform:uppercase;letter-spacing:0.3pt;margin-bottom:1pt">${escape(insulinDesc.headline)}</div>${lines}</div>`;
+              return `<div style="font-size:9pt;color:#1e293b;line-height:1.3;margin-top:3pt;padding:3pt 6pt 3pt 8pt;border-left:2pt solid #991b1b;background:#fef2f2;border-radius:0 2pt 2pt 0"><div style="font-weight:800;font-size:9pt;color:#991b1b;text-transform:uppercase;letter-spacing:0.3pt;margin-bottom:1pt">${escape(insulinDesc.headline)}</div>${lines}</div>`;
             })() : ''}
-            ${it.guidance ? `<div style="font-size:8pt;color:#334155;line-height:1.4;margin-top:2pt">${escape(it.guidance)}</div>` : ''}
-            ${it.insulinPlan ? '' : (it.instructions ? `<div style="font-size:8pt;font-style:italic;color:#444;line-height:1.4;margin-top:2pt">Recomendações: ${escape(it.instructions)}</div>` : '')}
+            ${it.guidance ? `<div style="font-size:9pt;color:#1e293b;line-height:1.4;margin-top:2pt">${escape(it.guidance)}</div>` : ''}
+            ${it.insulinPlan ? '' : (it.instructions ? `<div style="font-size:9pt;font-style:italic;color:#334155;line-height:1.4;margin-top:2pt">Recomendações: ${escape(it.instructions)}</div>` : '')}
           </td>
           <td style="border:0.5pt solid #cbd5e1;width:170pt;vertical-align:top;background:#fff;padding:4pt 6pt">
             <div style="font-size:6.5pt;color:#94a3b8;font-weight:700;letter-spacing:0.3pt;text-transform:uppercase;margin-bottom:2pt">Aprazamento</div>
