@@ -129,11 +129,11 @@ test("validacao 10:40 (antes das 12h): apraza a vigencia das 12h; ATB novo com 1
   assert.strictEqual(hm(ptz.horarios[0]), "10:40");
   for (const d of ptz.horarios.slice(1)) assert.ok(d.getTime() >= L(11, 12).getTime());
   const dip = linhaDe(p, "dip");
-  // Transicao: a conferencia de ontem (regra antiga) nao deixou as 12h de hoje
-  // previstas, entao as 12h de hoje continuam, e as de amanha entram no fim.
-  assert.deepStrictEqual(dip.horarios.map(hm), ["12", "18", "0", "6", "12"], "transicao: 12h de hoje + 12h do dia seguinte");
+  // Validacao de manha (17/12/2026): nada antes das 13h, nem na transicao da
+  // regra antiga; as 12h vao so para o dia seguinte.
+  assert.deepStrictEqual(dip.horarios.map(hm), ["18", "0", "6", "12"], "manha: sem 12h de hoje, 12h do dia seguinte no fim");
   assert.deepStrictEqual(dip.proximas, []);
-  for (const l of p.linhas) if (l.itemId !== "ptz") for (const d of l.horarios) assert.ok(d.getTime() >= L(11, 12).getTime(), l.itemId);
+  for (const l of p.linhas) if (l.itemId !== "ptz") for (const d of l.horarios) assert.ok(d.getTime() >= L(11, 13).getTime(), l.itemId);
 });
 
 test("posologia mudou com intervalo curto desde a ultima dose: aviso", () => {
