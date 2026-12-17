@@ -12364,20 +12364,20 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
           return (
             <tr key={item.id} style={{ pageBreakInside: 'avoid' }}>
-              <td style={{ ...cellStyle, width: '22px', textAlign: 'center', backgroundColor: rowBg, verticalAlign: 'top', color: '#0f172a', fontSize: '7.5pt', fontWeight: 800 }}>
+              <td style={{ ...cellStyle, width: '22px', textAlign: 'center', backgroundColor: rowBg, verticalAlign: 'top', color: '#0f172a', fontSize: '9.5pt', fontWeight: 800 }}>
                 {displayIndex}
               </td>
               <td style={{ ...cellStyle, backgroundColor: rowBg }}>
-                <div style={{ fontSize: '8pt', lineHeight: 1.4, color: '#0f172a' }}>
+                <div style={{ fontSize: '10.5pt', lineHeight: 1.35, color: '#0f172a' }}>
                   {regChip && (
-                    <span style={{ fontSize: '6pt', fontWeight: 800, marginRight: '4px', color: regChip.fg, backgroundColor: regChip.bg, padding: '0.5px 4px', borderRadius: '2px', border: `0.5px solid ${regChip.border}`, letterSpacing: '0.3px', verticalAlign: 'middle' }}>{regChip.label}</span>
+                    <span style={{ fontSize: '7.5pt', fontWeight: 800, marginRight: '4px', color: regChip.fg, backgroundColor: regChip.bg, padding: '0.5px 4px', borderRadius: '2px', border: `0.5px solid ${regChip.border}`, letterSpacing: '0.3px', verticalAlign: 'middle' }}>{regChip.label}</span>
                   )}
                   {item.doubleCheck && (
-                    <span style={{ fontSize: '5.5pt', fontWeight: 800, marginRight: '4px', color: '#fff', backgroundColor: '#0f172a', padding: '0.5px 3px', borderRadius: '2px', letterSpacing: '0.3px', verticalAlign: 'middle' }}>2x CHECK</span>
+                    <span style={{ fontSize: '7pt', fontWeight: 800, marginRight: '4px', color: '#fff', backgroundColor: '#0f172a', padding: '0.5px 3px', borderRadius: '2px', letterSpacing: '0.3px', verticalAlign: 'middle' }}>2x CHECK</span>
                   )}
                   <span style={{ fontWeight: 800 }}>{insulinDesc ? `Insulinoterapia — ${insulinDesc.headline}` : item.name}</span>
                   {item.presentation && item.presentation !== '-' && (
-                    <span style={{ fontWeight: 500, color: '#334155', fontSize: '7.5pt' }}> ({abbrevPresentation(item.presentation)})</span>
+                    <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '9pt' }}> ({abbrevPresentation(item.presentation)})</span>
                   )}
                 </div>
                 {item.category !== 'nutrition' && !item.insulinPlan && (() => {
@@ -12430,19 +12430,20 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                   if (freq) bodySegs.push({ text: freq, strong: true });
                   tail.forEach(t => bodySegs.push({ text: t }));
                   return (
-                    <div style={{ marginTop: '2px' }}>
+                    <div style={{ marginTop: '3px' }}>
                       {/* Linha única: DOSE + (Dil./Vol.) + Via + Acesso + Intervalo + Modo/Infusão */}
-                      <div style={{ fontSize: '7.5pt', color: '#0f172a', lineHeight: 1.4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 3px' }}>
+                      <div style={{ fontSize: '9.5pt', color: '#0f172a', lineHeight: 1.4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 3px' }}>
                         {dose && (
-                          <span style={{ fontWeight: 800, fontSize: '8pt', backgroundColor: '#f1f5f9', padding: '0 4px', borderRadius: '3px', border: '0.5px solid #cbd5e1', letterSpacing: '-0.1px' }}>{dose}</span>
+                          <span style={{ fontWeight: 800, fontSize: '10pt', backgroundColor: '#f1f5f9', padding: '0 4px', borderRadius: '3px', border: '0.5px solid #cbd5e1', letterSpacing: '-0.1px' }}>{dose}</span>
                         )}
                         {bodySegs.map((seg, i) => (
                           <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                             <span style={{ color: '#94a3b8', fontWeight: 300 }}>·</span>
                             <span style={{
-                              fontWeight: seg.dil ? 700 : (seg.strong ? 700 : 500),
-                              color: seg.dil ? '#0f172a' : (seg.strong ? '#1e293b' : '#475569'),
-                              fontSize: seg.dil ? '7.5pt' : '7pt',
+                              // 17/12/2026: detalhamento da administracao legivel (era 7pt cinza)
+                              fontWeight: seg.dil || seg.strong ? 800 : 600,
+                              color: '#0f172a',
+                              fontSize: '9.5pt',
                             }}>{seg.text}</span>
                           </span>
                         ))}
@@ -12454,22 +12455,22 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                             ? item.flags.filter(f => f.toLowerCase() !== 'bi')
                             : item.flags;
                           return shownFlags.length > 0 ? (
-                            <span style={{ fontSize: '6.5pt', fontWeight: 700, marginLeft: '2px', color: '#fff', backgroundColor: '#0f172a', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px' }}>{shownFlags.join(', ').toUpperCase()}</span>
+                            <span style={{ fontSize: '8pt', fontWeight: 700, marginLeft: '2px', color: '#fff', backgroundColor: '#0f172a', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px' }}>{shownFlags.join(', ').toUpperCase()}</span>
                           ) : null;
                         })()}
                         {item.isExtra && (
-                          <span style={{ fontSize: '5.5pt', fontWeight: 700, marginLeft: '2px', color: '#9a3412', backgroundColor: '#fff7ed', padding: '0.5px 4px', borderRadius: '2px', border: '0.5px solid #fdba74' }}>EXTRA</span>
+                          <span style={{ fontSize: '7pt', fontWeight: 700, marginLeft: '2px', color: '#9a3412', backgroundColor: '#fff7ed', padding: '0.5px 4px', borderRadius: '2px', border: '0.5px solid #fdba74' }}>EXTRA</span>
                         )}
                       </div>
                       {/* Recomendação livre do médico (preservada, opcional) */}
                       {hasPrep && item.instructions && !insulinDesc && (
-                        <div style={{ fontSize: '7pt', fontStyle: 'italic', color: '#64748b', lineHeight: 1.3, marginTop: '1px' }}>— {item.instructions}</div>
+                        <div style={{ fontSize: '9pt', fontStyle: 'italic', color: '#334155', lineHeight: 1.3, marginTop: '2px' }}>— {item.instructions}</div>
                       )}
                       {/* Instrução de preparo quando NÃO há campos estruturados (fallback) */}
                       {!hasPrep && item.instructions && !insulinDesc && !isInhalation && (
                         <div style={{
-                          fontSize: '7pt',
-                          color: item.ivBolus ? '#475569' : '#1e293b',
+                          fontSize: '9pt',
+                          color: item.ivBolus ? '#334155' : '#1e293b',
                           lineHeight: 1.3,
                           marginTop: '1px',
                           fontWeight: item.ivBolus ? 400 : 500,
@@ -12486,8 +12487,8 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
                 {/* Insulinoterapia: bloco estruturado para enfermagem */}
                 {insulinDesc && (
-                  <div style={{ fontSize: '7pt', color: '#1e293b', lineHeight: 1.3, marginTop: '3px', paddingLeft: '8px', borderLeft: '2px solid #991b1b', backgroundColor: '#fef2f2', padding: '3px 6px 3px 8px', borderRadius: '0 2px 2px 0' }}>
-                    <div style={{ fontWeight: 800, fontSize: '7pt', color: '#991b1b', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '1px' }}>{insulinDesc.headline}</div>
+                  <div style={{ fontSize: '9pt', color: '#1e293b', lineHeight: 1.3, marginTop: '3px', paddingLeft: '8px', borderLeft: '2px solid #991b1b', backgroundColor: '#fef2f2', padding: '3px 6px 3px 8px', borderRadius: '0 2px 2px 0' }}>
+                    <div style={{ fontWeight: 800, fontSize: '9pt', color: '#991b1b', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '1px' }}>{insulinDesc.headline}</div>
                     {insulinDesc.lines.map((ln, i) => (
                       <div key={i} style={{ fontWeight: ln.startsWith('  •') ? 500 : 600, paddingLeft: ln.startsWith('  •') ? '6px' : 0 }}>{ln.replace(/^  •\s*/, '• ')}</div>
                     ))}
@@ -12496,11 +12497,11 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
                 {/* Inalação: bloco específico (sem campos de infusão IV) */}
                 {isInhalation && inhalationLine && (
-                  <div style={{ fontSize: '7pt', color: '#1e293b', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #0891b2', fontWeight: 500 }}>
+                  <div style={{ fontSize: '9pt', color: '#1e293b', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #0891b2', fontWeight: 500 }}>
                     {item.inhalationConjugatedWithId ? (
-                      <span style={{ fontSize: '5.5pt', fontWeight: 800, color: '#fff', backgroundColor: '#0e7490', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>↳ MESMA NEB.</span>
+                      <span style={{ fontSize: '7pt', fontWeight: 800, color: '#fff', backgroundColor: '#0e7490', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>↳ MESMA NEB.</span>
                     ) : (
-                      <span style={{ fontSize: '5.5pt', fontWeight: 800, color: '#fff', backgroundColor: '#0891b2', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>INALATÓRIO</span>
+                      <span style={{ fontSize: '7pt', fontWeight: 800, color: '#fff', backgroundColor: '#0891b2', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>INALATÓRIO</span>
                     )}
                     {inhalationLine}
                     {item.spacer && <span style={{ marginLeft: '4px', fontStyle: 'italic', color: '#475569' }}>· c/ espaçador</span>}
@@ -12521,8 +12522,8 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                         ? [sub.nebDose, sub.nebDoseUnit].filter(Boolean).join(' ')
                         : [sub.quantity, sub.quantityUnit, sub.dose].filter(Boolean).join(' ');
                       return (
-                        <div key={sub.id} style={{ fontSize: '7pt', color: '#334155', lineHeight: 1.4, marginTop: '1px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <span style={{ fontWeight: 700, color: '#64748b', fontSize: '7.5pt' }}>+</span>
+                        <div key={sub.id} style={{ fontSize: '9pt', color: '#1e293b', lineHeight: 1.4, marginTop: '1px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontWeight: 700, color: '#64748b', fontSize: '9.5pt' }}>+</span>
                           <span style={{ fontWeight: 700, color: '#0f172a' }}>{sub.name}</span>
                           {sub.presentation && (
                             <span style={{ color: '#64748b', fontWeight: 400 }}>({sub.presentation})</span>
@@ -12543,8 +12544,8 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
                 {/* Linha de acompanhamento ATB (sítio + dia de terapia + janela) */}
                 {item.category === 'antimicrobial' && (item.atbInfectionSite || item.atbStartDate) && (
-                  <div style={{ fontSize: '6.5pt', color: '#5b21b6', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #7c3aed', fontWeight: 600, backgroundColor: '#faf5ff', padding: '2px 6px 2px 8px', borderRadius: '0 2px 2px 0' }}>
-                    <span style={{ fontSize: '5.5pt', fontWeight: 800, color: '#fff', backgroundColor: '#7c3aed', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>ATB</span>
+                  <div style={{ fontSize: '8.5pt', color: '#5b21b6', lineHeight: 1.3, marginTop: '3px', paddingLeft: '8px', borderLeft: '2px solid #7c3aed', fontWeight: 600, backgroundColor: '#faf5ff', padding: '2px 6px 2px 8px', borderRadius: '0 2px 2px 0' }}>
+                    <span style={{ fontSize: '7pt', fontWeight: 800, color: '#fff', backgroundColor: '#7c3aed', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>ATB</span>
                     {buildAtbLineParts(item, { usarValidacao: true }).join(' · ')}
                   </div>
                 )}
@@ -12559,7 +12560,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                   const parts = buildNutritionParts(item);
                   if (parts.length === 0 && !item.instructions) return null;
                   return (
-                    <div style={{ fontSize: '7pt', color: '#1e293b', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #16a34a', fontWeight: 500 }}>
+                    <div style={{ fontSize: '9pt', color: '#1e293b', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #16a34a', fontWeight: 500 }}>
                       {parts.join(' · ')}
                       {item.instructions && (
                         <span style={{ marginLeft: '6px', fontStyle: 'italic', color: '#475569' }}> — {item.instructions}</span>
@@ -12570,7 +12571,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
                 {/* Nutrição manual: só recomendações abaixo do nome (texto livre já é o name) */}
                 {item.category === 'nutrition' && item.nutManual && item.instructions && (
-                  <div style={{ fontSize: '7pt', color: '#475569', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #16a34a', fontStyle: 'italic', fontWeight: 500 }}>
+                  <div style={{ fontSize: '9pt', color: '#334155', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #16a34a', fontStyle: 'italic', fontWeight: 500 }}>
                     {item.instructions}
                   </div>
                 )}
