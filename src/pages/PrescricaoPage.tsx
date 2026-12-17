@@ -12670,7 +12670,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
         if (!nota) return null;
         return (
           <div style={{ marginTop: '8px', border: '0.5px dashed #94a3b8', padding: '3px 6px', fontSize: '6.3pt', color: '#334155', lineHeight: 1.35, pageBreakInside: 'avoid' }}>
-            {nota} A enfermagem pode reaprazar à caneta: riscar, escrever o novo horário e rubricar. Quadrinho ao lado do horário: ✓ + rubrica = administrado; ✗ + motivo no verso = não administrado.
+            {nota} A enfermagem pode reaprazar à caneta: riscar, escrever o novo horário e rubricar. Checagem com caneta em cima do horário: ✓ + rubrica = administrado; ✗ + motivo no verso = não administrado.
           </div>
         );
       })()}
