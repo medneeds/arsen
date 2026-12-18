@@ -28,6 +28,7 @@ export const WATER_ROUTES = [
   { key: "sng",        label: "SNG" },
   { key: "sne",        label: "SNE" },
   { key: "sog",        label: "SOG" },
+  { key: "soe",        label: "SOE" },
   { key: "gtt",        label: "Gastrostomia (GTT)" },
   { key: "jtt",        label: "Jejunostomia (JTT)" },
   { key: "hipodermo",  label: "Hipodermóclise" },

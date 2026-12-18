@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
@@ -31,6 +31,10 @@ import {
   computeWaterTotal24h,
   type WaterOfferingState,
 } from "@/components/shared/WaterOfferingFields";
+import { alinharAguaAModalidade, ehViaSonda, AGUA_PADRAO_VOLUME, AGUA_PADRAO_FRACAO } from "@/lib/aguaAssistente";
+
+// Padrão da água no assistente (18/12/2026): 250 mL de 6/6h = 1000 mL/24h.
+const AGUA_INICIAL: WaterOfferingState = { ...DEFAULT_WATER_STATE, volumePerOffering: AGUA_PADRAO_VOLUME, fraction: AGUA_PADRAO_FRACAO };
 
 /**
  * Nutrition Wizard — Terapia Nutricional Hospitalar
@@ -392,7 +396,11 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
   // Pode coexistir com "Água oral livre" e "Água via sonda programada"; cada
   // entrada vira uma linha extra na prescrição.
   const [waterOfferEnabled, setWaterOfferEnabled] = useState(false);
-  const [waterOffer, setWaterOffer] = useState<WaterOfferingState>(DEFAULT_WATER_STATE);
+  const [waterOffer, setWaterOffer] = useState<WaterOfferingState>(AGUA_INICIAL);
+  // O medico ja mexeu no passo Agua? Enquanto nao, a agua acompanha a
+  // modalidade e a via escolhidas antes (alinharAguaAModalidade). Trocar a
+  // modalidade ou a via libera o alinhamento de novo.
+  const [waterTouched, setWaterTouched] = useState(false);
 
   // Corrige combinacao INCOMPATIVEL entre sistema e modo, sem preencher escolha
   // vazia: antes este efeito marcava um modo sozinho quando o sistema mudava, o
@@ -416,7 +424,7 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
     setZeroReason("preop"); setZeroSince(""); setZeroHydrate(true); setZeroCustom("");
     setProteinSelected(new Set()); setProteinOverrides({});
     setNotes("");
-    setWaterOfferEnabled(false); setWaterOffer(DEFAULT_WATER_STATE);
+    setWaterOfferEnabled(false); setWaterOffer(AGUA_INICIAL); setWaterTouched(false);
   };
 
   const toggleProtein = (key: string) => {
@@ -806,7 +814,7 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
       // revisao ("Total estimado 1000mL/24h"), mas nao seguia na entry: o campo
       // chegava vazio ao item e o editor mostrava so o placeholder.
       const totalDia = computeWaterTotal24h(waterOffer);
-      const isEnteralRoute = ["sng", "sne", "sog", "gtt", "jtt"].includes(waterOffer.route);
+      const isEnteralRoute = ehViaSonda(waterOffer.route);
       entries.push({
         id: `nut-water-offer-${uid()}`,
         nutritionType: "water",
@@ -930,9 +938,32 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
 
   // Hidrata ao abrir sobre uma prescricao que ja tem plano. So no ABRIR: durante
   // a edicao o estado local manda, senao cada tecla seria sobrescrita.
+  // initialPlan chega como objeto NOVO a cada render da PrescricaoPage
+  // (readNutritionPlan monta um objeto por chamada). Com [open, initialPlan]
+  // nas dependencias, qualquer re-render da pagina com o assistente aberto
+  // reaplicava o plano salvo por cima do que o medico acabara de escolher
+  // (18/12/2026). Agora aplica so na transicao fechado -> aberto.
+  const abertoAntes = useRef(false);
   useEffect(() => {
-    if (open && initialPlan) applyPlan(initialPlan);
+    if (open && !abertoAntes.current && initialPlan) applyPlan(initialPlan);
+    abertoAntes.current = open;
   }, [open, initialPlan]);
+
+  useEffect(() => { setWaterTouched(false); }, [modalities, entVia]);
+
+  // Ao ENTRAR no passo Agua: enteral exclusiva -> hidratacao programada pela
+  // sonda escolhida, 250 mL de 6/6h, sem "Agua livre" oral (18/12/2026).
+  useEffect(() => {
+    if (step !== 2 || waterTouched) return;
+    const r = alinharAguaAModalidade(
+      { ofertaAtiva: waterOfferEnabled, aguaLivreOral: oralWaterFree, oferta: waterOffer },
+      { oral: modalities.has("oral"), enteral: modalities.has("enteral"), viaEnteral: entVia },
+    );
+    if (r.ofertaAtiva !== waterOfferEnabled) setWaterOfferEnabled(r.ofertaAtiva);
+    if (r.aguaLivreOral !== oralWaterFree) setOralWaterFree(r.aguaLivreOral);
+    if (r.oferta !== waterOffer) setWaterOffer(r.oferta);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, waterTouched]);
 
   const handleConfirm = () => {
     // O plano vai junto de CADA entry: o item passa a carregar a configuracao
@@ -1443,7 +1474,7 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => { setWaterOfferEnabled(true); setOralWaterFree(false); }}
+                    onClick={() => { setWaterTouched(true); setWaterOfferEnabled(true); setOralWaterFree(false); }}
                     className={cn(
                       "rounded-lg border p-3 text-left transition-all",
                       waterOfferEnabled
@@ -1460,9 +1491,12 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
                     </p>
                   </button>
 
+                  {/* "Agua livre" e oral: sem dieta oral ela nao gera linha
+                      nenhuma, entao nao aparece (enteral exclusiva). */}
+                  {modalities.has("oral") ? (
                   <button
                     type="button"
-                    onClick={() => { setOralWaterFree(true); setWaterOfferEnabled(false); }}
+                    onClick={() => { setWaterTouched(true); setOralWaterFree(true); setWaterOfferEnabled(false); }}
                     className={cn(
                       "rounded-lg border p-3 text-left transition-all",
                       oralWaterFree
@@ -1478,6 +1512,11 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
                       Sem restrição de volume ou horário, conforme aceitação do paciente.
                     </p>
                   </button>
+                  ) : (
+                    <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+                      Sem dieta oral: a água vai pela sonda, em volume e horário definidos.
+                    </div>
+                  )}
                 </div>
 
                 <section className={cn(
@@ -1487,7 +1526,7 @@ export function NutritionWizard({ open, onOpenChange, onAdd, patientWeight, init
                   {waterOfferEnabled && (
                     <WaterOfferingFields
                       value={waterOffer}
-                      onChange={setWaterOffer}
+                      onChange={(v) => { setWaterTouched(true); setWaterOffer(v); }}
                       accentClassName="border-border bg-muted/60"
                       accentTextClassName="text-foreground"
                     />
