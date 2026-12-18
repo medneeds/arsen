@@ -4617,6 +4617,18 @@ async function printSavedRequisition(row: { solicitado_por?: string | null }, ct
       prof = (p as unknown as ProfissionalLite | null) ?? null;
     }
     const req = applyAuthor(normalizeSolicitacao(row, ctx), prof);
+    // Mesmo despacho do botao Imprimir da lista "Solicitados" (18/12/2026):
+    // procedimento abre o pop-up "Como imprimir?" (Guia x APAC), e
+    // hemocomponente/SAT o seu equivalente. Antes, ao validar, toda categoria
+    // ia direto para a guia generica e o APAC so saia reabrindo pela lista.
+    if (req.category === "procedimento") {
+      await printProcedimentoRequest(req, (s) => getSectorLabel(s));
+      return;
+    }
+    if (req.category === "hemocomponente" || req.category === "sat") {
+      await printTerapeuticoRequest(req, (s) => getSectorLabel(s));
+      return;
+    }
     await printRequisitionGuideWithGasometriaPrompt(req, (s) => getSectorLabel(s));
   } catch (err) {
     console.error("[Requisicoes] impressao da guia apos solicitar falhou:", err);
