@@ -12625,34 +12625,45 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
             {careItems.length > 0 && (
               <div style={{ marginTop: '8px', marginBottom: '3px' }}>
+                {/* Cuidados no MESMO formato do plano terapeutico (18/12/2026):
+                    Nº | Descricao | Aprazamento / Checagem, horarios na coluna
+                    da direita; sem horario fixo, o motivo aparece na coluna. */}
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
+                  <thead style={{ display: 'table-header-group' }}>
                     <tr>
-                      <td style={sectionStyle} colSpan={2}>
+                      <td style={sectionStyle} colSpan={3}>
                         CUIDADOS ({careItems.length})
                       </td>
+                    </tr>
+                    <tr>
+                      <td style={{ ...thStyle, width: '22px', textAlign: 'center', fontSize: '6pt' }}>Nº</td>
+                      <td style={thStyle}>Descrição</td>
+                      <td style={{ ...thStyle, width: '230px', textAlign: 'center', fontSize: '6.5pt' }}>Aprazamento / Checagem</td>
                     </tr>
                   </thead>
                   <tbody>
                     {careItems.map((item, i) => {
                       const rowBg = i % 2 === 0 ? '#ffffff' : '#fafbfc';
+                      const apz = FEATURE_APRAZAMENTO_MEDICO ? aprazamentoParaImpressao(item) : null;
+                      const semHorario = !apz && notaAprazamento ? textoSemHorarioDoItem(item) : null;
                       return (
-                        <tr key={item.id} style={{ pageBreakInside: 'avoid', lineHeight: 1.2 }}>
-                          <td style={{ ...cellStyle, width: '20px', textAlign: 'center', backgroundColor: rowBg, color: '#0f172a', fontSize: '9.5pt', fontWeight: 800, padding: '2px 2px', verticalAlign: 'top' }}>
+                        <tr key={item.id} style={{ pageBreakInside: 'avoid' }}>
+                          <td style={{ ...cellStyle, width: '22px', textAlign: 'center', backgroundColor: rowBg, color: '#0f172a', fontSize: '9.5pt', fontWeight: 800, verticalAlign: 'top' }}>
                             {i + 1}
                           </td>
-                          <td style={{ ...cellStyle, backgroundColor: rowBg, padding: '3px 6px', lineHeight: 1.35 }}>
+                          <td style={{ ...cellStyle, backgroundColor: rowBg, padding: '4px 6px', lineHeight: 1.35 }}>
                             <span style={{ fontWeight: 800, fontSize: '10.5pt', color: '#0f172a' }}>{item.name}</span>
                             {item.dose && item.dose !== '-' && <span style={{ color: '#0f172a', fontWeight: 800, fontSize: '9.5pt' }}> — {item.dose}</span>}
                             {item.route && item.route !== '-' && <span style={{ color: '#0f172a', fontWeight: 600, fontSize: '9.5pt' }}> · {abbrevRoute(item.route)}</span>}
                             {item.posology && item.posology !== '-' && <span style={{ color: '#0f172a', fontWeight: 800, fontSize: '9.5pt' }}> — {item.posology}</span>}
                             {item.instructions && (
-                              <span style={{ fontSize: '9pt', color: '#334155', fontStyle: 'italic', fontWeight: 500 }}> — {item.instructions}</span>
+                              <div style={{ fontSize: '9pt', color: '#334155', fontStyle: 'italic', fontWeight: 500, marginTop: '2px' }}>— {item.instructions}</div>
                             )}
-                            {(() => {
-                              const apz = FEATURE_APRAZAMENTO_MEDICO ? aprazamentoParaImpressao(item) : null;
-                              return apz ? <div style={{ marginTop: '2px' }}><CaixasAprazamento apz={apz} /></div> : null;
-                            })()}
+                          </td>
+                          <td style={{ ...cellStyle, width: '230px', textAlign: 'left', verticalAlign: 'top', backgroundColor: '#fff', padding: '4px 6px' }}>
+                            {apz ? <CaixasAprazamento apz={apz} /> : semHorario ? (
+                              <div style={{ fontSize: '8pt', color: '#334155' }}>{semHorario}</div>
+                            ) : null}
                           </td>
                         </tr>
                       );
