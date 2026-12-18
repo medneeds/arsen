@@ -75,8 +75,11 @@ console.log("\n=== Tipos que infundem: vazão preservada ===");
 for (const tipo of ["diet_enteral", "diet_parenteral", "npt"]) {
   const partes = buildNutritionParts({ nutritionType: tipo, ...residuo });
   check(`${tipo}: mantém "Correr em"`, temVazao(partes), partes.join(" | "));
-  check(`${tipo}: mantém "Vol:"`, temVol(partes));
-  check(`${tipo}: mantém "Tempo:"`, temTempo(partes));
+  // Volume de bolsa e tempo so na NPT: o editor da enteral nunca grava
+  // volumeTotal, o valor la e sobra de fluxo antigo (18/12/2026).
+  const bolsa = tipo !== "diet_enteral";
+  check(`${tipo}: ${bolsa ? "mantém" : "sem"} "Vol:"`, temVol(partes) === bolsa);
+  check(`${tipo}: ${bolsa ? "mantém" : "sem"} "Tempo:"`, temTempo(partes) === bolsa);
 }
 
 console.log("\n=== Unidade correta conforme nutRateMode ===");
@@ -129,6 +132,13 @@ console.log("\n=== Legado: item sem nutritionType mantém comportamento antigo =
   check("papel oral: consistencia igual ao tipo some", L({ nutritionType: "diet_oral", dietType: "Branda", nutConsistency: "Branda" }) === "Branda ||  || ");
   const npt = { nutritionType: "diet_parenteral", dietType: "Específica renal", dietProfile: "DRC", volumeTotal: "1500", infusionTime: "24", infusionTimeUnit: "h", infusionRate: "62.5", nutAccess: "Central (PICC/CVC)" };
   check("papel NPT", L(npt, "NPT") === "Específica renal · via central (PICC/CVC) || bolsa 1500 mL em 24h · 62.5 mL/h || DRC", L(npt, "NPT"));
+  // Enteral com volumeTotal residual (caso "bolsa 50 mL" da Dieta mista, 18/12/2026)
+  const mista = { nutritionType: "diet_enteral", dietType: "Polimérica padrão", nutVolDay: "300", volumeTotal: "50", infusionRate: "50", nutMode: "Contínua BIC", nutAccess: "SNE" };
+  check("papel enteral: volumeTotal residual nao vira bolsa", L(mista, "Dieta mista") === "Polimérica padrão · via SNE || 300 mL/dia · contínua em BIC a 50 mL/h || ", L(mista, "Dieta mista"));
+  check("tela enteral: sem Vol residual", !buildNutritionParts(mista as never).some((p) => p.startsWith("Vol:")));
+  check("papel legado sem tipo, nome NPT: bolsa fica", L({ volumeTotal: "1500", infusionTime: "24", infusionTimeUnit: "h" }, "NPT central").includes("bolsa 1500 mL em 24h"));
+  check("papel legado sem tipo, enteral: sem bolsa", !L({ volumeTotal: "25" }, "Dieta enteral (Sistema fechado) — Polimérica padrão").includes("bolsa"));
+  check("papel npt (tipo antigo): bolsa fica", L({ nutritionType: "npt", volumeTotal: "2000" }, "NPT").includes("bolsa 2000 mL"));
   check("papel jejum", L({ nutritionType: "zero", nutZeroReason: "pré-operatório" }, "Dieta zero (NPO)") === "motivo do jejum: pré-operatório ||  || ");
   check("papel: oral nao vaza vazao residual", !L({ nutritionType: "diet_oral", dietType: "Branda", infusionRate: "80" }).includes("80"));
   check("papel: item vazio", L({}) === " ||  || ");

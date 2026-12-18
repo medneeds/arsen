@@ -79,6 +79,11 @@ export interface NutritionPrintFields {
  */
 const NON_INFUSION_TYPES = new Set(['diet_oral', 'water', 'supplement', 'zero']);
 
+// Volume de bolsa e tempo de infusao so existem na NPT. Na enteral o campo
+// volumeTotal fica com sobra de fluxos antigos (300, 50, 1500 com 500 mL/dia),
+// invisivel na tela e impresso como "Vol: 50 mL" / "bolsa 50 mL" (18/12/2026).
+const BOLSA_TYPES = new Set(['diet_parenteral', 'npt']);
+
 export function buildNutritionParts(f: NutritionPrintFields): string[] {
   const scheduleText = f.nutScheduleMode === 'steps'
     ? (f.nutSteps ? `${f.nutSteps} ${f.nutSteps === '1' ? 'etapa/dia' : 'etapas/dia'}` : null)
@@ -109,8 +114,8 @@ export function buildNutritionParts(f: NutritionPrintFields): string[] {
     scheduleText,
     isInfusion && f.infusionRate ? `Correr em: ${f.infusionRate} ${rateUnit}` : null,
     // NPT: volume do frasco + tempo de infusão
-    isInfusion && f.volumeTotal ? `Vol: ${f.volumeTotal} mL` : null,
-    isInfusion && f.infusionTime ? `Tempo: ${f.infusionTime}${tUnit}` : null,
+    isInfusion && f.volumeTotal && (BOLSA_TYPES.has(f.nutritionType ?? '') || !f.nutritionType) ? `Vol: ${f.volumeTotal} mL` : null,
+    isInfusion && f.infusionTime && (BOLSA_TYPES.has(f.nutritionType ?? '') || !f.nutritionType) ? `Tempo: ${f.infusionTime}${tUnit}` : null,
     f.nutMode || null,
     f.nutFraction ? `Fração: ${f.nutFraction}` : null,
     f.nutProgression ? `Progressão: ${f.nutProgression}` : null,
@@ -216,7 +221,8 @@ export function buildNutritionPrintLines(f: NutritionPrintFields, nome = ''): Nu
     linha2.push(`${etapas}/dia`);
   }
   // NPT: volume da bolsa + tempo
-  if (isInfusion && (f.volumeTotal || f.infusionTime)) {
+  const temBolsa = BOLSA_TYPES.has(tipo) || (!tipo && /\b(npt|parenteral)\b/.test(nomeNorm));
+  if (temBolsa && (f.volumeTotal || f.infusionTime)) {
     const tUnit = f.infusionTimeUnit === 'h' ? 'h' : 'min';
     const tempo = f.infusionTime ? `${f.infusionTime}${tUnit}` : null;
     if (f.volumeTotal) linha2.push(`bolsa ${f.volumeTotal} mL${tempo ? ` em ${tempo}` : ''}`);
