@@ -206,7 +206,7 @@ export const GlobalPrescriptionSearch = React.forwardRef<GlobalPrescriptionSearc
                     {catConfig && (
                       <Badge variant="outline" className={cn("text-xs px-2", catConfig.color)}>{catConfig.label}</Badge>
                     )}
-                    {med.defaultRoute !== '-' && (
+                    {med.defaultRoute && med.defaultRoute !== '-' && (
                       <Badge variant="outline" className="text-xs">{med.defaultRoute}</Badge>
                     )}
                   </div>

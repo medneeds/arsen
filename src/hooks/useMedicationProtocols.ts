@@ -9,6 +9,7 @@
  */
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { rotuloApresentacao, viaDoCatalogo } from "@/lib/apresentacaoCatalogo";
 import type { PosologyProtocol } from "@/lib/posologyProtocols";
 
 interface CatalogRow {
@@ -91,7 +92,9 @@ function presentationToProtocol(
   const hasEvidence = p.standard_dilution || p.max_daily_dose || p.infusion_time;
   if (!hasEvidence) return null;
 
-  const route = expandRoute(p.route);
+  // Via "Outra" do cadastro nao vira via do item (18/12/2026): vazio mantem a atual.
+  const viaOk = viaDoCatalogo(p.route);
+  const route = viaOk ? expandRoute(viaOk) : "";
   // Tenta extrair tempo de infusão em minutos para o campo infusionTime.
   const infusionMinMatch = p.infusion_time?.match(/(\d+)\s*min/i);
   const infusionTimeMin = infusionMinMatch ? infusionMinMatch[1] : undefined;
@@ -104,7 +107,7 @@ function presentationToProtocol(
   }
 
   return {
-    label: `Padrão (${p.form})`,
+    label: `Padrão (${rotuloApresentacao(p.form, null) === "Apresentação padrão" ? "catálogo" : rotuloApresentacao(p.form, null)})`,
     indication: `${catalogName} — ${p.concentration}`,
     dose: "", // mantém dose atual (médico ajusta)
     route,

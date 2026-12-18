@@ -19,6 +19,7 @@
  *
  * Função pura, segura para usar em render e em criação de itens.
  */
+import { limparApresentacao } from "./apresentacaoCatalogo.ts";
 
 // Usamos (?<![A-Za-zÀ-ÿ]) / (?![A-Za-zÀ-ÿ]) no lugar de \b para
 // reconhecer unidades coladas a números (ex.: 200MG, 5ml, 500mcg)
@@ -76,7 +77,8 @@ const FORM_MAP: Array<[RegExp, string]> = [
 
 export function formatPresentation(raw?: string | null): string {
   if (!raw) return "";
-  let s = String(raw).trim();
+  // Itens ja salvos com "— Outro" ou "(EV)" no texto (18/12/2026).
+  let s = limparApresentacao(String(raw)).trim();
   if (!s || s === "-") return s;
 
   // "por" entre números → "/"

@@ -1,5 +1,6 @@
 // Abreviações institucionais para o PDF da prescrição.
 // Aplicadas apenas na camada de impressão — não alteram dados persistidos.
+import { limparApresentacao } from "./apresentacaoCatalogo.ts";
 
 const PRESENTATION_MAP: Array<[RegExp, string]> = [
   [/\bcomprimidos?\b/gi, 'COMP.'],
@@ -33,7 +34,8 @@ const PRESENTATION_MAP: Array<[RegExp, string]> = [
 
 export function abbrevPresentation(input?: string | null): string {
   if (!input) return '';
-  let out = input;
+  // Itens ja salvos com "— Outro" ou "(EV)" no texto (18/12/2026).
+  let out = limparApresentacao(input);
   for (const [re, rep] of PRESENTATION_MAP) out = out.replace(re, rep);
   return out;
 }

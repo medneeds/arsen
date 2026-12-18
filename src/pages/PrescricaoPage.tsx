@@ -2735,7 +2735,7 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
           <span className={cn("text-xs font-medium text-foreground shrink-0", item.status === 'suspended' && "line-through")}>
             {item.highAlert && <AlertTriangle className="inline h-2.5 w-2.5 mr-1 text-critical" />}
             {item.name}
-            {item.presentation && item.presentation !== '-' && (
+            {formatPresentation(item.presentation) && item.presentation !== '-' && (
               <span className="font-normal text-muted-foreground normal-case"> ({formatPresentation(item.presentation)})</span>
             )}
             {item.combinedItems && item.combinedItems.length > 0 && item.combinedItems.map(s => (
@@ -2824,7 +2824,7 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
             <p className={cn("text-sm font-medium text-foreground", item.status === 'suspended' && "line-through")}>
               {item.highAlert && <AlertTriangle className="inline h-3 w-3 mr-1 text-critical" />}
               {item.name}
-              {item.presentation && item.presentation !== '-' && (
+              {formatPresentation(item.presentation) && item.presentation !== '-' && (
                 <span className="font-normal text-muted-foreground ml-1 normal-case">({formatPresentation(item.presentation)})</span>
               )}
             </p>
@@ -12382,7 +12382,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                     <span style={{ fontSize: '7pt', fontWeight: 800, marginRight: '4px', color: '#fff', backgroundColor: '#0f172a', padding: '0.5px 3px', borderRadius: '2px', letterSpacing: '0.3px', verticalAlign: 'middle' }}>2x CHECK</span>
                   )}
                   <span style={{ fontWeight: 800 }}>{insulinDesc ? `Insulinoterapia — ${insulinDesc.headline}` : item.name}</span>
-                  {item.presentation && item.presentation !== '-' && !apresentacaoRepeteNome(item.name, item.presentation) && (
+                  {abbrevPresentation(item.presentation) && item.presentation !== '-' && !apresentacaoRepeteNome(item.name, item.presentation) && (
                     <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '9pt' }}> ({abbrevPresentation(item.presentation)})</span>
                   )}
                 </div>

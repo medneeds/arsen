@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { rotuloApresentacao, viaDoCatalogo } from "@/lib/apresentacaoCatalogo";
 import {
   ALL_ITEMS_BY_CATEGORY,
   ANTIMICROBIAL_OPTIONS,
@@ -94,10 +95,8 @@ function classifyCategory(row: CatalogRow): PrescriptionCategory {
 }
 
 function buildPresentationLabel(p: PresentationRow): string {
-  const form = p.form?.trim();
-  const conc = p.concentration?.trim();
-  if (form && conc) return `${conc} — ${form}`;
-  return form || conc || "Apresentação padrão";
+  // Sem "Outro"/"n/a" no rotulo (18/12/2026) — ver lib/apresentacaoCatalogo.
+  return rotuloApresentacao(p.form, p.concentration);
 }
 
 function buildInstructions(row: CatalogRow, p: PresentationRow): string | undefined {
@@ -148,7 +147,6 @@ function rowsToEntries(
     const cat = classifyCategory(row);
     const isStandard = !!row.notes && /HMDM\s*2026/i.test(row.notes);
     const list = presByMed.get(row.id)?.map((p) => applyPresentationOverrides(row, p));
-    const sempreMostrarVia = /heparina/i.test(row.generic_name || "") && (list?.length ?? 0) > 1;
     if (!list || list.length === 0) {
       entries.push({
         id: `cat-${row.id}`,
@@ -165,25 +163,16 @@ function rowsToEntries(
       });
       continue;
     }
-    // Quantas apresentacoes deste farmaco tem forma+concentracao iguais e
-    // diferem SO na via. Quando ha mais de uma, o rotulo precisa exibir a via,
-    // senao a tela mostra duas opcoes visualmente identicas e o medico nao tem
-    // como saber qual e a SC e qual e a IV.
-    const mesmaFormaConc = new Map<string, number>();
+    // Via fora do rotulo (18/12/2026): o seletor ja mostra a via num selo
+    // proprio (GlobalPrescriptionSearch), e o sufixo "(EV)" acabava no item,
+    // na tela e no impresso — inclusive em linhas duplicadas de MESMA via
+    // (Ondansetrona). Duas apresentacoes que diferem so na via continuam
+    // distintas no seletor pelo selo e pela chave (id e dedupeMerge usam a via).
     for (const p of list) {
-      const k = `${(p.form ?? "").toLowerCase().trim()}::${(p.concentration ?? "").toLowerCase().trim()}`;
-      mesmaFormaConc.set(k, (mesmaFormaConc.get(k) ?? 0) + 1);
-    }
-
-    for (const p of list) {
-      const chaveFormaConc = `${(p.form ?? "").toLowerCase().trim()}::${(p.concentration ?? "").toLowerCase().trim()}`;
-      const precisaMostrarVia = (sempreMostrarVia || (mesmaFormaConc.get(chaveFormaConc) ?? 0) > 1) && !!p.route;
       entries.push({
         id: `cat-${row.id}-${p.form ?? ""}-${p.concentration ?? ""}-${p.route ?? ""}`,
         name: row.generic_name,
-        presentation: precisaMostrarVia
-          ? `${buildPresentationLabel(p)} (${p.route})`
-          : buildPresentationLabel(p),
+        presentation: buildPresentationLabel(p),
         // Bug 16/07/2026: defaultDose vinha hardcoded como "" — o campo
         // default_dose já era buscado do banco (PresentationRow) mas nunca
         // usado. Qualquer medicação vinda do catálogo oficial (fonte de
@@ -191,7 +180,7 @@ function rowsToEntries(
         // dedupeMerge abaixo) nascia sem dose, travando a validação da
         // prescrição sem nenhuma forma de o médico perceber a causa.
         defaultDose: p.default_dose ?? "",
-        defaultRoute: p.route ?? "",
+        defaultRoute: viaDoCatalogo(p.route),
         defaultPosology: "",
         defaultSchedule: "",
         instructions: buildInstructions(row, p),
