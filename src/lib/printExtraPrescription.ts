@@ -191,7 +191,8 @@ function buildLine2(it: ExtraPrintItem): string {
     const phrase = assembleInhalationInstruction(it as any);
     const parts = [
       phrase ? escape(phrase) : null,
-      it.posology && it.posology !== '-' ? escape(it.posology) : null,
+      // A frase ja termina em "— <posologia>": nao repetir (18/12/2026).
+      it.posology && it.posology !== '-' && !(phrase || '').includes(`— ${it.posology}`) ? escape(it.posology) : null,
     ].filter(Boolean);
     if (!parts.length) return '';
     return `<div style="font-size:9.5pt;font-weight:600;color:#0f172a;line-height:1.4;margin-top:3pt">${parts.join(` ${SEP} `)}</div>`;

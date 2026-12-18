@@ -12347,6 +12347,12 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
           // (hasIvPreparo removido em 21/07/2026 junto com o bloco de preparo
           // legado que era seu único consumidor.)
           const inhalationLine = isInhalation ? assembleInhalationInstruction(item as any) : '';
+          // A frase INALATORIO carrega a dose? (nebulizacao com nebDose, ou
+          // puffs em pMDI/DPI). So entao o corpo generico pode sair; sem dose
+          // na frase ele fica, senao a dose sumiria do papel (18/12/2026).
+          const inhalationModo = item.inhalationMode || 'nebulization';
+          const inhalationTemDose = isInhalation && !!inhalationLine
+            && (inhalationModo === 'pmdi' || inhalationModo === 'dpi' || !!item.nebDose);
           const insulinDesc = item.insulinPlan ? describeInsulinPlan(item.insulinPlan) : null;
 
           // Chip regulatório (MAV / Portaria 344)
@@ -12380,7 +12386,11 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                     <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '9pt' }}> ({abbrevPresentation(item.presentation)})</span>
                   )}
                 </div>
-                {item.category !== 'nutrition' && !item.insulinPlan && (() => {
+                {item.category !== 'nutrition' && !item.insulinPlan && !inhalationTemDose && (() => {
+                  // Inalacao (18/12/2026): a frase do bloco INALATORIO ja traz
+                  // dose, diluicao, fluxo, interface e intervalo. O corpo
+                  // generico repetia via e intervalo e mostrava a Qtd residual
+                  // do createItem ("Qtd.: 1 gts" ao lado de "30 gts diluido").
                   // Insulina: o corpo generico (dose/via/BIC/vazao) nao se aplica —
                   // a dose real vive no insulinPlan e o bloco estruturado abaixo
                   // (insulinDesc) ja traz tudo para a enfermagem. Sem esse guard,
