@@ -209,9 +209,9 @@ function buildLine2(it: ExtraPrintItem): string {
   }
 
   if (isHydration) {
-    // Fonte única (buildHydrationLine) — fases + vazão + total/24h (balanço
-    // hídrico), mesma frase da tela compacta e do impresso principal.
-    const line = buildHydrationLine(it);
+    // Fonte única (buildHydrationLine) — fases + vazão, mesma frase da tela
+    // compacta e do impresso principal; no papel sem o total/24h (18/12/2026).
+    const line = buildHydrationLine(it, { impresso: true });
     const parts = [
       line ? escape(line) : null,
       it.route && it.route !== '-' ? escape(it.route) : null,

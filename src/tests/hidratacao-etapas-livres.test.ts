@@ -40,6 +40,11 @@ test("frase da hidratacao (tela compacta e impressos): sem intervalo, total 24h 
   assert.match(s, /2 etapas \(horários no aprazamento\)/);
   assert.doesNotMatch(s, /12\/12h/);
   assert.match(s, /total 2000mL\/24h/);
+  // impresso (18/12/2026): mesma frase, sem o total/24h; tela mantem
+  const imp = buildHydrationLine({ posology: "6/6h", volumeTotal: "500", infusionTime: "6", infusionTimeUnit: "h", infusionMode: "gts", route: "Intravenosa" } as never, { impresso: true });
+  assert.strictEqual(imp, "500mL/fase · 4 fases (6/6h) · correr em 6h · (83.3 mL/h · 28 gts/min)");
+  assert.doesNotMatch(imp, /total/);
+  assert.match(buildHydrationLine({ posology: "6/6h", volumeTotal: "500", route: "Intravenosa" } as never), /total 2000mL\/24h/);
   // intervalo fixo continua igual
   const f = buildHydrationLine({ posology: "12/12h", volumeTotal: "1000", route: "Intravenosa" } as never);
   assert.match(f, /2 fases \(12\/12h\)/);

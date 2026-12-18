@@ -151,8 +151,12 @@ export interface HydrationLineFields {
  *
  * BUGFIX (07/08/2026): vias orais (VO, livre demanda) não têm gotejamento
  * nem tempo de infusão — esses campos são suprimidos quando route é oral.
+ *
+ * `impresso` (Direcao Clinica, 18/12/2026): no papel o TOTAL/24h sai fora —
+ * poluia a linha e empurrava a via para a linha de baixo. A tela compacta
+ * continua com o total (balanco hidrico).
  */
-export function buildHydrationLine(f: HydrationLineFields): string {
+export function buildHydrationLine(f: HydrationLineFields, opts: { impresso?: boolean } = {}): string {
   const isOral = isOralLikeRoute(f.route);
   const phases = intervalToPhases(f.posology);
   const interval = f.posology || '24/24h';
@@ -184,6 +188,6 @@ export function buildHydrationLine(f: HydrationLineFields): string {
     !isOral && f.hydrationOpen ? 'correr ABERTO' : '',
     !isOral && !f.hydrationOpen && tVal ? `correr em ${tVal}${tUnit}` : '',
     rate ? `(${rate})` : '',
-    total24 ? `total ${total24}mL/24h` : '',
+    total24 && !opts.impresso ? `total ${total24}mL/24h` : '',
   ].filter(Boolean).join(' · ');
 }

@@ -12421,7 +12421,8 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                   type Seg = { text: string; strong?: boolean; dil?: boolean };
                   const bodySegs: Seg[] = [];
                   if (isHydr) {
-                    const line = buildHydrationLine(item);
+                    // Impresso sem o total/24h (18/12/2026): poluia e quebrava a linha.
+                    const line = buildHydrationLine(item, { impresso: true });
                     if (line) bodySegs.push({ text: line, strong: true });
                   }
                   head.forEach(h => bodySegs.push({ text: h, dil: h.startsWith('Dil.') || h === 'Sem diluente' }));
