@@ -130,6 +130,124 @@ export function buildNutritionParts(f: NutritionPrintFields): string[] {
   return parts.filter((p): p is string => !!p);
 }
 
+// ─── Impresso da nutrição (18/12/2026) ──────────────────────────────────
+// No papel a dieta sai em duas linhas, cada uma com um papel:
+//   linha 1 (o quê / por onde): tipo · via · cabeceira   [perfil em cinza]
+//   linha 2 (quanto / como):    volume e etapas · vazão · modo
+// Sem rótulos ("Vol/dia:", "Acesso:") e sem repetir o que o nome do item
+// já diz. A tela compacta continua em buildNutritionParts, inalterada.
+// Água, dieta oral, suplemento e jejum cabem numa linha só.
+
+export interface NutritionPrintLines {
+  linha1: string[];
+  linha2: string[];
+  perfil: string | null;
+}
+
+function normTxt(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Apresentação que só repete o nome ("Água filtrada (Água filtrada)") não sai no papel. */
+export function apresentacaoRepeteNome(nome?: string, apresentacao?: string): boolean {
+  if (!nome || !apresentacao) return false;
+  return normTxt(nome) === normTxt(apresentacao);
+}
+
+/** Primeira letra minúscula, exceto sigla ("VO fracionada" fica como está). */
+function minusc(s: string): string {
+  return /^[A-ZÀ-Ý][a-zà-ÿ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+}
+
+function numPos(v?: string): number | null {
+  const n = parseFloat((v || '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+const LINHA_UNICA_TYPES = new Set(['diet_oral', 'water', 'supplement', 'zero']);
+
+export function buildNutritionPrintLines(f: NutritionPrintFields, nome = ''): NutritionPrintLines {
+  const nomeNorm = normTxt(nome);
+  // Palavra inteira, sem acento e sem caixa: "SN" não casa com "via SNE".
+  const noNome = (v?: string) => {
+    if (!v || !nomeNorm) return false;
+    const n = normTxt(v);
+    if (!n) return false;
+    const esc = n.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+    return new RegExp('(^|[^a-z0-9])' + esc + '($|[^a-z0-9])').test(nomeNorm);
+  };
+  const tipo = f.nutritionType ?? '';
+  const isInfusion = !NON_INFUSION_TYPES.has(tipo);
+  const rateUnit = f.nutRateMode === 'gtt' ? 'gts/min' : 'mL/h';
+  const vazao = isInfusion && f.infusionRate ? `${f.infusionRate} ${rateUnit}` : null;
+  const linha1: string[] = [];
+  const linha2: string[] = [];
+
+  // ── Água: quantidade primeiro, depois a via ──
+  if (tipo === 'water') {
+    const vol = f.nutWaterVolPerAdmin ? `${f.nutWaterVolPerAdmin} mL` : (f.dose && f.dose !== '-' ? f.dose : null);
+    const freq = f.nutWaterFreq || (f.posology && f.posology !== '-' ? f.posology : null);
+    const qtd = vol && freq ? `${vol} de ${freq}` : (vol || freq);
+    if (qtd) linha1.push(qtd);
+    if (f.nutAccess && !noNome(f.nutAccess)) linha1.push(f.nutAccess);
+    return { linha1, linha2, perfil: null };
+  }
+
+  // ── Linha 1: o quê / por onde ──
+  if (f.dietType && !noNome(f.dietType)) linha1.push(f.dietType);
+  if (f.nutConsistency) {
+    // Consistência é dado de SEGURANÇA (disfagia): só some quando repete o tipo ou o nome.
+    const limpo = f.nutConsistency.replace(/\s*\(IDDSI[^)]*\)/i, '').trim();
+    if (limpo && normTxt(limpo) !== normTxt(f.dietType || '') && !noNome(limpo)) linha1.push(`consistência ${minusc(limpo)}`);
+  }
+  if (f.nutComposition) linha1.push(f.nutComposition);
+  if (f.nutAccess && !noNome(f.nutAccess)) linha1.push(`via ${minusc(f.nutAccess)}`);
+  if (f.nutBedHead) linha1.push(`cabeceira ${f.nutBedHead}°`);
+
+  // ── Linha 2: quanto / como ──
+  const vd = numPos(f.nutVolDay);
+  const st = f.nutScheduleMode === 'steps' ? parseInt(f.nutSteps || '', 10) : NaN;
+  const etapas = st > 0 ? `${st} ${st === 1 ? 'etapa' : 'etapas'}` : null;
+  if (f.nutVolDay && vd) {
+    // Mesmo "≈ X mL/etapa" que a tela mostra (Math.round(vd / st)).
+    if (etapas) linha2.push(st === 1 ? `${f.nutVolDay} mL/dia em 1 etapa` : `${f.nutVolDay} mL/dia em ${etapas} de ${Math.round(vd / st)} mL`);
+    else linha2.push(`${f.nutVolDay} mL/dia`);
+  } else if (etapas) {
+    linha2.push(`${etapas}/dia`);
+  }
+  // NPT: volume da bolsa + tempo
+  if (isInfusion && (f.volumeTotal || f.infusionTime)) {
+    const tUnit = f.infusionTimeUnit === 'h' ? 'h' : 'min';
+    const tempo = f.infusionTime ? `${f.infusionTime}${tUnit}` : null;
+    if (f.volumeTotal) linha2.push(`bolsa ${f.volumeTotal} mL${tempo ? ` em ${tempo}` : ''}`);
+    else if (tempo) linha2.push(`correr em ${tempo}`);
+  }
+  const modoBic = f.nutMode === 'Contínua BIC';
+  const intervalo = f.nutScheduleMode !== 'steps' && f.dietInterval
+    && !(f.nutMode && normTxt(f.nutMode).includes(normTxt(f.dietInterval)))
+    && !(modoBic && /cont[ií]nua/i.test(f.dietInterval))
+    ? f.dietInterval : null;
+  if (intervalo) linha2.push(intervalo);
+  if (modoBic) {
+    linha2.push(vazao ? `contínua em BIC a ${vazao}` : 'contínua em BIC');
+  } else {
+    if (vazao) linha2.push(vazao);
+    // "Gravitacional intermitente" e o modo de rotina: no papel so polui (Artur, 18/12/2026).
+    if (f.nutMode && f.nutMode !== 'Gravitacional intermitente') linha2.push(minusc(f.nutMode));
+  }
+  if (f.nutFraction) linha2.push(`fração ${f.nutFraction}`);
+  if (f.nutProgression) linha2.push(`progressão: ${f.nutProgression}`);
+  if (f.nutNightPause) linha2.push(`pausa noturna: ${f.nutNightPause}`);
+  if (f.nutMonitoring) linha2.push(`monit.: ${f.nutMonitoring}`);
+  if (f.nutResidualCheck) linha2.push(`resíduo: ${f.nutResidualCheck}`);
+  if (f.nutZeroReason) linha1.push(`motivo do jejum: ${f.nutZeroReason}`);
+
+  if (LINHA_UNICA_TYPES.has(tipo)) {
+    return { linha1: [...linha1, ...linha2], linha2: [], perfil: f.dietProfile || null };
+  }
+  return { linha1, linha2, perfil: f.dietProfile || null };
+}
+
 export interface HydrationLineFields {
   volumeTotal?: string;       // volume por fase (mL)
   posology?: string;          // intervalo (define nº de fases)

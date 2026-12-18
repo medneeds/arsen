@@ -8,7 +8,7 @@
 import { linhasCabecalhoDiagnostico } from "@/lib/diagnosticoCabecalho";
 import { buildNormaZeroDocument, openPrintWindow, prepareLogo } from "@/lib/printNormaZero";
 import { buildSolutoTokenLabeledBare, buildPrepSegments } from "@/lib/solutoToken";
-import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
+import { buildNutritionPrintLines, buildHydrationLine, apresentacaoRepeteNome } from "@/lib/nutritionHydration";
 import { assembleInhalationInstruction } from "@/lib/inhalationInstruction";
 import { buildAtbLineParts } from "@/lib/atbLine";
 import { describeInsulinPlan, type InsulinPlan } from "@/lib/insulinTherapy";
@@ -198,14 +198,15 @@ function buildLine2(it: ExtraPrintItem): string {
   }
 
   if (isNutrition) {
-    // Fonte única (buildNutritionParts) — mesmos campos e rótulos da tela
-    // compacta e do impresso principal. A lógica própria anterior tinha só 9
-    // campos (faltavam nutFraction, nutNightPause, nutComposition,
-    // nutMonitoring, nutResidualCheck, nutWaterVolPerAdmin, nutWaterFreq,
-    // nutConsistency e nutProgression) e rótulos divergentes.
-    const parts = buildNutritionParts(it).map(escape);
-    if (!parts.length) return '';
-    return `<div style="font-size:9.5pt;font-weight:600;color:#0f172a;line-height:1.4;margin-top:3pt">${parts.join(` ${SEP} `)}</div>`;
+    // Fonte única do papel (buildNutritionPrintLines), a mesma do impresso
+    // principal; a tela compacta segue em buildNutritionParts.
+    // No papel (18/12/2026): duas linhas, como no impresso principal.
+    const nl = buildNutritionPrintLines(it, it.name);
+    const l1 = nl.linha1.map(escape).join(` ${SEP} `);
+    const perfil = nl.perfil ? `<span style="font-weight:400;color:#64748b">${l1 ? ` ${SEP} ` : ''}perfil ${escape(nl.perfil)}</span>` : '';
+    const l2 = nl.linha2.map(escape).join(` ${SEP} `);
+    if (!l1 && !perfil && !l2) return '';
+    return `<div style="font-size:9.5pt;color:#0f172a;line-height:1.4;margin-top:3pt">${l1 || perfil ? `<div style="font-weight:700">${l1}${perfil}</div>` : ''}${l2 ? `<div style="font-weight:400">${l2}</div>` : ''}</div>`;
   }
 
   if (isHydration) {
@@ -324,7 +325,7 @@ export async function printExtraPrescription(opts: ExtraPrintOptions) {
               ${regulatoryChip(it)}
               ${it.doubleCheck ? '<span style="display:inline-block;background:#0f172a;color:#fff;font-size:7pt;font-weight:800;padding:0.5pt 3pt;border-radius:2pt;margin-right:4pt;letter-spacing:0.3pt">2x CHECK</span>' : ''}
               ${it.insulinPlan ? escape(`Insulinoterapia — ${describeInsulinPlan(it.insulinPlan).headline}`) : escape(it.name)}
-              ${it.presentation && it.presentation !== '-' ? `<span style="color:#1e293b;font-weight:600;font-size:9pt"> (${escape(it.presentation)})</span>` : ''}
+              ${it.presentation && it.presentation !== '-' && !apresentacaoRepeteNome(it.name, it.presentation) ? `<span style="color:#1e293b;font-weight:600;font-size:9pt"> (${escape(it.presentation)})</span>` : ''}
               ${it.concentration ? `<span style="color:#334155;font-weight:500"> — ${escape(it.concentration)}</span>` : ''}
               <span style="background:#fff7ed;color:#9a3412;font-size:7pt;font-weight:800;padding:0.5pt 4pt;border-radius:2pt;margin-left:4pt;border:0.5pt solid #fdba74;letter-spacing:0.3pt">EXTRA</span>
               ${flagsChip}

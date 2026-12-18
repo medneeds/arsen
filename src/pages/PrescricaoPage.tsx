@@ -372,7 +372,7 @@ import {
 import { computeUnitsFromDose, splitDose } from "@/lib/doseToUnits";
 import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, observacaoAoTrocarVia, padraoAtbInstitucional, diluenteFinalItem, tempoInfusaoItem, ajusteVancomicinaPorDose, qtdEnoxaparinaAoMudarDose } from "@/lib/padroesItemCatalogo";
 import { abrirCalendarioNativo } from "@/lib/abrirCalendarioNativo";
-import { buildNutritionParts, buildHydrationLine } from "@/lib/nutritionHydration";
+import { buildNutritionPrintLines, buildHydrationLine, apresentacaoRepeteNome } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
 import { cursosAtbEmAndamento, dataCivil as dataCivilAtb, diaDeTerapia, duracaoDias as duracaoDiasAtb } from "@/lib/atbCurso";
 import { NUTRITION_STRUCTURED_KEYS } from "@/components/NutritionWizard";
@@ -12376,7 +12376,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                     <span style={{ fontSize: '7pt', fontWeight: 800, marginRight: '4px', color: '#fff', backgroundColor: '#0f172a', padding: '0.5px 3px', borderRadius: '2px', letterSpacing: '0.3px', verticalAlign: 'middle' }}>2x CHECK</span>
                   )}
                   <span style={{ fontWeight: 800 }}>{insulinDesc ? `Insulinoterapia — ${insulinDesc.headline}` : item.name}</span>
-                  {item.presentation && item.presentation !== '-' && (
+                  {item.presentation && item.presentation !== '-' && !apresentacaoRepeteNome(item.name, item.presentation) && (
                     <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '9pt' }}> ({abbrevPresentation(item.presentation)})</span>
                   )}
                 </div>
@@ -12553,19 +12553,31 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
 
                 {/* Nutrição: campos específicos */}
                 {item.category === 'nutrition' && !item.nutManual && (() => {
-                  // Fonte única (buildNutritionParts) — mesmos campos e rótulos
-                  // da tela compacta e do impresso extra. Recupera dois campos
-                  // que este impresso NÃO mostrava: nutConsistency (textura
-                  // IDDSI — segurança de disfagia; era configurada e visível na
-                  // tela mas nunca saía no papel) e nutProgression.
-                  const parts = buildNutritionParts(item);
-                  if (parts.length === 0 && !item.instructions) return null;
+                  // Fonte única do papel (buildNutritionPrintLines), a mesma do
+                  // impresso extra; a tela compacta segue em buildNutritionParts.
+                  // No papel (18/12/2026): duas linhas — o quê/por onde em
+                  // negrito, quanto/como em peso normal (buildNutritionPrintLines).
+                  const nl = buildNutritionPrintLines(item, item.name);
+                  if (nl.linha1.length === 0 && nl.linha2.length === 0 && !nl.perfil && !item.instructions) return null;
+                  const instr = item.instructions ? (
+                    <span style={{ marginLeft: '6px', fontStyle: 'italic', color: '#475569', fontWeight: 500 }}> — {item.instructions}</span>
+                  ) : null;
                   return (
-                    <div style={{ fontSize: '9pt', color: '#1e293b', lineHeight: 1.3, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #16a34a', fontWeight: 500 }}>
-                      {parts.join(' · ')}
-                      {item.instructions && (
-                        <span style={{ marginLeft: '6px', fontStyle: 'italic', color: '#475569' }}> — {item.instructions}</span>
+                    <div style={{ fontSize: '9pt', color: '#0f172a', lineHeight: 1.35, marginTop: '2px', paddingLeft: '8px', borderLeft: '2px solid #16a34a' }}>
+                      {(nl.linha1.length > 0 || nl.perfil) && (
+                        <div style={{ fontWeight: 700 }}>
+                          {nl.linha1.join(' · ')}
+                          {nl.perfil && <span style={{ fontWeight: 400, color: '#64748b' }}>{nl.linha1.length ? ' · ' : ''}perfil {nl.perfil}</span>}
+                          {nl.linha2.length === 0 && instr}
+                        </div>
                       )}
+                      {nl.linha2.length > 0 && (
+                        <div style={{ fontWeight: 400 }}>
+                          {nl.linha2.join(' · ')}
+                          {instr}
+                        </div>
+                      )}
+                      {nl.linha1.length === 0 && !nl.perfil && nl.linha2.length === 0 && instr}
                     </div>
                   );
                 })()}
