@@ -21,6 +21,8 @@ interface AuthContextType {
   signIn: (username: string, password: string) => Promise<{ error: any }>;
   signUp: (username: string, password: string, fullName: string, role?: "admin" | "medico" | "porta" | "visitante" | "farmacia") => Promise<{ error: any }>;
   signOut: () => Promise<void>;
+  /** Encerra so a sessao deste navegador (logout por inatividade). */
+  signOutLocal: () => Promise<void>;
   refreshUserStatus: () => Promise<void>;
 }
 
@@ -284,8 +286,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error };
   }, [navigate]);
 
-  const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+  // Escopo "local" encerra so a sessao deste navegador; sem escopo, o padrao
+  // do Supabase e global (todos os aparelhos do mesmo usuario).
+  const encerrarSessao = useCallback(async (scope?: "local") => {
+    await supabase.auth.signOut(scope ? { scope } : undefined);
     setUser(null);
     setSession(null);
     setRole(null);
@@ -321,6 +325,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     navigate("/auth");
   }, [navigate]);
+  const signOut = useCallback(() => encerrarSessao(), [encerrarSessao]);
+  const signOutLocal = useCallback(() => encerrarSessao("local"), [encerrarSessao]);
 
   /**
    * O objeto de valor precisa ser memoizado: criado inline, ele era NOVO a cada
@@ -329,8 +335,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * milhares de linhas, isso e a causa de transicao lenta em todo o app.
    */
   const valor = useMemo(
-    () => ({ user, session, role, status, allowedDepartments, loading, signIn, signUp, signOut, refreshUserStatus }),
-    [user, session, role, status, allowedDepartments, loading, signIn, signUp, signOut, refreshUserStatus],
+    () => ({ user, session, role, status, allowedDepartments, loading, signIn, signUp, signOut, signOutLocal, refreshUserStatus }),
+    [user, session, role, status, allowedDepartments, loading, signIn, signUp, signOut, signOutLocal, refreshUserStatus],
   );
 
   return (

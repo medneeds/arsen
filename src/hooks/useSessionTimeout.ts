@@ -1,7 +1,8 @@
 import { useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { safeSetItem } from "@/lib/safeStorage";
+import { safeGetItem, safeSetItem } from "@/lib/safeStorage";
+import { restanteParaEncerrar, ultimaAtividade } from "@/lib/inatividade";
 
 // Tempo de inatividade em minutos (LGPD/CFM recomenda 15-30 minutos)
 const INACTIVITY_TIMEOUT_MINUTES = 30;
@@ -24,7 +25,7 @@ const ACTIVITY_EVENTS = [
 ];
 
 export function useSessionTimeout() {
-  const { signOut, user } = useAuth();
+  const { signOutLocal, user } = useAuth();
   const { toast } = useToast();
   
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -44,6 +45,16 @@ export function useSessionTimeout() {
   }, []);
 
   const handleLogout = useCallback(async () => {
+    // Outra aba pode ter tido atividade (ex.: medico digitando a evolucao em
+    // outra aba). A sessao e compartilhada: so encerra se NENHUMA aba usou o
+    // sistema dentro da janela; senao, reagenda pelo tempo que falta.
+    const ultima = ultimaAtividade(lastActivityRef.current, safeGetItem('lastActivity', ''));
+    const restante = restanteParaEncerrar(ultima, Date.now(), INACTIVITY_TIMEOUT_MS);
+    if (restante > 0) {
+      lastActivityRef.current = ultima;
+      timeoutRef.current = setTimeout(() => { void handleLogoutRef.current(); }, restante);
+      return;
+    }
     console.log('[SessionTimeout] Sessão expirada por inatividade');
     
     toast({
@@ -53,8 +64,12 @@ export function useSessionTimeout() {
       duration: 10000,
     });
     
-    await signOut();
-  }, [signOut, toast]);
+    // Escopo local: encerra so a sessao deste navegador. O escopo global
+    // derrubava o mesmo medico em todos os outros computadores e celular.
+    await signOutLocal();
+  }, [signOutLocal, toast]);
+  const handleLogoutRef = useRef(handleLogout);
+  handleLogoutRef.current = handleLogout;
 
   const showWarning = useCallback(() => {
     if (warningShownRef.current) return;
@@ -98,6 +113,9 @@ export function useSessionTimeout() {
     // Isso evita múltiplos resets em sequência
     if (timeSinceLastActivity > 1000) {
       resetTimers();
+      // Avisa as outras abas de QUALQUER atividade (antes so o clique: quem so
+      // digitava a evolucao era dado como inativo nas outras abas).
+      safeSetItem('lastActivity', now.toString());
     }
   }, [resetTimers]);
 
@@ -123,12 +141,6 @@ export function useSessionTimeout() {
     };
     window.addEventListener('storage', handleStorageChange);
 
-    // Atualizar localStorage quando houver atividade
-    const updateStorage = () => {
-      safeSetItem('lastActivity', Date.now().toString());
-    };
-    document.addEventListener('click', updateStorage, { passive: true });
-
     console.log(`[SessionTimeout] Timeout de sessão ativado (${INACTIVITY_TIMEOUT_MINUTES} min)`);
 
     return () => {
@@ -137,7 +149,6 @@ export function useSessionTimeout() {
         document.removeEventListener(event, handleActivity);
       });
       window.removeEventListener('storage', handleStorageChange);
-      document.removeEventListener('click', updateStorage);
     };
   }, [user, resetTimers, handleActivity, clearTimers]);
 
