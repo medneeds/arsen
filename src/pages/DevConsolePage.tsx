@@ -1,3 +1,4 @@
+import { SUPABASE_URL } from "@/integrations/supabase/url";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -361,7 +362,7 @@ function AiTab() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/dev-console-ai`;
+      const url = `${SUPABASE_URL}/functions/v1/dev-console-ai`;
       const resp = await fetch(url, {
         method: "POST",
         headers: {

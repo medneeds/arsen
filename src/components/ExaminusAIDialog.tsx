@@ -1,3 +1,4 @@
+import { SUPABASE_URL } from "@/integrations/supabase/url";
 import { useState, useCallback } from "react";
 import {
   Dialog,
@@ -50,7 +51,7 @@ export function ExaminusAIDialog({
     setShowOnlyCritical(false);
 
     try {
-      const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/examinus-chat`;
+      const CHAT_URL = `${SUPABASE_URL}/functions/v1/examinus-chat`;
       
       const response = await fetch(CHAT_URL, {
         method: "POST",
@@ -154,7 +155,7 @@ export function ExaminusAIDialog({
     setIsFilteringCritical(true);
 
     try {
-      const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/examinus-chat`;
+      const CHAT_URL = `${SUPABASE_URL}/functions/v1/examinus-chat`;
       
       const response = await fetch(CHAT_URL, {
         method: "POST",

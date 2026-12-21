@@ -1,3 +1,4 @@
+import { SUPABASE_URL } from "@/integrations/supabase/url";
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -136,7 +137,7 @@ export default function IAPage() {
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/examinus-chat`,
+        `${SUPABASE_URL}/functions/v1/examinus-chat`,
         {
           method: "POST",
           headers: {

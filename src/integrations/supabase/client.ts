@@ -7,7 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { TempoEsgotadoError } from '@/lib/tempoLimite';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+import { SUPABASE_STORAGE_KEY, SUPABASE_URL } from './url';
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 /**
@@ -75,6 +75,8 @@ function fetchComTempoLimite(entrada: RequestInfo | URL, init?: RequestInit): Pr
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: localStorage,
+    // Mesma chave de antes da troca para /sb: ninguem e deslogado pela mudanca.
+    storageKey: SUPABASE_STORAGE_KEY,
     persistSession: true,
     autoRefreshToken: true,
   },

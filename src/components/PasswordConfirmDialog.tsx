@@ -1,3 +1,4 @@
+import { SUPABASE_URL } from "@/integrations/supabase/url";
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -91,7 +92,7 @@ export function PasswordConfirmDialog({
         setLoading(false);
         return;
       }
-      const url = import.meta.env.VITE_SUPABASE_URL as string;
+      const url = SUPABASE_URL;
       const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
       const verifier = createClient(url, key, {
         auth: { persistSession: false, autoRefreshToken: false, storageKey: "arsen-pwd-verify" },

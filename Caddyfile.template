@@ -1,0 +1,63 @@
+# Caddyfile do railpack (padrao da v0.15.4) + repasse /sb/* para o Supabase.
+#
+# 21/12/2026: a rede do hospital passou a bloquear supabase.arsen.com.br e
+# liberar hmdm.arsen.com.br. O navegador agora fala com o Supabase pelo proprio
+# endereco do app (/sb/...), e este Caddy repassa para VITE_SUPABASE_URL, a
+# variavel do container (staging: banco de teste; main: producao).
+# Ver src/integrations/supabase/endereco.ts.
+
+# global options
+{
+	admin off
+	persist_config off
+	auto_https off
+
+	log {
+		format json
+	}
+
+	servers {
+		trusted_proxies static private_ranges 100.0.0.0/8
+	}
+}
+
+:{$PORT:80} {
+	log {
+		format json
+	}
+
+	handle /health {
+		respond 200
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	# Repasse ao Supabase (REST, auth, realtime/websocket, storage, functions).
+	# handle_path remove o /sb antes de repassar. Host do upstream, senao o
+	# proxy do servidor devolveria a requisicao para este mesmo app.
+	handle_path /sb/* {
+		reverse_proxy {$VITE_SUPABASE_URL} {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	# Site estatico (SPA) — dentro de handle para o try_files nao reescrever /sb.
+	handle {
+		root * {{.DIST_DIR}}
+
+		file_server {
+			hide .git
+			hide .env*
+		}
+
+		encode {
+			gzip
+			zstd
+		}
+
+		try_files {path} {path}.html {path}/index.html /index.html
+	}
+}
