@@ -59,7 +59,7 @@ export interface DadosEvolucao {
   exames: string;
   culturas: CulturaEvolucao[];
   antimicrobianos: AntimicrobianoEvolucao[];
-  /** Texto (subjetivo) da ultima evolucao que NAO e admissao. */
+  /** Texto (subjetivo) da ultima evolucao de ROTINA (complementar so se nao houver rotina). */
   quadroEvolucao: string;
   /** Texto (subjetivo) da evolucao de admissao, se houver. */
   quadroAdmissao: string;
@@ -93,10 +93,29 @@ const cidCodigo = (v: unknown) => {
   return m ? m[1].toUpperCase() : s.split(/\s[-–—]\s/)[0].trim();
 };
 
+const tipoDe = (s: Soap) => (typeof s.__evolution_type === "string" ? s.__evolution_type : typeof s.type === "string" ? s.type : "");
 const ehAdmissao = (s: Soap) => s.__evolution_type === "admission" || s.type === "admission";
+/** Vespertina, noturna e intercorrencia: registros curtos, complementares a rotina. */
+const ehComplementar = (s: Soap) => ["intercurrence", "vespertina", "noturna"].includes(tipoDe(s));
+const ehSuspensa = (s: Soap) => !!s.__suspended_at;
+
+/**
+ * Ordem de leitura (23/12/2026): a EVOLUCAO DE ROTINA e a fonte. Antes cada
+ * campo vinha da evolucao mais recente de qualquer tipo: a vespertina/noturna/
+ * intercorrencia (texto curto) passava na frente da rotina no campo Evolucao, e
+ * os exames caiam no "objective" da ADMISSAO, que guarda antropometria e
+ * sinais vitais (os exames da admissao ficam em internacoes.exames_relevantes).
+ * Agora: suspensas fora; rotina e admissao primeiro (da mais recente para a mais
+ * antiga); complementares so como ultimo recurso.
+ */
+export function ordenarFontes(soaps: Soap[]): Soap[] {
+  const validas = soaps.filter((s) => s && typeof s === "object" && !ehSuspensa(s));
+  return [...validas.filter((s) => !ehComplementar(s)), ...validas.filter(ehComplementar)];
+}
 
 /** `soaps`: evolucoes da internacao, da MAIS RECENTE para a mais antiga. */
-export function extrairDaEvolucao(soaps: Soap[]): DadosEvolucao {
+export function extrairDaEvolucao(todas: Soap[]): DadosEvolucao {
+  const soaps = ordenarFontes(todas);
   const comorbidades = primeiro(soaps, (s) => {
     const a = s.antecedentes;
     const arr = Array.isArray(a) ? a.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : parseDiagnosesText(htmlParaTexto(a));
@@ -121,7 +140,9 @@ export function extrairDaEvolucao(soaps: Soap[]): DadosEvolucao {
   // Dispositivos: a evolucao mais recente que tem a lista (mesmo vazia = nenhum em uso).
   const dispositivos = primeiro(soaps, (s) => (Array.isArray(s.devices) ? (s.devices as DispositivoEvolucao[]).filter((d) => d && typeof d.label === "string") : null));
 
-  const exames = primeiro(soaps, (s) => texto(htmlParaTexto(s.objective))) ?? "";
+  // Exames: campo "Exames complementares" (objective) da evolucao — nunca o
+  // objective da admissao (antropometria + SSVV admissionais).
+  const exames = primeiro(soaps, (s) => (ehAdmissao(s) ? null : texto(htmlParaTexto(s.objective)))) ?? "";
 
   const culturas = primeiro(soaps, (s) => {
     const rows: CulturaEvolucao[] = [];
