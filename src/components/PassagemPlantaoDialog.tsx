@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { extrairDaEvolucao, type Soap } from "@/lib/evolucaoFontes";
 import type { Patient } from "@/types/patient";
 import { Button } from "@/components/ui/button";
 import { X, Printer, ClipboardList } from "lucide-react";
@@ -83,12 +85,64 @@ function Cell({ items, highlighted }: { items?: string[]; highlighted?: number[]
   );
 }
 
+/**
+ * Antecedentes por internacao, lidos das EVOLUCOES (rotina primeiro, suspensas
+ * fora — mesma fonte unica do card do paciente e do Laudo AIH). Antes a coluna
+ * lia patient.medicalHistory = internacoes.historia_clinica, que guarda a HDA da
+ * admissao. Busca so as chaves necessarias do soap, uma consulta para o setor.
+ */
+function useAntecedentesDasEvolucoes(ids: string[], enabled: boolean): Record<string, string[]> {
+  const [mapa, setMapa] = useState<Record<string, string[]>>({});
+  const chave = ids.join(",");
+  useEffect(() => {
+    if (!enabled || ids.length === 0) { setMapa({}); return; }
+    let vivo = true;
+    (async () => {
+      // Select como string comum: o literal com caminhos JSON estoura a
+      // inferencia de tipos do supabase-js (TS2589).
+      const colunas: string = "internacao_id, status, data_hora, antecedentes:soap->antecedentes, tipo:soap->__evolution_type, tipo_legado:soap->type, suspensa_em:soap->__suspended_at";
+      const { data, error } = await supabase
+        .from("evolucoes")
+        .select(colunas)
+        .in("internacao_id", ids)
+        .neq("status", "suspensa")
+        .order("data_hora", { ascending: false })
+        .limit(5000);
+      if (!vivo) return;
+      if (error || !data) { setMapa({}); return; }
+      const porInternacao: Record<string, Soap[]> = {};
+      for (const r of data as unknown as Record<string, unknown>[]) {
+        const id = r.internacao_id as string;
+        (porInternacao[id] ??= []).push({
+          antecedentes: r.antecedentes,
+          __evolution_type: r.tipo,
+          type: r.tipo_legado,
+          __suspended_at: r.suspensa_em,
+        });
+      }
+      const out: Record<string, string[]> = {};
+      for (const [id, soaps] of Object.entries(porInternacao)) {
+        const c = extrairDaEvolucao(soaps).comorbidades;
+        if (c.length) out[id] = c;
+      }
+      setMapa(out);
+    })();
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave, enabled]);
+  return mapa;
+}
+
 export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: Props) {
   const printRef = useRef<HTMLDivElement>(null);
+  // Pacientes ativos do setor (com nome e leito ocupado).
+  const eligible = useMemo(
+    () => patients.filter((p) => !p.isVacant && p.name?.trim() && p.bedNumber),
+    [patients],
+  );
+  const antecedentesEvo = useAntecedentesDasEvolucoes(eligible.map((p) => p.id), open);
   if (!open) return null;
 
-  // Pacientes ativos do setor (com nome e leito ocupado).
-  const eligible = patients.filter((p) => !p.isVacant && p.name?.trim() && p.bedNumber);
   // Com varios setores na folha, o setor vai na celula de identificacao.
   const mostrarSetor = new Set(eligible.map((p) => p.sectorName || p.sector)).size > 1;
   const dateStr = new Date().toLocaleString("pt-BR", {
@@ -187,7 +241,11 @@ export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: 
                         )}
                       </td>
                       <td><Cell items={p.diagnoses} highlighted={p.highlightedDiagnoses} /></td>
-                      <td><Cell items={p.medicalHistory} highlighted={p.highlightedMedicalHistory} /></td>
+                      {/* Antecedentes da evolucao; sem registro em evolucao, reserva no
+                          campo antigo (destaques so valem para a lista antiga). */}
+                      <td>{antecedentesEvo[p.id]
+                        ? <Cell items={antecedentesEvo[p.id]} />
+                        : <Cell items={p.medicalHistory} highlighted={p.highlightedMedicalHistory} />}</td>
                       <td><Cell items={p.therapeuticPlan} highlighted={p.highlightedConducts} /></td>
                       <td><Cell items={p.pendencies?.map(stripPendencyMarker)} highlighted={p.highlightedPendencies} /></td>
                     </tr>
