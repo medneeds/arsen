@@ -48,6 +48,34 @@ check("so oral: inalterado", J(r) === J(misto));
 r = alinharAguaAModalidade(base({ aguaLivreOral: true }), { oral: false, enteral: false, viaEnteral: "" });
 check("sem oral nem enteral: desmarca agua livre oral", !r.aguaLivreOral && !r.ofertaAtiva, J(r));
 
+// 8. Oral exclusiva com agua programada pela sonda (vinda da enteral ou de plano
+//    reaberto): sai da sonda, desliga a programada, volta a agua livre (23/12/2026)
+const pelaSonda = base({ ofertaAtiva: true, aguaLivreOral: false, oferta: { route: "sne", volumePerOffering: "250", fraction: "6/6h" } });
+r = alinharAguaAModalidade(pelaSonda, { oral: true, enteral: false, viaEnteral: "sne" });
+check("oral exclusiva: SNE desmarcada (programada desligada)", !r.ofertaAtiva, J(r));
+check("oral exclusiva: agua livre volta marcada", r.aguaLivreOral, J(r));
+check("oral exclusiva: via vira VO livre demanda", r.oferta.route === "vo_livre", J(r.oferta));
+check("oral exclusiva: volume e frequencia preservados", r.oferta.volumePerOffering === "250" && r.oferta.fraction === "6/6h", J(r.oferta));
+
+// 9. Ida e volta: enteral -> oral nao deixa sobra de sonda
+const ida = alinharAguaAModalidade(base({ aguaLivreOral: true }), { oral: false, enteral: true, viaEnteral: "gtt" });
+const volta = alinharAguaAModalidade(ida, { oral: true, enteral: false, viaEnteral: "gtt" });
+check("enteral -> oral: sem agua pela GTT", !volta.ofertaAtiva && volta.oferta.route === "vo_livre" && volta.aguaLivreOral, J(volta));
+
+// 10. Oral exclusiva com agua programada ORAL escolhida pelo medico: preservada
+const oralProg = base({ ofertaAtiva: true, aguaLivreOral: false, oferta: { route: "vo_ofertada", volumePerOffering: "150", fraction: "4/4h" } });
+r = alinharAguaAModalidade(oralProg, { oral: true, enteral: false, viaEnteral: "" });
+check("oral exclusiva com programada VO: inalterado", J(r) === J(oralProg), J(r));
+
+// 11. Oral exclusiva com hipodermoclise (nao e sonda): preservada
+const hipo = base({ ofertaAtiva: true, oferta: { route: "hipodermo", volumePerOffering: "500", fraction: "12/12h" } });
+r = alinharAguaAModalidade(hipo, { oral: true, enteral: false, viaEnteral: "" });
+check("oral exclusiva com hipodermoclise: inalterado", J(r) === J(hipo), J(r));
+
+// 12. Oral + enteral com agua pela sonda: escolha preservada (transicao)
+r = alinharAguaAModalidade(pelaSonda, { oral: true, enteral: true, viaEnteral: "sne" });
+check("oral + enteral com agua pela SNE: inalterado", J(r) === J(pelaSonda), J(r));
+
 console.log(`\n${total - falhas}/${total} verificações passaram`);
 if (falhas > 0) { console.error(`${falhas} FALHA(S)`); process.exit(1); }
 console.log("Todos os casos passaram.\n");
