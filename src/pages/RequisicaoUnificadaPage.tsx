@@ -3317,8 +3317,13 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
 
       O HTML ja foi montado ANTES da gravacao de proposito: se buildApacHtml
       falhasse depois de gravar, existiria solicitacao sem laudo possivel.
+
+      23/12/2026 (pedido do Artur): validar abre o Laudo APAC direto, como o
+      laboratorio abre a guia. Se o navegador bloquear a janela, cai no
+      dialogo de opcoes acima, que imprime com um clique (APAC e/ou guia).
     */
-    setApacPrintHtml(html);
+    const janela = openPrintWindow(html, "Preparando Laudo APAC…");
+    if (!janela) setApacPrintHtml(html);
   };
 
 

@@ -32,6 +32,7 @@ import { SECTOR_DISPLAY } from "@/contexts/DepartmentContext";
 import { toast } from "sonner";
 import {
   PrintableHemocomponentRequest,
+  printHemocomponentRequest,
   type HemocomponentRequestData,
   type SectorKey,
   type ComponentKey,
@@ -345,17 +346,23 @@ export function HemocomponentRequestDialog({
     if (id) toast.success("Solicitação registrada — visível no Cockpit");
   };
 
-  // Segue o mesmo fluxo de Laboratório/Imagem/Procedimento: o botão principal
-  // REGISTRA a solicitação — não imprime. A impressão acontece depois, a
-  // partir da aba "Solicitados" (ícone de impressora → modal Guia x
-  // impresso interno), igual a todas as outras categorias.
+  // Igual ao laboratorio (23/12/2026, pedido do Artur): o botao principal
+  // REGISTRA e, so se gravou, abre o impresso de hemocomponentes. A
+  // reimpressao continua pela aba "Solicitados". Sem registro, nao imprime.
   const handleGenerateRequest = async () => {
     const id = await persistRequest();
     if (id) {
       toast.success("Solicitação registrada", {
-        description: "Disponível em Terapêutico → Solicitados para impressão.",
+        description: "Reimpressão disponível em Terapêutico → Solicitados.",
       });
+      const impresso = previewData;
       onOpenChange(false);
+      try {
+        await printHemocomponentRequest(impresso);
+      } catch (err) {
+        console.error("[HemocomponentRequestDialog] impressao apos registrar falhou:", err);
+        toast.error("Solicitação registrada, mas o impresso não abriu. Imprima pela lista.");
+      }
     }
   };
 

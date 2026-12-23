@@ -360,6 +360,9 @@ export function SatRequestDialog({
       if (error) throw error;
 
       toast.success("Solicitação de SAT registrada");
+      // Igual ao laboratorio (23/12/2026): gravou, abre o impresso. Os dados
+      // vem do formulario, que o handlePrint le antes de o dialogo fechar.
+      handlePrint();
       onOpenChange(false);
     } catch (e: any) {
       console.error("[SatRequestDialog] insert error", e);
@@ -376,6 +379,9 @@ export function SatRequestDialog({
       hospitalName: currentHospital?.name || "",
       wound, vac, woundLocation, traumaDate, traumaTime, woundDescription,
       allergyHistory, product, dose, route, doctorName, doctorCrm, observations,
+    }).catch((err) => {
+      console.error("[SatRequestDialog] impressao falhou:", err);
+      toast.error("Não foi possível abrir o impresso de SAT. Imprima pela lista.");
     });
   };
 
