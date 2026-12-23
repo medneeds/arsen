@@ -214,6 +214,8 @@ const fmtDuracao = (ms: number) => {
 
 function textoSemHorario(item: ItemAprazavel): string {
   const f = item.frequencia;
+  // Dieta/agua (23/12/2026): o texto ja vem pronto (vazao, tomadas).
+  if (item.categoria === "nutrition" && item.nota) return item.nota;
   if (item.tipo === "continuo") return "contínuo · sem aprazamento";
   if (item.tipo === "manual") {
     // Hidratacao em "N etapas" (sem intervalo fixo): e manual de proposito.
@@ -235,7 +237,7 @@ function textoSemHorario(item: ItemAprazavel): string {
  * (dieta, item suspenso, item com grade).
  */
 export function textoSemHorarioDoItem(raw: unknown, agora: Date = new Date()): string | null {
-  const [i] = itensAprazaveis([raw], agora);
+  const [i] = itensAprazaveis([raw], agora, { incluirNutricao: true });
   if (!i || i.tipo === "grade") return null;
   return textoSemHorario(i);
 }
@@ -304,7 +306,7 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     porId.set(typeof it.id === "string" && it.id ? it.id : `idx-${idx}`, it);
   });
   // Catalogo legado ignorado: recomendacao vazia sempre.
-  const aprazaveis = itensAprazaveis(brutos, agora)
+  const aprazaveis = itensAprazaveis(brutos, agora, { incluirNutricao: true })
     .filter((i) => porId.get(i.itemId)?.validated !== false)
     .map((i) => ({ ...i, recomendacao: [] as number[] }));
 

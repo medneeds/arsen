@@ -3,7 +3,8 @@
  *
  * Fonte dos itens: a MESMA regra do card de prescricao ativa (useActivePrescription):
  * ultima prescricao nao-rascunho da internacao, itens com status != 'suspended'.
- * Dieta ('nutrition') nao se apraza aqui (entra na etapa 5). Cuidados medicos
+ * Dieta ('nutrition') nao se apraza na enfermagem (entra na etapa 5); no
+ * aprazamento do medico entra agua e enteral em grade (incluirNutricao). Cuidados medicos
  * ('care', etapa 4e) entram pela regra de classificarCuidado: com frequencia ->
  * grade checavel; insulina de correcao -> S/N com MAV; medida registrada nos
  * controles (SSVV, HGT, diurese, BH) e cuidado sem horario -> orientacao.
@@ -51,6 +52,10 @@ interface RawItem {
   schedule?: unknown; route?: unknown; dose?: unknown; volumeTotal?: unknown; diluentVolume?: unknown;
   doseValue?: unknown; atbStartDate?: unknown; highAlert?: unknown; doubleCheck?: unknown;
   securityCategory?: unknown;
+  // nutricao (assistente de dieta / editor)
+  nutritionType?: unknown; nutAccess?: unknown; nutWaterVolPerAdmin?: unknown; nutWaterFreq?: unknown;
+  nutVolDay?: unknown; nutSteps?: unknown; nutFraction?: unknown; nutScheduleMode?: unknown;
+  dietInterval?: unknown; infusionRate?: unknown; nutMode?: unknown;
 }
 
 const NAO_APRAZA = new Set(["nutrition"]);
@@ -143,8 +148,67 @@ export function divergenciaFrequencia(nome: string, frequencia: Frequencia): str
   return `o texto do item cita ${[...citadas.values()].join(" e ")}, mas a posologia é ${frequencia.tipo === "intervalo" ? `${frequencia.horas}/${frequencia.horas}h` : `${prescrito}x/dia`}: aprazado pela posologia, confirme com o médico`;
 }
 
-/** Itens da prescricao ativa que entram no aprazamento, na ordem da prescricao. */
-export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
+const mil = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+
+export interface NutricaoAprazavel { posologia: string; tipo: TipoAprazamento; volumeMl: number | null; nota: string | null }
+
+/**
+ * Dieta e agua no aprazamento DO MEDICO (23/12/2026, pedido do Artur: volume
+ * embaixo de cada horario). null = item de nutricao que segue fora da grade.
+ *  - agua com frequencia fixa (via sonda ou VO ofertada): grade, volume por oferta;
+ *    "livre demanda" e flush "antes/apos dieta" ficam fora.
+ *  - dieta enteral em tomadas (etapas): N tomadas/dia, volume = vol/dia / N;
+ *    N que nao divide 24h vira aprazamento manual.
+ *  - dieta enteral continua ou ciclica: sem horario, com a vazao no texto.
+ *  - dieta oral, NPT, suplemento, zero: fora (como antes).
+ */
+export function nutricaoNoAprazamento(raw: unknown): NutricaoAprazavel | null {
+  const it = (raw ?? {}) as RawItem;
+  const tipo = str(it.nutritionType);
+  if (tipo === "water") {
+    const posologia = str(it.nutWaterFreq) || str(it.posology);
+    if (/livre/i.test(posologia)) return null;
+    const f = parseFrequencia(posologia);
+    if (!((f.tipo === "intervalo" || f.tipo === "vezes_dia") && !f.sn)) return null;
+    return { posologia, tipo: "grade", volumeMl: parseVolume(it.nutWaterVolPerAdmin) ?? parseVolume(it.dose), nota: null };
+  }
+  if (tipo !== "diet_enteral") return null;
+  const volDia = parseVolume(it.nutVolDay);
+  const modo = `${str(it.nutMode)} ${str(it.posology)} ${str(it.dietInterval)}`;
+  const continua = /cont[ií]nu/i.test(modo) || (str(it.nutScheduleMode) === "interval" && /cont/i.test(str(it.dietInterval)));
+  const ciclica = /c[ií]clic/i.test(modo);
+  if (continua || ciclica) {
+    const vazao = parseVolume(it.infusionRate);
+    const partes = [vazao ? `${mil(vazao)} mL/h` : null, volDia ? `${mil(volDia)} mL/24h` : null].filter(Boolean);
+    const rotulo = ciclica && !continua ? "Cíclica" : "Contínua";
+    const detalhe = partes.length === 2 ? `${partes[0]} (${partes[1]})` : partes[0] ?? "";
+    return { posologia: "Contínuo", tipo: "continuo", volumeMl: null, nota: `${rotulo}${detalhe ? ` — ${detalhe}` : ""}, sem horário fixo` };
+  }
+  const n = Number.parseInt(str(it.nutSteps) || str(it.nutFraction) || (/(\d+)\s*tomadas/i.exec(str(it.dose))?.[1] ?? ""), 10);
+  if (!Number.isFinite(n) || n < 1 || n > 12) return null;
+  const volume = volDia ? Math.round(volDia / n) : null;
+  if (24 % n === 0 && n <= 9) return { posologia: `${n}x/dia`, tipo: "grade", volumeMl: volume, nota: null };
+  return { posologia: `${n}x/dia`, tipo: "manual", volumeMl: volume, nota: `${n} tomadas/dia${volume ? ` de ${mil(volume)} mL` : ""} · defina os horários` };
+}
+
+/** Volume que sai embaixo de cada horario no impresso (hidratacao e dieta/agua em grade). */
+export function volumePorHorario(raw: unknown): number | null {
+  const it = (raw ?? {}) as RawItem;
+  const categoria = str(it.category);
+  if (categoria === "hydration") return parseVolume(it.volumeTotal) ?? parseVolume(it.doseValue);
+  if (categoria === "nutrition") {
+    const n = nutricaoNoAprazamento(raw);
+    return n && n.tipo !== "continuo" ? n.volumeMl : null;
+  }
+  return null;
+}
+
+/**
+ * Itens da prescricao ativa que entram no aprazamento, na ordem da prescricao.
+ * incluirNutricao: so o aprazamento do MEDICO (validacao e impresso) liga;
+ * o aprazamento e a checagem da enfermagem e o balanco seguem sem dieta.
+ */
+export function itensAprazaveis(itens: unknown, agora: Date, opts: { incluirNutricao?: boolean } = {}): ItemAprazavel[] {
   if (!Array.isArray(itens)) return [];
   const hoje = dataLocal(agora);
   const out: ItemAprazavel[] = [];
@@ -152,11 +216,13 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
     const it = (raw ?? {}) as RawItem;
     const nome = str(it.name);
     const categoria = str(it.category) || "medication";
-    if (!nome || NAO_APRAZA.has(categoria) || str(it.status) === "suspended") return;
-    const posologia = str(it.posology);
+    if (!nome || str(it.status) === "suspended") return;
+    const nutricao = NAO_APRAZA.has(categoria) ? (opts.incluirNutricao ? nutricaoNoAprazamento(it) : null) : undefined;
+    if (nutricao === null) return;
+    const posologia = nutricao ? nutricao.posologia : str(it.posology);
     const frequencia = parseFrequencia(posologia);
     const cuidado = categoria === "care" ? classificarCuidado(nome, frequencia) : null;
-    const tipo: TipoAprazamento = cuidado ? cuidado.tipo
+    const tipo: TipoAprazamento = nutricao ? nutricao.tipo : cuidado ? cuidado.tipo
       : frequencia.tipo === "continuo" ? "continuo"
         // "8/8h S/N": se necessario, com intervalo minimo — sem horario fixo
         // (Direcao Clinica, 11/12/2026). Antes virava grade e ganhava horarios.
@@ -166,7 +232,10 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
     const route = str(it.route);
     let volumeMl: number | null = null;
     let bhCategoria: string | null = null;
-    if (cuidado) {
+    if (nutricao) {
+      // dieta/agua: volume so para o impresso do medico; nao lanca no balanco
+      volumeMl = nutricao.volumeMl;
+    } else if (cuidado) {
       // cuidado nao lanca volume no balanco
     } else if (categoria === "hydration") {
       volumeMl = parseVolume(it.volumeTotal) ?? parseVolume(it.doseValue);
@@ -177,7 +246,8 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
     }
     if (volumeMl == null) bhCategoria = null;
     const dose = str(it.dose);
-    const resumo = [vazio(dose) ? "" : dose, vazio(route) ? "" : route, vazio(posologia) ? "" : posologia]
+    const resumoPosologia = nutricao ? str(it.posology) || posologia : posologia;
+    const resumo = [vazio(dose) ? "" : dose, vazio(route) ? "" : route, vazio(resumoPosologia) ? "" : resumoPosologia]
       .filter(Boolean).join(" · ");
     out.push({
       itemId: str(it.id) || `idx-${idx}`,
@@ -194,7 +264,7 @@ export function itensAprazaveis(itens: unknown, agora: Date): ItemAprazavel[] {
       bhCategoria,
       mav: it.highAlert === true || it.highAlert === "true" || it.doubleCheck === true || it.doubleCheck === "true"
         || /^MAV/.test(str(it.securityCategory)) || !!cuidado?.mav,
-      nota: cuidado?.nota ?? null,
+      nota: nutricao ? nutricao.nota : cuidado?.nota ?? null,
       alerta: divergenciaFrequencia(nome, frequencia),
     });
   });

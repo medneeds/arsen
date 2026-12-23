@@ -76,6 +76,7 @@ import { agruparPorCategoria, rotuloTipoExtra, fluxosAposAdicionar } from "@/lib
 import { PostValidationPrintDialog } from "@/components/PostValidationPrintDialog";
 import { AprazamentoMedicoDialog } from "@/components/AprazamentoMedicoDialog";
 import { FEATURE_APRAZAMENTO_MEDICO } from "@/config/featureFlags";
+import { volumePorHorario } from "@/lib/aprazamentoItens";
 import {
   alternarFrequencia, aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, definirHorasAvulsas, historicoDosItens,
   janelaDaValidacao, planejarAprazamentoMedico, restaurarSugestao, rodapeAprazamento, textoSemHorarioDoItem, trocarOpcao,
@@ -12220,16 +12221,22 @@ const PrescricaoPage = () => {
  * caixa nem contorno: a enfermagem checa com caneta em cima da hora
  * (Direcao Clinica, 17/12/2026). 10,5pt cabe 6 horarios (4/4h) na coluna.
  */
-function CaixasAprazamento({ apz }: { apz: AprazamentoMedico }) {
+function CaixasAprazamento({ apz, volume }: { apz: AprazamentoMedico; volume?: number | null }) {
+  // Hidratacao e dieta/agua em grade: o volume (mL, sem unidade) sai embaixo
+  // de cada horario (23/12/2026, pedido do Artur: "500 500", "250 250").
+  const vol = volume != null && volume > 0 ? String(Math.round(volume)) : null;
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline' }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: vol ? 'flex-start' : 'baseline' }}>
       {caixasDoImpresso(apz).map((c, i) => {
         const [hora, d1] = c.diaSeguinte ? [c.rotulo.replace(/\s*D\+1$/, ''), true] : [c.rotulo, false];
         return c.proxima ? (
           <span key={`p${i}`} style={{ margin: '0 6px 4px 0', fontSize: '8pt', fontWeight: 600, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>{c.rotulo} próx.</span>
         ) : (
-          <span key={i} style={{ margin: '0 6px 4px 0', padding: '0 1px', fontSize: '10.5pt', fontWeight: 800, lineHeight: 1.3, color: '#0f172a', fontVariantNumeric: 'tabular-nums', backgroundColor: c.primeira ? '#fee2e2' : undefined, borderRadius: c.primeira ? '2px' : undefined }}>
-            {hora}{c.primeira ? ' 1ª' : ''}{d1 && <span style={{ fontSize: '7.5pt', fontWeight: 700 }}>{'\u00a0'}D+1</span>}
+          <span key={i} style={{ margin: '0 6px 4px 0', display: vol ? 'inline-flex' : undefined, flexDirection: vol ? 'column' : undefined, alignItems: vol ? 'center' : undefined }}>
+            <span style={{ padding: '0 1px', fontSize: '10.5pt', fontWeight: 800, lineHeight: 1.3, color: '#0f172a', fontVariantNumeric: 'tabular-nums', backgroundColor: c.primeira ? '#fee2e2' : undefined, borderRadius: c.primeira ? '2px' : undefined }}>
+              {hora}{c.primeira ? ' 1ª' : ''}{d1 && <span style={{ fontSize: '7.5pt', fontWeight: 700 }}>{'\u00a0'}D+1</span>}
+            </span>
+            {vol && <span style={{ fontSize: '8.5pt', fontWeight: 700, lineHeight: 1.1, color: '#0c4a6e', fontVariantNumeric: 'tabular-nums' }}>{vol}</span>}
           </span>
         );
       })}
@@ -12609,7 +12616,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                     aprazamento conferido pelo medico na validacao (temporario). */}
                 {(() => {
                   const apz = FEATURE_APRAZAMENTO_MEDICO ? aprazamentoParaImpressao(item) : null;
-                  if (apz) return <CaixasAprazamento apz={apz} />;
+                  if (apz) return <CaixasAprazamento apz={apz} volume={volumePorHorario(item)} />;
                   // Prescricao com aprazamento conferido: S/N e continuo dizem por que estao sem horario.
                   const semHorario = notaAprazamento ? textoSemHorarioDoItem(item) : null;
                   if (!semHorario) return <div style={{ minHeight: '38px' }} />;
