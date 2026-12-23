@@ -25,6 +25,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useHospital } from "@/contexts/HospitalContext";
 import { supabase } from "@/integrations/supabase/client";
 import { asUuidOrNull } from "@/lib/utils";
+import { PasswordConfirmDialog } from "@/components/PasswordConfirmDialog";
 import { resolvePatientHeader, resolveCurrentBedSector } from "@/lib/resolvePatientHeader";
 import { fetchRoundDiagnosisByInternacao } from "@/lib/roundDiagnosis";
 import { diagnosisLineForPrint } from "@/lib/diagnosesText";
@@ -259,6 +260,28 @@ export function HemocomponentRequestDialog({
   const getComponent = (key: ComponentKey) => (data.components || []).find((c) => c.key === key);
   const isComponentActive = (key: ComponentKey) => Boolean(getComponent(key));
 
+  // Checagens do formulario ANTES da senha (23/12/2026): mesmas do
+  // persistRequest, que continua checando de novo antes de gravar.
+  const validarHemo = (): boolean => {
+    if (!asUuidOrNull(patientId)) {
+      toast.error("Sem internação vinculada — não é possível salvar a solicitação.");
+      return false;
+    }
+    if (!data.patient_name?.trim()) {
+      toast.error("Informe o nome do paciente");
+      return false;
+    }
+    if (!data.components || data.components.length === 0) {
+      toast.error("Selecione ao menos um hemocomponente");
+      return false;
+    }
+    return true;
+  };
+
+  // Assinatura com senha, como as demais requisicoes. Guarda qual botao pediu.
+  const [senhaAcao, setSenhaAcao] = useState<"salvar" | "gerar" | null>(null);
+  const pedirSenha = (acao: "salvar" | "gerar") => { if (validarHemo()) setSenhaAcao(acao); };
+
   const persistRequest = async (): Promise<string | null> => {
     // MIGRAÇÃO (Wave3): exam_requests → solicitacoes_exame (categoria
     // 'hemocomponente'). internacao_id é NOT NULL e não há colunas de paciente
@@ -398,7 +421,7 @@ export function HemocomponentRequestDialog({
             </Button>
           </div>
           <div className="flex gap-2">
-            <Button onClick={handleSaveOnly} size="sm" variant="outline">
+            <Button onClick={() => pedirSenha("salvar")} size="sm" variant="outline">
               Salvar no Cockpit
             </Button>
           </div>
@@ -630,11 +653,26 @@ export function HemocomponentRequestDialog({
 
         <DialogFooter className="p-4 border-t">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
-          <Button onClick={handleGenerateRequest} className="bg-critical hover:bg-critical">
+          <Button onClick={() => pedirSenha("gerar")} className="bg-critical hover:bg-critical">
             <Send className="h-4 w-4 mr-1" /> Gerar Solicitação
           </Button>
         </DialogFooter>
       </DialogContent>
+      <PasswordConfirmDialog
+        open={senhaAcao !== null}
+        onOpenChange={(v) => { if (!v) setSenhaAcao(null); }}
+        title="Confirmar Solicitação de Hemocomponentes"
+        description="Confirme sua identidade para enviar a solicitação."
+        actionLabel="Confirmar e Solicitar"
+        onConfirmed={async () => {
+          const acao = senhaAcao;
+          setSenhaAcao(null);
+          // Espera o dialogo de senha sair antes de gravar e abrir o impresso.
+          await new Promise((r) => setTimeout(r, 280));
+          if (acao === "gerar") await handleGenerateRequest();
+          else if (acao === "salvar") await handleSaveOnly();
+        }}
+      />
     </Dialog>
   );
 }

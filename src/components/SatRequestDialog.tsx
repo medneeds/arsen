@@ -36,6 +36,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useHospital } from "@/contexts/HospitalContext";
 import { asUuidOrNull } from "@/lib/utils";
+import { PasswordConfirmDialog } from "@/components/PasswordConfirmDialog";
 import { buildNormaZeroDocument, openPrintWindow, prepareLogo } from "@/lib/printNormaZero";
 import { resolveHeaderPatient, fmtIsoDate } from "@/lib/headerPatient";
 
@@ -285,22 +286,24 @@ export function SatRequestDialog({
     }
   }, [recommendation.sat, recommendation.vat, allergyHistory]);
 
-  const handleSubmit = async () => {
+  // Checagens do formulario ANTES da senha: quem valida nao digita a senha
+  // para depois tomar erro de preenchimento (23/12/2026).
+  const validarSat = (): boolean => {
     if (!patientName?.trim()) {
       toast.error("Paciente não identificado");
-      return;
+      return false;
     }
     if (!currentHospital?.id || !currentState?.id) {
       toast.error("Selecione hospital/estado");
-      return;
+      return false;
     }
     if (!doctorName.trim()) {
       toast.error("Informe o médico solicitante");
-      return;
+      return false;
     }
     if (!woundDescription.trim()) {
       toast.error("Descreva o ferimento");
-      return;
+      return false;
     }
 
     // MIGRAÇÃO: solicitacoes_exame pendura em internacao_id (uuid real). Sem
@@ -309,8 +312,17 @@ export function SatRequestDialog({
     const internacaoId = asUuidOrNull(patientId);
     if (!internacaoId) {
       toast.error("Paciente sem internação vinculada — não é possível registrar a solicitação");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const [senhaOpen, setSenhaOpen] = useState(false);
+  const pedirSenha = () => { if (validarSat()) setSenhaOpen(true); };
+
+  const handleSubmit = async () => {
+    if (!validarSat()) return;
+    const internacaoId = asUuidOrNull(patientId) as string;
 
     setSubmitting(true);
     try {
@@ -566,12 +578,26 @@ export function SatRequestDialog({
           <Button variant="outline" onClick={handlePrint} disabled={submitting}>
             <Printer className="h-4 w-4 mr-2" /> Imprimir
           </Button>
-          <Button onClick={handleSubmit} disabled={submitting}>
+          <Button onClick={pedirSenha} disabled={submitting}>
             {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Syringe className="h-4 w-4 mr-2" />}
             Registrar solicitação
           </Button>
         </DialogFooter>
       </DialogContent>
+      {/* Assinatura com senha, como as demais requisicoes (23/12/2026). */}
+      <PasswordConfirmDialog
+        open={senhaOpen}
+        onOpenChange={setSenhaOpen}
+        title="Confirmar Solicitação de SAT"
+        description="Confirme sua identidade para enviar a solicitação."
+        actionLabel="Confirmar e Solicitar"
+        onConfirmed={async () => {
+          setSenhaOpen(false);
+          // Espera o dialogo de senha sair antes de gravar e abrir o impresso.
+          await new Promise((r) => setTimeout(r, 280));
+          await handleSubmit();
+        }}
+      />
     </Dialog>
   );
 }
