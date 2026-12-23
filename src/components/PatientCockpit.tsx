@@ -256,7 +256,12 @@ export function PatientCockpit({ patient: patientProp, className, variant = "fix
   const sector = sectorLabelFromCode(patient.sector);
   const allergies = parseList(patient.utiAllergies);
   const diagnoses = parseClinicalList(patient.diagnoses);
-  const medHistory = parseClinicalList(patient.medicalHistory);
+  // Antecedentes: da evolucao (rotina primeiro; a admissao tambem grava em
+  // soap.antecedentes). patient.medicalHistory = internacoes.historia_clinica,
+  // que guarda a HDA — fica so como reserva quando nenhuma evolucao registrou.
+  const medHistory = evolution?.antecedentes?.length
+    ? evolution.antecedentes
+    : parseClinicalList(patient.medicalHistory);
   const pendencies = pendOverride ?? parseList(patient.pendencies);
   const specialCountsText = [
     specialSummary.hemocomponente > 0 ? `Hemo ${specialSummary.hemocomponente}` : null,
@@ -281,7 +286,11 @@ export function PatientCockpit({ patient: patientProp, className, variant = "fix
       toast.error("Não foi possível salvar a pendência", { description: e instanceof Error ? e.message : undefined });
     }
   };
-  const exams = parseList(patient.relevantExams);
+  // Exames: "Exames complementares" da evolucao de rotina mais recente que os
+  // tenha. internacoes.exames_relevantes so recebe os exames da ADMISSAO e nunca
+  // era atualizado pela evolucao — fica como reserva.
+  const examsFromEvolution = (evolution?.exames?.length ?? 0) > 0;
+  const exams = examsFromEvolution ? evolution!.exames : parseList(patient.relevantExams);
   const conducts = parseList(patient.utiDailyConducts);
   const devices = parseList(patient.utiDevices);
 
@@ -1144,23 +1153,23 @@ export function PatientCockpit({ patient: patientProp, className, variant = "fix
                   </ul>
                 )}
               </CockpitSection>
-              <CockpitSection icon={TestTubes} title="Exames relevantes" count={exams.length}>
+              <CockpitSection icon={TestTubes} title={examsFromEvolution ? "Exames complementares (evolução de rotina)" : "Exames relevantes (admissão)"} count={exams.length}>
                 <ItemList items={exams} emptyMsg="Sem exames destacados." />
               </CockpitSection>
               {/* Dispositivos invasivos foi promovido p/ a zona de alertas (após Risco TEV). */}
               {evolution && evolution.culturesHtml && (
-                <CockpitSection icon={FlaskConical} title="Culturas (última evolução)" count={0}>
-                  {(evolution.createdByName || evolution.validatedAt || evolution.createdAt) && (
+                <CockpitSection icon={FlaskConical} title="Culturas (evolução de rotina)" count={0}>
+                  {evolution.culturesFrom && (evolution.culturesFrom.createdByName || evolution.culturesFrom.at) && (
                     <p className="text-xs text-muted-foreground mb-2 preserve-case">
                       {(() => {
-                        const ref = evolution.validatedAt || evolution.createdAt;
+                        const from = evolution.culturesFrom!;
                         try {
-                          const dt = parseISO(ref);
-                          if (isValid(dt)) {
-                            return `Registrado em ${format(dt, "dd/MM 'às' HH:mm", { locale: ptBR })}${evolution.createdByName ? ` · ${evolution.createdByName}` : ""}`;
+                          const dt = from.at ? parseISO(from.at) : null;
+                          if (dt && isValid(dt)) {
+                            return `Registrado em ${format(dt, "dd/MM 'às' HH:mm", { locale: ptBR })}${from.createdByName ? ` · ${from.createdByName}` : ""}`;
                           }
                         } catch { /* ignore */ }
-                        return evolution.createdByName ? `Por ${evolution.createdByName}` : "";
+                        return from.createdByName ? `Por ${from.createdByName}` : "";
                       })()}
                     </p>
                   )}

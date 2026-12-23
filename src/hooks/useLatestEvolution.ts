@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { fromEvolucaoStatusDb } from "@/lib/evolucaoStatus";
+import { extrairDaEvolucao, culturasHtmlDaEvolucao, ordenarFontes, examesEmLinhas, htmlParaTexto, type Soap } from "@/lib/evolucaoFontes";
 
 // MIGRAÇÃO: clinical_evolutions → evolucoes (ancorada por internacao_id).
 // patient_registry/patient_encounters mortos: removidos os filtros por
@@ -35,10 +36,18 @@ export interface LatestEvolutionSummary {
    *  o "Resumo da evolução" no Sumário de Alta, por exemplo. Só inclui as
    *  seções que o médico de fato preencheu. */
   fullText: string;
-  /** Dispositivos invasivos registrados na última evolução (JSONB extra). */
+  /** Dispositivos invasivos da evolucao de ROTINA mais recente que os registrou
+   *  (vespertina/noturna/intercorrencia e suspensas nao passam na frente). */
   devices: LatestEvolutionDevice[];
-  /** HTML rico com resultados de culturas registrados na última evolução. */
+  /** HTML das culturas, mesma regra (rotina primeiro). */
   culturesHtml: string;
+  /** Autor e data da evolucao de onde vieram as culturas. */
+  culturesFrom: { createdByName: string | null; at: string | null } | null;
+  /** "Exames complementares" da evolucao de rotina mais recente que os tenha
+   *  (nunca o objective da admissao, que e antropometria + SSVV). */
+  exames: string[];
+  /** Antecedentes da evolucao (rotina primeiro; a admissao tambem os registra). */
+  antecedentes: string[];
 }
 
 /**
@@ -141,11 +150,21 @@ export function useLatestEvolution(
       .select("id, status, soap, data_hora, criado_em")
       .eq("internacao_id", patientId)
       .order("data_hora", { ascending: false })
-      .limit(1);
+      .limit(12);
 
     if (!error && data && data.length > 0) {
       const row: any = data[0];
       const soap: any = row.soap || {};
+      // Campos clinicos do card: mesma fonte unica do Laudo AIH/regulacao
+      // (evolucaoFontes) — rotina primeiro, suspensas fora (coluna OU chave soap).
+      const rows = (data as any[]).filter((r) => r && r.status !== "suspensa" && r.soap && typeof r.soap === "object");
+      const soaps = rows.map((r) => r.soap as Soap);
+      const fontes = extrairDaEvolucao(soaps);
+      const culturesHtml = culturasHtmlDaEvolucao(soaps);
+      const culturesSoap = culturesHtml
+        ? ordenarFontes(soaps).find((x) => htmlParaTexto(x.culturesHtml).trim()) ?? null
+        : null;
+      const culturesRow = culturesSoap ? rows.find((r) => r.soap === culturesSoap) ?? null : null;
       setEvolution({
         id: row.id,
         // evolucoes.status é PT no banco (rascunho/validada/suspensa); traduz p/
@@ -157,8 +176,16 @@ export function useLatestEvolution(
         validatedAt: soap.__validated_at ?? null,
         preview: buildPreview(soap),
         fullText: buildFullText(soap),
-        devices: Array.isArray(soap.devices) ? soap.devices : [],
-        culturesHtml: typeof soap.culturesHtml === "string" ? soap.culturesHtml : "",
+        devices: (fontes.dispositivos ?? []) as LatestEvolutionDevice[],
+        culturesHtml,
+        culturesFrom: culturesRow
+          ? {
+              createdByName: (culturesRow.soap.__created_by_name as string) ?? null,
+              at: (culturesRow.soap.__validated_at as string) || culturesRow.criado_em || culturesRow.data_hora || null,
+            }
+          : null,
+        exames: examesEmLinhas(fontes.exames),
+        antecedentes: fontes.comorbidades,
       });
       lastSeenIdRef.current = row.id;
     } else {

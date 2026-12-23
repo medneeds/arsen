@@ -1,4 +1,4 @@
-import { htmlParaTexto, extrairDaEvolucao, antimicrobianoDaLinha, culturaDaLinha, unirAntimicrobianos } from "../lib/evolucaoFontes.ts";
+import { htmlParaTexto, extrairDaEvolucao, culturasHtmlDaEvolucao, examesEmLinhas, antimicrobianoDaLinha, culturaDaLinha, unirAntimicrobianos } from "../lib/evolucaoFontes.ts";
 
 let falhas = 0;
 const eq = (nome: string, a: unknown, b: unknown) => {
@@ -63,6 +63,13 @@ eq("rotina SUSPENSA e ignorada", extrairDaEvolucao([{ subjective: "suspensa", ob
 eq("suspensa ignorada no quadro tambem", extrairDaEvolucao([{ subjective: "suspensa", __suspended_at: "x" }, { subjective: "valida" }]).quadroEvolucao, "valida");
 eq("quadro da admissao continua", dd.quadroAdmissao, "HDA: queda");
 eq("entrada com null nao quebra", extrairDaEvolucao([null as unknown as Record<string, unknown>, { subjective: "ok" }]).quadroEvolucao, "ok");
+
+// ── card do paciente (cockpit) ──────────────────────────────────────────
+eq("culturas HTML da rotina, nao da noturna vazia", culturasHtmlDaEvolucao([{ __evolution_type: "noturna", culturesHtml: "<p></p>" }, { culturesHtml: "<p>21/10 (HMC): negativa</p>" }]), "<p>21/10 (HMC): negativa</p>");
+eq("culturas HTML: suspensa ignorada", culturasHtmlDaEvolucao([{ culturesHtml: "<p>errada</p>", __suspended_at: "x" }, { culturesHtml: "<p>certa</p>" }]), "<p>certa</p>");
+eq("culturas HTML: nenhuma", culturasHtmlDaEvolucao([{ subjective: "x" }]), "");
+eq("exames em linhas (lista e paragrafos)", examesEmLinhas(htmlParaTexto("<p>Hb 9,8</p><ul><li>Cr 1,2</li><li>K 4,1</li></ul>")), ["Hb 9,8", "Cr 1,2", "K 4,1"]);
+eq("exames vazios -> lista vazia", examesEmLinhas(""), []);
 
 const vazio = extrairDaEvolucao([]);
 eq("sem evolucoes", [vazio.comorbidades, vazio.hipoteses, vazio.dispositivos, vazio.exames], [[], [], null, ""]);

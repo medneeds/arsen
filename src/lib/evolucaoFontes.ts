@@ -169,6 +169,20 @@ export function extrairDaEvolucao(todas: Soap[]): DadosEvolucao {
   return { comorbidades, hipoteses, cidPrincipal, cidSecundario, dispositivos, exames, culturas, antimicrobianos, quadroEvolucao, quadroAdmissao };
 }
 
+/**
+ * HTML do campo Culturas da evolucao mais recente que o tenha, na mesma ordem de
+ * extrairDaEvolucao (rotina antes de vespertina/noturna/intercorrencia, sem
+ * suspensas). Para telas que exibem o texto como o medico escreveu.
+ */
+export function culturasHtmlDaEvolucao(todas: Soap[]): string {
+  return primeiro(ordenarFontes(todas), (s) => (texto(htmlParaTexto(s.culturesHtml)) ? String(s.culturesHtml) : null)) ?? "";
+}
+
+/** Exames da evolucao (texto) -> itens de lista, uma linha por item. */
+export function examesEmLinhas(exames: string): string[] {
+  return linhas(exames);
+}
+
 /** Une ATB da prescricao com os da evolucao, sem repetir o mesmo farmaco (1a palavra). */
 export function unirAntimicrobianos<T extends { nome: string }>(daPrescricao: T[], daEvolucao: T[]): T[] {
   const chave = (n: string) => n.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[^a-z]+/).find((w) => w.length >= 4) ?? n.toLowerCase();
