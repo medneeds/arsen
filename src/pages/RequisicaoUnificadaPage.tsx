@@ -3230,6 +3230,23 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
     }
   };
 
+  /*
+    Regra do CID obrigatorio, numa funcao so: handlePrint a aplica antes de
+    gravar (mesma posicao de antes) e o botao Validar a antecipa, antes de
+    pedir a senha, como no SAT e no hemocomponente (24/12/2026). A condicao e
+    a mensagem sao as mesmas; nao ha caso novo em que o CID passe a ser
+    exigido.
+  */
+  const cidPresente = (): boolean => {
+    if (!cidPrimary.trim()) {
+      toast.error("Informe o CID-10 Principal", {
+        description: "Obrigatório no laudo — sem ele o documento não é aceito.",
+      });
+      return false;
+    }
+    return true;
+  };
+
   const handlePrint = async () => {
     /*
       Obrigatorios do APAC, definidos pelo gestor: nome do paciente, CID e
@@ -3250,12 +3267,7 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
       toast.error("Informe a sedação utilizada", { description: semSedativo.name });
       return;
     }
-    if (!cidPrimary.trim()) {
-      toast.error("Informe o CID-10 Principal", {
-        description: "Obrigatório no laudo — sem ele o documento não é aceito.",
-      });
-      return;
-    }
+    if (!cidPresente()) return;
     const hasAih = selectedProcedures.some(p => p.instrumento === "AIH");
     if (hasAih) {
       // Roteamento: procedimento AIH → abre Laudo AIH
@@ -3834,7 +3846,7 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
           <Button variant="outline" className="flex-1" onClick={resetApacForm}><RotateCcw className="h-4 w-4 mr-1" /> Limpar</Button>
           <Button
             className="flex-1 gap-2"
-            onClick={() => selectedProcedures.length > 0 ? setProcApacValidationOpen(true) : handlePrint()}
+            onClick={() => selectedProcedures.length > 0 ? (cidPresente() && setProcApacValidationOpen(true)) : handlePrint()}
           >
             <Send className="h-4 w-4" />
             {selectedProcedures.some(p => p.instrumento === "AIH") ? "Encaminhar via AIH" : "Validar e Solicitar"}
