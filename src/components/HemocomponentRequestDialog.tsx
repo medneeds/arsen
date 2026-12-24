@@ -7,6 +7,7 @@
  *   histórico transfusional, tipo de transfusão e dados do médico solicitante.
  */
 
+import { linhaSetores } from "@/lib/setoresObservacao";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Droplet, Send } from "lucide-react";
 import {
@@ -62,6 +63,8 @@ interface Props {
 
 import { HOSPITAL_SECTOR_GROUPS, isKnownSectorCode } from "@/lib/hospitalSectors";
 const SECTOR_GROUPS = HOSPITAL_SECTOR_GROUPS as Array<{ title: string; items: Array<{ key: SectorKey; label: string }> }>;
+/** Rotulo exatamente como aparece na caixa de selecao do setor deste dialogo. */
+const ROTULO_DA_OPCAO_SETOR: Record<string, string> = Object.fromEntries(SECTOR_GROUPS.flatMap((g) => g.items.map((i) => [i.key, i.label])));
 
 const COMPONENT_KEYS: ComponentKey[] = ["hemacias", "plaquetas", "plasma", "crio"];
 const COMPONENT_LABELS: Record<ComponentKey, string> = {
@@ -336,9 +339,9 @@ export function HemocomponentRequestDialog({
         itens: items,
         observacoes: [
           data.requested_by_name ? `Médico: ${data.requested_by_name}${data.requested_by_crm ? " — CRM " + data.requested_by_crm : ""}` : null,
-          data.transfusion_sectors && data.transfusion_sectors.length > 0
-            ? `Setores: ${data.transfusion_sectors.join(", ")}`
-            : null,
+          // Grava o rotulo da opcao marcada nesta solicitacao, nao a chave
+          // (antes: "Setores: yellow").
+          linhaSetores(data.transfusion_sectors, ROTULO_DA_OPCAO_SETOR),
         ].filter(Boolean).join("\n") || null,
         solicitado_por: solicitadoPor,
         status: "pendente",

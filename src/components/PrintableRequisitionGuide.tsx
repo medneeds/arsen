@@ -14,6 +14,7 @@ import DOMPurify from "dompurify";
 import { supabase } from "@/integrations/supabase/client";
 import { whitelabel } from "@/config/whitelabel";
 import { getSectorDisplayLabel } from "@/utils/bedNaming";
+import { marcarSetoresNaoResolvidos } from "@/lib/setoresObservacao";
 import { fetchNumerosAtendimento } from "@/lib/internacaoComPaciente";
 import { DUO_FIT_SCRIPT, duoObsBoxHtml, duoRegistroHtml, DUO_PAGE_STYLES } from "@/lib/printDuoLayout";
 import { anexarAoDocumento, htmlAnexosDoPedido } from "@/lib/printFormulariosExame";
@@ -317,7 +318,7 @@ export function PrintableRequisitionGuide({
   const scheduledMatch = request.notes?.match(/\[PROGRAMADO: ([^\]]+)\]/);
   const scheduledInfo = scheduledMatch?.[1] || null;
   const cleanNotes =
-    request.notes?.replace(/\[PROGRAMADO: [^\]]+\]\n?/, "").trim() || null;
+    marcarSetoresNaoResolvidos(request.notes?.replace(/\[PROGRAMADO: [^\]]+\]\n?/, "").trim()) || null;
 
   const sectorName = sectorLabel
     ? sectorLabel(request.patient_sector || null)
@@ -744,7 +745,7 @@ export async function buildRequisitionGuideHtml(
     : "";
 
   // Observações
-  const cleanNotes = (request.notes ?? "")
+  const cleanNotes = (marcarSetoresNaoResolvidos(request.notes ?? "") ?? "")
     .replace(/\[JUSTIFICATIVA[^\]]*\][\s\S]*?(?=\n\n|\n\[|$)/g, "")
     .trim();
   const notesBlock = cleanNotes
@@ -873,7 +874,7 @@ export async function printRequisitionGuide(
   const scheduledMatch = request.notes?.match(/\[PROGRAMADO: ([^\]]+)\]/);
   const scheduledInfo: string | null = scheduledMatch?.[1] || null;
   const cleanNotes: string | null =
-    request.notes?.replace(/\[PROGRAMADO: [^\]]+\]\n?/, "").trim() || null;
+    marcarSetoresNaoResolvidos(request.notes?.replace(/\[PROGRAMADO: [^\]]+\]\n?/, "").trim()) || null;
 
   const sectorName = sectorLabel
     ? sectorLabel(request.patient_sector || null)
