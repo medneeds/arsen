@@ -40,6 +40,15 @@ export interface NormaZeroDocOptions {
   bodyHtml: string;
   /** Blocos de assinatura ao final (até 3) */
   signatures?: NormaZeroSignature[];
+  /**
+   * Fecho inseparavel (24/12/2026): assinaturas + identificacao + rodape nunca
+   * se dividem entre paginas; se nao couber, o fecho inteiro vai para a pagina
+   * seguinte (nada e encolhido nem cortado). Desligado por padrao: so a guia de
+   * requisicao liga, onde a linha de assinatura ficava na pagina 1 e o rotulo
+   * (Medico Solicitante / CRM), a identificacao e o rodape sozinhos na 2.
+   * Desligado, o HTML gerado e identico ao anterior.
+   */
+  fechoInseparavel?: boolean;
   /** Logo institucional pré-convertido em base64 (use prepareLogo()) */
   logoDataUrl?: string;
   /** Orientação da página */
@@ -272,6 +281,7 @@ export function buildNormaZeroDocument(opts: NormaZeroDocOptions): string {
     docCodePrefix = "DOC",
     bodyHtml,
     signatures = [],
+    fechoInseparavel = false,
     logoDataUrl,
     orientation = "portrait",
     extraStyles = "",
@@ -373,7 +383,7 @@ ${bodyHtml}
 </div>
 
 
-${signaturesHtml}
+${fechoInseparavel ? `<div class="nz-fecho" style="break-inside:avoid;page-break-inside:avoid">\n` : ""}${signaturesHtml}
 
 ${patientFooterLine ? `<div style="font-size:6pt;font-weight:600;color:#64748b;padding-bottom:2pt;margin-bottom:2pt;border-bottom:0.5px dotted #cbd5e1;letter-spacing:0.2px;">${patientFooterLine}</div>` : ""}
 ${standardHeader ? `<div style="font-size:6pt;color:#94a3b8;margin-bottom:2pt">Documento: ${docNo}</div>` : ""}
@@ -382,7 +392,7 @@ ${standardHeader ? `<div style="font-size:6pt;color:#94a3b8;margin-bottom:2pt">D
   <div>${whitelabel.compliance.normaZeroCode} v${whitelabel.compliance.normaZeroVersion} • ${whitelabel.compliance.legalReferences}</div>
   <div>${dateStr} ${timeStr}</div>
 </div>
-
+${fechoInseparavel ? "</div>\n" : ""}
 <script>window.onload = () => { setTimeout(() => window.print(), 350); };</script>
 </body></html>`;
 }

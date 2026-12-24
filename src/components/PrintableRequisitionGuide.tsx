@@ -817,6 +817,9 @@ export async function buildRequisitionGuideHtml(
           { label: "Médico Solicitante", caption: "CRM · Carimbo e assinatura" },
           { label: "Setor Executor", caption: "Recebimento e execução" },
         ],
+    // Assinaturas + identificacao + rodape juntos: se nao couberem, vao inteiros
+    // para a pagina seguinte (antes a linha ficava na pagina 1 e o rotulo na 2).
+    fechoInseparavel: true,
     logoDataUrl,
     extraStyles,
   });
