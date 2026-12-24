@@ -55,6 +55,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { ImportPreviewDialog } from "@/components/ImportPreviewDialog";
+import { decidirObservacoes, decidirDiagnostico, textoObservacoes, podeDesfazer, type OpcaoObservacoes, type OpcaoDiagnostico } from "@/lib/importPreview";
 import { cn, asUuidOrNull } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchInternacaoComPaciente } from "@/lib/internacaoComPaciente";
@@ -2944,7 +2946,49 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
   const [cidSecondary, setCidSecondary] = useState("");
   const [cidAssociated, setCidAssociated] = useState("");
   const [observations, setObservations] = useState("");
+  // Importacao com previa (Admissao / Evolucao), 24/12/2026.
+  // - observationsRef/diagnosisRef: valor ATUAL dos campos, lido depois da
+  //   consulta assincrona e no clique de aplicar/desfazer (nunca o do clique).
+  // - obsGestos/diagGestos: sobem a cada evento input nativo do campo
+  //   (onInput: dispara ate quando o valor final e identico, ex. colar o mesmo
+  //   texto). Junto com o valor, dizem se o medico mexeu no campo.
+  // - sessaoRef: sobe ao trocar paciente/internacao e ao limpar o formulario;
+  //   resultado de consulta, previa e Desfazer de outra sessao sao descartados.
+  const observationsRef = useRef(observations);
+  const diagnosisRef = useRef(diagnosis);
+  const obsGestos = useRef(0);
+  const diagGestos = useRef(0);
+  const sessaoRef = useRef(0);
+  const montadoRef = useRef(true);
+  useEffect(() => { observationsRef.current = observations; }, [observations]);
+  useEffect(() => { diagnosisRef.current = diagnosis; }, [diagnosis]);
+  type PreviaImportacao = {
+    id: number; fonte: "admissao" | "evolucao"; contexto: string; editadoNaBusca: boolean;
+    obs: { atual: string; bloco: string; gestos: number } | null;
+    diag: { atual: string; origem: string; gestos: number } | null;
+  };
+  const [previa, setPrevia] = useState<PreviaImportacao | null>(null);
+  // Botao (Admissao/Evolucao) que abriu a importacao: o foco volta para ele ao fechar a previa.
+  const gatilhoImportacao = useRef<HTMLButtonElement | null>(null);
+  const previaSeq = useRef(0);
+  type RegistroDesfazer = {
+    id: number; contexto: string; toastId: string | number | undefined;
+    obs: { anterior: string; aplicado: string; gestos: number; seloAnterior: boolean } | null;
+    diag: { anterior: string; aplicado: string; gestos: number } | null;
+  };
+  const desfazerRef = useRef<RegistroDesfazer | null>(null);
+  const invalidarDesfazer = () => {
+    const d = desfazerRef.current; desfazerRef.current = null;
+    if (d && d.toastId !== undefined) toast.dismiss(d.toastId);
+  };
   const [observationsAutoFilled, setObservationsAutoFilled] = useState(false);
+  // Estado ATUAL do selo "Preenchido automaticamente": o Desfazer restaura o que havia antes da importacao.
+  const seloRef = useRef(observationsAutoFilled);
+  useEffect(() => { seloRef.current = observationsAutoFilled; }, [observationsAutoFilled]);
+  // Trocar paciente/internacao invalida consulta pendente, previa e Desfazer.
+  useEffect(() => { sessaoRef.current += 1; setPrevia(null); invalidarDesfazer(); }, [patientId]);
+  // Encerrar o formulario (desmontar) idem; em Strict Mode o efeito remonta e religa.
+  useEffect(() => { montadoRef.current = true; return () => { montadoRef.current = false; sessaoRef.current += 1; invalidarDesfazer(); }; }, []);
   // Marca se o medico EDITOU manualmente cada campo clinico. A auto-hidratacao
   // nunca sobrescreve um campo editado — o que o medico digita e o que o laudo
   // consome (handlePrint le o state atual). Usamos ref (nao state) porque a
@@ -3145,6 +3189,7 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
     setPatientPhone(""); setPatientAddress("");
     setSelectedProcedures([]); setDiagnosis(""); setCidPrimary(""); setCidSecondary(""); setCidAssociated(""); setObservations("");
     userEditedFields.current = { diagnosis: false, cid: false, obs: false };
+    sessaoRef.current += 1; setPrevia(null); invalidarDesfazer();
     toast.info("Formulário limpo");
   };
 
@@ -3220,6 +3265,7 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
         solicitado_por: solicitadoPor,
       }).select("*").single();
       if (error) throw error;
+      invalidarDesfazer(); // gravado: o Desfazer da importacao deixa de valer
       onProcedureRegistered?.();
       return (createdRow as Record<string, unknown>) ?? null;
     } catch (err) {
@@ -3339,29 +3385,151 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
   };
 
 
+  /*
+    Importacao com decisao explicita (24/12/2026). Fluxo comum de Admissao e
+    Evolucao:
+    1. guarda contexto (paciente/internacao + sessao) e o estado dos campos;
+    2. busca; se o contexto mudou ou o formulario foi encerrado, descarta;
+    3. decide por campo sobre o valor ATUAL (lib importPreview): so e automatico
+       preencher campo vazio e reconhecer conteudo ja presente, e nunca quando o
+       campo mudou durante a busca; o resto abre a previa;
+    4. aplicar confere de novo contexto e campos; se algo mudou com a previa
+       aberta, refaz a previa e nao aplica.
+    Os setters recebem valores ja decididos (sem updater): aviso, flag e
+    Desfazer ficam fora do React, um por acao, tambem em Strict Mode.
+  */
+  const contextoAtual = () => `${patientId ?? ""}#${sessaoRef.current}`;
+  const NOME_FONTE = { admissao: "admissão", evolucao: "evolução" } as const;
+
+  const aplicarImportacao = (
+    fonte: "admissao" | "evolucao",
+    contexto: string,
+    obs: { anterior: string; novo: string } | null,
+    diag: { anterior: string; novo: string } | null,
+  ) => {
+    const mudaObs = !!obs && obs.novo !== obs.anterior;
+    const mudaDiag = !!diag && diag.novo !== diag.anterior;
+    if (!mudaObs && !mudaDiag) { toast.info(`Nada foi alterado`, { description: `Os dados da ${NOME_FONTE[fonte]} já estão nos campos.` }); return; }
+    invalidarDesfazer();
+    const seloAnterior = seloRef.current;
+    if (mudaObs) { setObservations(obs!.novo); observationsRef.current = obs!.novo; setObservationsAutoFilled(true); seloRef.current = true; userEditedFields.current.obs = true; }
+    if (mudaDiag) { setDiagnosis(diag!.novo); diagnosisRef.current = diag!.novo; userEditedFields.current.diagnosis = true; }
+    const campos = [mudaObs && "Observações / Justificativa", mudaDiag && "Diagnóstico Inicial"].filter(Boolean).join(" e ");
+    const id = ++previaSeq.current;
+    const registro: RegistroDesfazer = {
+      id, contexto, toastId: undefined,
+      obs: mudaObs ? { anterior: obs!.anterior, aplicado: obs!.novo, gestos: obsGestos.current, seloAnterior } : null,
+      diag: mudaDiag ? { anterior: diag!.anterior, aplicado: diag!.novo, gestos: diagGestos.current } : null,
+    };
+    desfazerRef.current = registro;
+    registro.toastId = toast.success(`Dados da ${NOME_FONTE[fonte]} importados`, {
+      description: `Alterado: ${campos}. CID-10 e demais campos não mudaram.`,
+      duration: 12000,
+      action: { label: "Desfazer", onClick: () => desfazerImportacao(id) },
+    });
+  };
+
+  const desfazerImportacao = (id: number) => {
+    const d = desfazerRef.current;
+    if (!d || d.id !== id || d.contexto !== contextoAtual()) {
+      toast.warning("Desfazer não está mais disponível — nada foi alterado", { description: "O paciente, o formulário ou o campo mudou depois da importação, ou a solicitação já foi gravada." });
+      return;
+    }
+    const okObs = !d.obs || podeDesfazer({ valorAtual: observationsRef.current, valorAplicado: d.obs.aplicado, gestosAtuais: obsGestos.current, gestosNaAplicacao: d.obs.gestos });
+    const okDiag = !d.diag || podeDesfazer({ valorAtual: diagnosisRef.current, valorAplicado: d.diag.aplicado, gestosAtuais: diagGestos.current, gestosNaAplicacao: d.diag.gestos });
+    desfazerRef.current = null;
+    if (!okObs || !okDiag) {
+      toast.warning("Desfazer não está mais disponível — nada foi alterado", { description: "O campo foi editado depois da importação; sua edição foi mantida." });
+      return;
+    }
+    if (d.obs) { setObservations(d.obs.anterior); observationsRef.current = d.obs.anterior; setObservationsAutoFilled(d.obs.seloAnterior); seloRef.current = d.obs.seloAnterior; }
+    if (d.diag) { setDiagnosis(d.diag.anterior); diagnosisRef.current = d.diag.anterior; }
+    const campos = [d.obs && "Observações / Justificativa", d.diag && "Diagnóstico Inicial"].filter(Boolean).join(" e ");
+    toast.info("Importação desfeita", { description: `Restaurado: ${campos}.` });
+  };
+
+  const importarComPrevia = async (
+    fonte: "admissao" | "evolucao",
+    buscar: () => Promise<{ erro: boolean; bloco: string; origemDiag: string; vazioMsg: string }>,
+  ) => {
+    const contexto = contextoAtual();
+    const antes = { obs: observationsRef.current, diag: diagnosisRef.current, gObs: obsGestos.current, gDiag: diagGestos.current };
+    let r: Awaited<ReturnType<typeof buscar>>;
+    try { r = await buscar(); } catch { r = { erro: true, bloco: "", origemDiag: "", vazioMsg: "" }; }
+    if (!montadoRef.current) return; // formulario encerrado: descarta em silencio
+    if (contextoAtual() !== contexto) {
+      toast.warning("Paciente ou formulário mudou durante a busca — nada foi alterado", { description: `Clique em ${fonte === "admissao" ? "Admissão" : "Evolução"} de novo se quiser importar.` });
+      return;
+    }
+    if (r.erro) { toast.error(`Não foi possível importar ${NOME_FONTE[fonte]}`, { description: "Nada foi alterado." }); return; }
+    const atualObs = observationsRef.current, atualDiag = diagnosisRef.current;
+    const editObs = obsGestos.current !== antes.gObs || atualObs !== antes.obs;
+    const editDiag = diagGestos.current !== antes.gDiag || atualDiag !== antes.diag;
+    const dObs = decidirObservacoes(atualObs, r.bloco, editObs);
+    const dDiag = decidirDiagnostico(atualDiag, r.origemDiag, editDiag);
+    if (dObs === "nada_a_importar" && dDiag === "nada_a_importar") { toast.info(r.vazioMsg); return; }
+    if (dObs !== "previa" && dDiag !== "previa") {
+      aplicarImportacao(fonte, contexto,
+        dObs === "preencher" ? { anterior: atualObs, novo: r.bloco } : null,
+        dDiag === "preencher" ? { anterior: atualDiag, novo: r.origemDiag.trim() } : null);
+      return;
+    }
+    setPrevia({
+      id: ++previaSeq.current, fonte, contexto, editadoNaBusca: (editObs && dObs !== "nada_a_importar") || (editDiag && dDiag !== "nada_a_importar"),
+      obs: dObs === "preencher" || dObs === "previa" ? { atual: atualObs, bloco: r.bloco, gestos: obsGestos.current } : null,
+      diag: dDiag === "preencher" || dDiag === "previa" ? { atual: atualDiag, origem: r.origemDiag.trim(), gestos: diagGestos.current } : null,
+    });
+  };
+
+  const aplicarPrevia = (escolha: { obs: OpcaoObservacoes; diag: OpcaoDiagnostico }) => {
+    const p = previa; if (!p) return;
+    if (p.contexto !== contextoAtual()) {
+      setPrevia(null);
+      toast.warning("Paciente ou formulário mudou — nada foi alterado", { description: "A prévia foi descartada." });
+      return;
+    }
+    const obsMudou = !!p.obs && (observationsRef.current !== p.obs.atual || obsGestos.current !== p.obs.gestos);
+    const diagMudou = !!p.diag && (diagnosisRef.current !== p.diag.atual || diagGestos.current !== p.diag.gestos);
+    if (obsMudou || diagMudou) {
+      setPrevia({
+        ...p, id: ++previaSeq.current, editadoNaBusca: true,
+        obs: p.obs ? { ...p.obs, atual: observationsRef.current, gestos: obsGestos.current } : null,
+        diag: p.diag ? { ...p.diag, atual: diagnosisRef.current, gestos: diagGestos.current } : null,
+      });
+      toast.warning("O campo mudou com a prévia aberta — nada foi alterado", { description: "Revise a prévia atualizada e escolha de novo." });
+      return;
+    }
+    setPrevia(null);
+    aplicarImportacao(p.fonte, p.contexto,
+      p.obs ? { anterior: p.obs.atual, novo: textoObservacoes(p.obs.atual, p.obs.bloco, escolha.obs) } : null,
+      p.diag ? { anterior: p.diag.atual, novo: escolha.diag === "usar_origem" ? p.diag.origem : p.diag.atual } : null);
+  };
+
+  const cancelarPrevia = () => { setPrevia(null); toast.info("Importação cancelada — nada foi alterado"); };
+
   const importAdmission = async () => {
     const validPid = asUuidOrNull(patientId);
     if (!validPid) { toast.error("Paciente não vinculado ao mapa (sem ID válido)"); return; }
     setImportingAdmission(true);
     try {
-      // MIGRAÇÃO: admission_histories → internacoes (patientId é internacoes.id).
-      const { data } = await supabase
-        .from("internacoes")
-        .select("queixa_principal, historia_clinica, hipotese_diagnostica, conduta_inicial")
-        .eq("id", validPid)
-        .maybeSingle();
-      if (!data) { toast.error("Nenhuma admissão encontrada para este paciente"); return; }
-      const parts: string[] = [];
-      if ((data as any).queixa_principal) parts.push(`QP: ${(data as any).queixa_principal}`);
-      if ((data as any).historia_clinica) parts.push(`HDA: ${(data as any).historia_clinica}`);
-      if ((data as any).hipotese_diagnostica) parts.push(`HD: ${cleanDiagnosisText((data as any).hipotese_diagnostica)}`);
-      if ((data as any).conduta_inicial) parts.push(`Conduta: ${(data as any).conduta_inicial}`);
-      if (parts.length === 0) { toast.info("Admissão sem dados preenchidos"); return; }
-      setObservations(prev => prev ? prev + "\n\n" + parts.join("\n") : parts.join("\n"));
-      userEditedFields.current.obs = true;
-      toast.success("Dados da admissão importados");
-    } catch { toast.error("Não foi possível importar admissão"); }
-    finally { setImportingAdmission(false); }
+      await importarComPrevia("admissao", async () => {
+        // MIGRAÇÃO: admission_histories → internacoes (patientId é internacoes.id).
+        const { data, error } = await supabase
+          .from("internacoes")
+          .select("queixa_principal, historia_clinica, hipotese_diagnostica, conduta_inicial")
+          .eq("id", validPid)
+          .maybeSingle();
+        if (error) return { erro: true, bloco: "", origemDiag: "", vazioMsg: "" };
+        if (!data) return { erro: false, bloco: "", origemDiag: "", vazioMsg: "Nenhuma admissão encontrada para este paciente" };
+        const parts: string[] = [];
+        if ((data as any).queixa_principal) parts.push(`QP: ${(data as any).queixa_principal}`);
+        if ((data as any).historia_clinica) parts.push(`HDA: ${(data as any).historia_clinica}`);
+        if ((data as any).hipotese_diagnostica) parts.push(`HD: ${cleanDiagnosisText((data as any).hipotese_diagnostica)}`);
+        if ((data as any).conduta_inicial) parts.push(`Conduta: ${(data as any).conduta_inicial}`);
+        // A Admissao so importa Observacoes (como antes); diagnostico fica com a Evolucao.
+        return { erro: false, bloco: parts.join("\n"), origemDiag: "", vazioMsg: "Admissão sem dados preenchidos" };
+      });
+    } finally { setImportingAdmission(false); }
   };
 
   const importEvolution = async () => {
@@ -3369,70 +3537,41 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
     if (!validPid) { toast.error("Paciente não vinculado ao mapa (sem ID válido)"); return; }
     setImportingEvolution(true);
     try {
-      // MIGRAÇÃO: patientId é internacoes.id; evolucoes pendura em internacao_id.
-      // Removidos: lookup de patient_registry_id, filtro de status (enum novo
-      // desconhecido) e archived_at (coluna inexistente). Ordena por data_hora.
-      const { data: evol } = await supabase
-        .from("evolucoes")
-        .select("soap, data_hora")
-        .eq("internacao_id", validPid)
-        .order("data_hora", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      // MIGRAÇÃO: CID (cid_primary) não tem coluna em internacoes → degradado.
-      // O diagnóstico vem de internacoes.hipotese_diagnostica. Observação: a
-      // tabela cid10_codes continua VIVA (catálogo CID-10 completo DATASUS, lido
-      // pelo CidSearchInput); o que falta aqui é o código de origem gravado na
-      // internação para consultar — por isso cai no texto do diagnóstico.
-      const { data: internacao } = await supabase
-        .from("internacoes")
-        .select("hipotese_diagnostica")
-        .eq("id", validPid)
-        .maybeSingle();
-      const diagFromInternacao = cleanDiagnosisText((internacao as any)?.hipotese_diagnostica);
-      if (diagFromInternacao) { setDiagnosis(diagFromInternacao); userEditedFields.current.diagnosis = true; }
-
-      // Observações a partir do SOAP
-      let imported = false;
-      const soapData = (evol as any)?.soap;
-      if (soapData) {
-        const soap = soapData as any;
-        const evolDate = (evol as any).data_hora;
-        const dateStr = evolDate ? new Date(evolDate).toLocaleDateString("pt-BR") : "";
-        const stripHtml = (html: string) =>
-          (html || "").replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim();
-
+      await importarComPrevia("evolucao", async () => {
+        // MIGRAÇÃO: patientId é internacoes.id; evolucoes pendura em internacao_id.
+        const { data: evol, error: e1 } = await supabase
+          .from("evolucoes")
+          .select("soap, data_hora")
+          .eq("internacao_id", validPid)
+          .order("data_hora", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        // O diagnóstico vem de internacoes.hipotese_diagnostica (CID não tem coluna em internacoes).
+        const { data: internacao, error: e2 } = await supabase
+          .from("internacoes")
+          .select("hipotese_diagnostica")
+          .eq("id", validPid)
+          .maybeSingle();
+        if (e1 || e2) return { erro: true, bloco: "", origemDiag: "", vazioMsg: "" };
+        const origemDiag = cleanDiagnosisText((internacao as any)?.hipotese_diagnostica) || "";
         const parts: string[] = [];
-        if (dateStr) parts.push(`Evolução de ${dateStr}:`);
-
-        const subj = stripHtml(soap.subjective || soap.evolucao || "");
-        if (subj) parts.push(subj);
-
-        const assess = stripHtml(soap.assessment || "");
-        if (assess && assess !== subj) parts.push(`Avaliação: ${assess}`);
-
-        const plan = stripHtml(soap.plan || "");
-        if (plan) parts.push(`Conduta: ${plan}`);
-        // MIGRAÇÃO: diagnostic_hypotheses não tem coluna em evolucoes → omitido.
-
-        const obsText = parts.join("\n").trim();
-        if (obsText) {
-          setObservations(obsText);
-          setObservationsAutoFilled(true);
-          userEditedFields.current.obs = true;
-          imported = true;
+        const soap = (evol as any)?.soap;
+        if (soap) {
+          const evolDate = (evol as any).data_hora;
+          const dateStr = evolDate ? new Date(evolDate).toLocaleDateString("pt-BR") : "";
+          const stripHtml = (html: string) => (html || "").replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim();
+          if (dateStr) parts.push(`Evolução de ${dateStr}:`);
+          const subj = stripHtml(soap.subjective || soap.evolucao || "");
+          if (subj) parts.push(subj);
+          const assess = stripHtml(soap.assessment || "");
+          if (assess && assess !== subj) parts.push(`Avaliação: ${assess}`);
+          const plan = stripHtml(soap.plan || "");
+          if (plan) parts.push(`Conduta: ${plan}`);
         }
-      }
-
-      if (imported || diagFromInternacao) {
-        toast.success("Dados da evolução importados");
-      } else {
-        toast.info("Nenhuma evolução encontrada");
-      }
-    } catch (err) {
-      console.error("[APAC] importEvolution error:", err);
-      toast.error("Não foi possível importar evolução");
+        // So a linha de data, sem conteudo, nao conta como texto a importar.
+        const bloco = parts.length > 1 || (parts.length === 1 && !parts[0].startsWith("Evolução de ")) ? parts.join("\n").trim() : "";
+        return { erro: false, bloco, origemDiag, vazioMsg: "Nenhuma evolução encontrada" };
+      });
     } finally { setImportingEvolution(false); }
   };
 
@@ -3704,7 +3843,7 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div><Label className="text-xs text-muted-foreground">Diagnóstico Inicial</Label><Input value={diagnosis} onChange={(e) => { setDiagnosis(e.target.value); userEditedFields.current.diagnosis = true; }} placeholder="Descreva o diagnóstico" /></div>
+              <div><Label className="text-xs text-muted-foreground">Diagnóstico Inicial</Label><Input value={diagnosis} onInput={() => { diagGestos.current += 1; if (desfazerRef.current?.diag) invalidarDesfazer(); }} onChange={(e) => { setDiagnosis(e.target.value); userEditedFields.current.diagnosis = true; }} placeholder="Descreva o diagnóstico" /></div>
               <div className="grid grid-cols-3 gap-2">
                 <div><Label className="text-xs text-muted-foreground">CID-10 Principal *</Label><Input value={cidPrimary} onChange={(e) => { setCidPrimary(e.target.value); userEditedFields.current.cid = true; }} placeholder="I63.9" className="font-mono" /></div>
                 <div><Label className="text-xs text-muted-foreground">Secundário</Label><Input value={cidSecondary} onChange={(e) => setCidSecondary(e.target.value)} className="font-mono" /></div>
@@ -3721,15 +3860,15 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
                     )}
                   </div>
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" className="h-6 text-xs px-2 gap-1" onClick={importAdmission} disabled={!patientId || importingAdmission}>
+                    <Button variant="outline" size="sm" className="h-6 text-xs px-2 gap-1" onClick={(e) => { gatilhoImportacao.current = e.currentTarget; importAdmission(); }} disabled={!patientId || importingAdmission || !!previa}>
                       <FileText className="h-3 w-3" /> {importingAdmission ? "..." : "Admissão"}
                     </Button>
-                    <Button variant="outline" size="sm" className="h-6 text-xs px-2 gap-1" onClick={importEvolution} disabled={!patientId || importingEvolution}>
+                    <Button variant="outline" size="sm" className="h-6 text-xs px-2 gap-1" onClick={(e) => { gatilhoImportacao.current = e.currentTarget; importEvolution(); }} disabled={!patientId || importingEvolution || !!previa}>
                       <ClipboardList className="h-3 w-3" /> {importingEvolution ? "..." : "Evolução"}
                     </Button>
                   </div>
                 </div>
-                <Textarea value={observations} onChange={(e) => { setObservations(e.target.value); setObservationsAutoFilled(false); userEditedFields.current.obs = true; }} placeholder="Informações clínicas relevantes..." rows={6} />
+                <Textarea value={observations} onInput={() => { obsGestos.current += 1; if (desfazerRef.current?.obs) invalidarDesfazer(); }} onChange={(e) => { setObservations(e.target.value); setObservationsAutoFilled(false); userEditedFields.current.obs = true; }} placeholder="Informações clínicas relevantes..." rows={6} />
               </div>
             </CardContent>
           </Card>
@@ -3879,6 +4018,18 @@ function ApacEmbeddedForm({ patientName: initialPatientName, patientBed, patient
           Fechar sem imprimir NAO perde nada: a solicitacao ja esta gravada com o
           snapshot, e o laudo podera ser reemitido pelo historico.
         */}
+        {previa && (
+          <ImportPreviewDialog
+            key={previa.id}
+            titulo={`Importar dados da ${previa.fonte === "admissao" ? "admissão" : "evolução"}`}
+            editadoNaBusca={previa.editadoNaBusca}
+            obs={previa.obs ? { atual: previa.obs.atual, bloco: previa.obs.bloco } : null}
+            diag={previa.diag ? { atual: previa.diag.atual, origem: previa.diag.origem } : null}
+            onCancel={cancelarPrevia}
+            onApply={aplicarPrevia}
+            devolverFocoA={gatilhoImportacao.current}
+          />
+        )}
         <PostValidationPrintDialog
           open={!!apacPrintHtml}
           onOpenChange={(v) => { if (!v) { setApacPrintHtml(null); setApacCreatedRow(null); } }}
