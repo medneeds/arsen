@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
+import { AvisoDadosDesatualizados } from "@/components/AvisoDadosDesatualizados";
 import { useQueryClient } from "@tanstack/react-query";
 import { prefetchPatient } from "@/lib/prefetchPatient";
 import { usePatients } from "@/hooks/usePatients";
@@ -198,7 +199,7 @@ export default function PainelClinicoPage() {
   const { currentDepartment, currentSectorCode } = useDepartment();
   const scopedDepartment = currentSectorCode ? undefined : currentDepartment;
   const scopedSector = currentSectorCode || undefined;
-  const { patients: dbPatients, isLoading, updatePatient } = usePatients(scopedDepartment, scopedSector);
+  const { patients: dbPatients, isLoading, updatePatient, refetch: refetchPacientes, dadosDesatualizados, atualizadoEm } = usePatients(scopedDepartment, scopedSector);
   const { sectors: dbSectors } = useSectorNavigation(); // MIGRAÇÃO: setores do banco (alas→setores)
   const { currentHospital } = useHospital();
   const { getStatus: getTodaysPrescriptionStatus } = useTodaysPrescriptions(currentHospital?.id ?? null);
@@ -447,6 +448,7 @@ export default function PainelClinicoPage() {
       {/* Table */}
       <ScrollArea className="flex-1">
         <div className="p-2 sm:p-4 overflow-x-auto">
+          <AvisoDadosDesatualizados ativo={dadosDesatualizados} atualizadoEm={atualizadoEm} onTentar={() => refetchPacientes()} />
           {isLoading ? (
             <div className="flex items-center justify-center py-20 text-muted-foreground">
               Carregando pacientes...

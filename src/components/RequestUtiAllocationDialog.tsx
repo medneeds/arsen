@@ -118,7 +118,8 @@ export function RequestUtiAllocationDialog({ open, onOpenChange, onAllocated }: 
   const { currentDepartment } = useDepartment();
   const { currentHospital, currentState } = useHospital();
   const { user } = useAuth();
-  const { createPatient } = usePatients("UTI");
+  // So a mutacao: sem carga nem realtime (o mapa ja carrega e recarrega em onAllocated).
+  const { createPatient } = usePatients("UTI", undefined, { carregar: false });
   const { createRequest } = useBedAllocationRequests();
 
   // Form state

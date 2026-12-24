@@ -1,5 +1,5 @@
 // @ts-ignore - React module/types are resolved by the app build environment
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Patient, SectorType, isSectorType } from "@/types/patient";
 import { useToast } from "@/hooks/use-toast";
@@ -15,6 +15,7 @@ import { ADMISSION_STATUS } from "@/lib/admissionStatus";
 import { fetchPendingInternalTransferInternacaoIds, fetchLatestSectorEntryByInternacao } from "@/lib/internalTransfer";
 import { sectorRequiresSaps } from "@/lib/sectorComplexity";
 import { pruneStaleDonePendencies } from "@/lib/pendencyMarker";
+import { criarControleDeVez, escopoDe, visaoDoEscopo } from "@/lib/controleDeVez";
 
 export const GHOST_PREFIXES = ['ARQ-', 'ARCHIVED-', '_GHOST_'];
 
@@ -31,9 +32,23 @@ export const isGhostBed = (bedNumber?: string | null) => {
 const splitLines = (value?: string | null): string[] =>
   value ? value.split('\n').filter(Boolean) : [];
 
-export function usePatients(department?: Department, sector?: string) {
+/**
+ * `carregar: false` (24/12/2026): para quem so usa as mutacoes (createPatient)
+ * — os dialogos de alocacao ficam montados fechados no mapa e cada um fazia a
+ * carga do hospital inteiro (6 requisicoes) + canal de realtime, disputando as
+ * conexoes com a carga do proprio mapa; uma falha nessa carga invisivel ainda
+ * estourava "Erro ao carregar pacientes" com o mapa certo na tela.
+ */
+export function usePatients(department?: Department, sector?: string, opcoes?: { carregar?: boolean }) {
+  const carregar = opcoes?.carregar !== false;
   const [patients, setPatients] = useState<Patient[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(carregar);
+  const vezRef = useRef(criarControleDeVez());
+  // Escopo em que `patients` foi carregado + aviso de dados possivelmente velhos.
+  const [escopoDados, setEscopoDados] = useState<string | null>(null);
+  const escopoDadosRef = useRef<string | null>(null);
+  const [desatualizadoDesde, setDesatualizadoDesde] = useState<Date | null>(null);
+  const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null);
   const { toast } = useToast();
   const { currentState, currentHospital } = useHospital();
   const { user } = useAuth();
@@ -126,12 +141,22 @@ export function usePatients(department?: Department, sector?: string) {
   };
 
   const fetchPatients = async (opts?: { silent?: boolean }) => {
+    if (!carregar) return;
+    // Cargas sobrepostas (inicial, realtime, refetch) coordenadas em
+    // lib/controleDeVez: dados da mais nova bem-sucedida, aviso se a carga
+    // explicita ficou sem dados, loader enquanto houver explicita pendente.
+    const controle = vezRef.current;
+    const ticket = controle.iniciar(!!opts?.silent);
+    const escopoDaCarga = escopoDe(currentHospital?.id, department, sector, { estadoId: currentState?.id, usuarioId: user?.id });
+    let ok = false;
+    let dados: Patient[] | undefined;
+    let falha: unknown = null;
     // Loader visivel so na carga inicial / troca de setor. As atualizacoes de
     // realtime passam `silent` para nao piscar o loader do mapa a cada evento.
     if (!opts?.silent) setIsLoading(true);
     try {
       if (!currentHospital || !currentState) {
-        setIsLoading(false);
+        ok = true; // sem contexto ainda: nada a carregar, nao e erro
         return;
       }
 
@@ -392,23 +417,46 @@ export function usePatients(department?: Department, sector?: string) {
         }
       }
 
-      setPatients(sortedPatients);
+      dados = sortedPatients;
+      ok = true;
     } catch (error) {
+      falha = error;
       console.error('Error fetching patients:', error);
+    } finally {
+      const r = controle.concluir(ticket, ok);
+      if (r.aplicar && dados) {
+        setPatients(dados);
+        escopoDadosRef.current = escopoDaCarga;
+        setEscopoDados(escopoDaCarga);
+        setAtualizadoEm(new Date());
+      } else if (r.avisarErro && escopoDadosRef.current !== escopoDaCarga) {
+        // Falhou a carga de um escopo NOVO (troca de setor/hospital): a lista
+        // em memoria e do escopo anterior e nunca pode ser mostrada; sem isto a
+        // barreira deixava a tela "carregando" para sempre. Fica lista vazia
+        // do escopo atual + toast + aviso com "Tentar novamente".
+        setPatients([]);
+        escopoDadosRef.current = escopoDaCarga;
+        setEscopoDados(escopoDaCarga);
+        setAtualizadoEm(null);
+      }
+      if (r.desatualizado === true) setDesatualizadoDesde((d) => d ?? new Date());
+      if (r.desatualizado === false) setDesatualizadoDesde(null);
       // So alerta o usuario na carga EXPLICITA/inicial. Em refetch de FUNDO (silent —
       // realtime/polling, intermitente na VPS), uma falha transitoria NAO deve
       // estourar toast sozinha: mantem os dados ja na tela (nao limpa setPatients) e
       // registra so no console. Antes, um blip de rede no refetch de fundo disparava
       // "Erro ao carregar pacientes" sem o usuario fazer nada, com dados validos na tela.
-      if (!opts?.silent) {
+      // Antes: so `!silent` avisava. Agora tambem avisa quando uma recarga
+      // silenciosa falha depois de superar uma carga explicita que ficou sem
+      // dados (o mapa ficaria vazio sem erro).
+      if (r.avisarErro) {
         toast({
           title: "Erro ao carregar pacientes",
-          description: `Não foi possível carregar os dados dos pacientes.${error instanceof Error && error.message ? ` Motivo: ${error.message}` : ''}`,
+          description: `Não foi possível carregar os dados dos pacientes.${falha instanceof Error && falha.message ? ` Motivo: ${falha.message}` : ''}`,
           variant: "destructive",
         });
       }
-    } finally {
-      setIsLoading(false);
+      if (r.desligarLoader) setIsLoading(false);
     }
   };
 
@@ -857,7 +905,9 @@ export function usePatients(department?: Department, sector?: string) {
   };
 
   useEffect(() => {
+    if (!carregar) return;
     if (!currentHospital || !currentState) return;
+    const controleDeVez = vezRef.current; // copia local para o cleanup
 
     fetchPatients();
 
@@ -927,13 +977,20 @@ export function usePatients(department?: Department, sector?: string) {
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      controleDeVez.invalidar(); // carga em voo do setor anterior nao aplica mais
       supabase.removeChannel(channel);
     };
-  }, [department, sector, currentHospital, currentState]);
+  }, [department, sector, currentHospital, currentState, carregar, user?.id]);
 
+  // Barreira de render: lista de outro escopo nunca e devolvida (nem no quadro
+  // entre a troca de setor e o efeito rodar).
+  const visao = visaoDoEscopo(patients, escopoDados, escopoDe(currentHospital?.id, department, sector, { estadoId: currentState?.id, usuarioId: user?.id }), isLoading, carregar);
   return {
-    patients,
-    isLoading,
+    patients: visao.lista,
+    isLoading: visao.carregando,
+    /** Ultima recarga falhou e a lista exibida e anterior a ela. */
+    dadosDesatualizados: visao.mesmoEscopo && desatualizadoDesde !== null,
+    atualizadoEm: visao.mesmoEscopo ? atualizadoEm : null,
     updatePatient,
     createPatient,
     deletePatient,

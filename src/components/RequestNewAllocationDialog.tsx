@@ -161,7 +161,8 @@ export function RequestNewAllocationDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const { createRequest } = useBedAllocationRequests();
-  const { createPatient } = usePatients();
+  // So a mutacao: sem carga nem realtime (o mapa ja carrega e recarrega em onAllocated).
+  const { createPatient } = usePatients(undefined, undefined, { carregar: false });
   const { currentDepartment } = useDepartment();
   const { currentHospital, currentState } = useHospital();
   const { user } = useAuth();

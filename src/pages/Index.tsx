@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { AvisoDadosDesatualizados } from "@/components/AvisoDadosDesatualizados";
 import { useNavigate } from "react-router-dom";
 import { UtiSectorSection } from "@/components/UtiSectorSection";
 import { PreAdmissionSection, type PreAdmissionSectionHandle } from "@/components/PreAdmissionSection";
@@ -236,7 +237,7 @@ const Index = ({ embedded = false }: IndexProps = {}) => {
   };
   
   // Use real database patients filtered by active sector on bed map
-  const { patients: dbPatients, isLoading: patientsLoading, updatePatient: dbUpdatePatient, createPatient: dbCreatePatient, deletePatient: dbDeletePatient, releaseBedPreAdmission: dbReleaseBedPreAdmission, reorderPatients: dbReorderPatients, refetch } = usePatients(undefined, activeSector);
+  const { patients: dbPatients, isLoading: patientsLoading, updatePatient: dbUpdatePatient, createPatient: dbCreatePatient, deletePatient: dbDeletePatient, releaseBedPreAdmission: dbReleaseBedPreAdmission, reorderPatients: dbReorderPatients, refetch, dadosDesatualizados, atualizadoEm } = usePatients(undefined, activeSector);
   const [patients, setPatients] = useState<Patient[]>(dbPatients);
 
   // Alerta de alta iminente — notifica uma vez por sessão quando alta < 24h
@@ -1013,6 +1014,7 @@ const Index = ({ embedded = false }: IndexProps = {}) => {
           {/* Main Content — sem cabeçalho duplicado; ações ficam no BreadcrumbBar */}
           <main className="w-full max-w-full px-2 sm:px-4 py-2 sm:py-6 print:py-0 print:px-1 print:pt-3 overflow-x-hidden">
             <div className="space-y-2 sm:space-y-4 print:space-y-1">
+              <AvisoDadosDesatualizados ativo={dadosDesatualizados} atualizadoEm={atualizadoEm} onTentar={() => refetch()} />
               {/* Unified breadcrumb bar com ações integradas.
                   Embutido no NIR, o hospedeiro ja tem o proprio cabecalho —
                   montar este produziria duas barras empilhadas. */}
