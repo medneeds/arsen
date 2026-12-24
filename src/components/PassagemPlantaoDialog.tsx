@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { extrairDaEvolucao, type Soap } from "@/lib/evolucaoFontes";
+import {
+  carregarAntecedentes, chaveDaSessao, estadoVisivel, podeImprimir,
+  type BuscaPorInternacao, type EstadoAntecedentes, type LinhaEvolucao,
+} from "@/lib/antecedentesPassagem";
 import type { Patient } from "@/types/patient";
 import { Button } from "@/components/ui/button";
-import { X, Printer, ClipboardList } from "lucide-react";
+import { X, Printer, ClipboardList, Loader2 } from "lucide-react";
 import { stripPendencyMarker } from "@/lib/pendencyMarker";
 import { DocumentHeader } from "@/components/DocumentHeader";
 import { getSectorDisplayLabel } from "@/utils/bedNaming";
@@ -87,50 +90,50 @@ function Cell({ items, highlighted }: { items?: string[]; highlighted?: number[]
 
 /**
  * Antecedentes por internacao, lidos das EVOLUCOES (rotina primeiro, suspensas
- * fora — mesma fonte unica do card do paciente e do Laudo AIH). Antes a coluna
- * lia patient.medicalHistory = internacoes.historia_clinica, que guarda a HDA da
- * admissao. Busca so as chaves necessarias do soap, uma consulta para o setor.
+ * fora — mesma fonte unica do card do paciente e do Laudo AIH). A regra de
+ * estado (chave, falha, limite) mora em lib/antecedentesPassagem, testada com
+ * dados sinteticos; aqui fica so a ligacao com o React e o Supabase.
  */
-function useAntecedentesDasEvolucoes(ids: string[], enabled: boolean): Record<string, string[]> {
-  const [mapa, setMapa] = useState<Record<string, string[]>>({});
-  const chave = ids.join(",");
+const buscarDaInternacao: BuscaPorInternacao = async (internacaoId, cursor, limite) => {
+  // Select como string comum: o literal com caminhos JSON estoura a
+  // inferencia de tipos do supabase-js (TS2589).
+  const colunas: string = "id, data_hora, antecedentes:soap->antecedentes, tipo:soap->__evolution_type, tipo_legado:soap->type, suspensa_em:soap->__suspended_at";
+  let q = supabase
+    .from("evolucoes")
+    .select(colunas)
+    .eq("internacao_id", internacaoId)
+    .neq("status", "suspensa") // status e NOT NULL (padrao 'rascunho'): neq nao perde linhas
+    .not("soap->antecedentes", "is", null);
+  // Cursor (data_hora, id): estavel mesmo se linhas sumirem entre paginas.
+  if (cursor) q = q.or(`data_hora.lt."${cursor.data_hora}",and(data_hora.eq."${cursor.data_hora}",id.lt.${cursor.id})`);
+  const { data, error } = await q
+    .order("data_hora", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limite);
+  return { data: (data as unknown as LinhaEvolucao[] | null) ?? null, error };
+};
+
+function useAntecedentesDasEvolucoes(ids: string[], enabled: boolean): EstadoAntecedentes {
+  const [estado, setEstado] = useState<EstadoAntecedentes | null>(null);
+  const [sessao, setSessao] = useState(0);
+  const [abertoAntes, setAbertoAntes] = useState(enabled);
+  // Ajuste durante o render (sem esperar efeito): abrir ou fechar descarta o
+  // resultado e cada abertura ganha sessao nova. Nenhum quadro mostra o
+  // "pronto" da abertura anterior, mesmo com fechar/reabrir rapido.
+  if (enabled !== abertoAntes) {
+    setAbertoAntes(enabled);
+    setEstado(null);
+    if (enabled) setSessao((n) => n + 1);
+  }
+  const chave = chaveDaSessao(ids, sessao);
   useEffect(() => {
-    if (!enabled || ids.length === 0) { setMapa({}); return; }
-    let vivo = true;
-    (async () => {
-      // Select como string comum: o literal com caminhos JSON estoura a
-      // inferencia de tipos do supabase-js (TS2589).
-      const colunas: string = "internacao_id, status, data_hora, antecedentes:soap->antecedentes, tipo:soap->__evolution_type, tipo_legado:soap->type, suspensa_em:soap->__suspended_at";
-      const { data, error } = await supabase
-        .from("evolucoes")
-        .select(colunas)
-        .in("internacao_id", ids)
-        .neq("status", "suspensa")
-        .order("data_hora", { ascending: false })
-        .limit(5000);
-      if (!vivo) return;
-      if (error || !data) { setMapa({}); return; }
-      const porInternacao: Record<string, Soap[]> = {};
-      for (const r of data as unknown as Record<string, unknown>[]) {
-        const id = r.internacao_id as string;
-        (porInternacao[id] ??= []).push({
-          antecedentes: r.antecedentes,
-          __evolution_type: r.tipo,
-          type: r.tipo_legado,
-          __suspended_at: r.suspensa_em,
-        });
-      }
-      const out: Record<string, string[]> = {};
-      for (const [id, soaps] of Object.entries(porInternacao)) {
-        const c = extrairDaEvolucao(soaps).comorbidades;
-        if (c.length) out[id] = c;
-      }
-      setMapa(out);
-    })();
+    if (!enabled) return;
+    let vivo = true; // resposta de consulta antiga (outra chave/sessao) e descartada
+    void carregarAntecedentes(ids, buscarDaInternacao, chave).then((r) => { if (vivo) setEstado(r); });
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chave, enabled]);
-  return mapa;
+  return estadoVisivel(enabled ? estado : null, chave);
 }
 
 export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: Props) {
@@ -140,7 +143,11 @@ export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: 
     () => patients.filter((p) => !p.isVacant && p.name?.trim() && p.bedNumber),
     [patients],
   );
-  const antecedentesEvo = useAntecedentesDasEvolucoes(eligible.map((p) => p.id), open);
+  const estadoAnt = useAntecedentesDasEvolucoes(eligible.map((p) => p.id), open);
+  const antecedentesEvo = estadoAnt.mapa;
+  const statusAntecedentes = estadoAnt.status;
+  const carregando = statusAntecedentes === "carregando" && eligible.length > 0;
+  const imprimivel = podeImprimir(estadoAnt, eligible.length);
   if (!open) return null;
 
   // Com varios setores na folha, o setor vai na celula de identificacao.
@@ -150,6 +157,8 @@ export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: 
   });
 
   const handlePrint = () => {
+    // Nunca imprime folha incompleta: a tela e o papel tem de ser iguais.
+    if (!imprimivel) return;
     const el = printRef.current;
     if (!el) return;
     const w = window.open("", "_blank", "width=1300,height=850");
@@ -181,8 +190,13 @@ export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: 
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Button size="sm" onClick={handlePrint} disabled={eligible.length === 0}>
-            <Printer className="h-4 w-4 mr-1" /> Imprimir
+          {statusAntecedentes === "erro" && (
+            <span className="text-xs text-warning-on-soft">Antecedentes da evolução indisponíveis: exibindo o campo da admissão</span>
+          )}
+          <Button size="sm" onClick={handlePrint} disabled={!imprimivel}>
+            {carregando
+              ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" /> Carregando…</>
+              : <><Printer className="h-4 w-4 mr-1" /> Imprimir</>}
           </Button>
           <Button size="sm" variant="outline" onClick={onClose}>
             <X className="h-4 w-4 mr-1" /> Fechar
@@ -202,6 +216,11 @@ export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: 
             width="100%"
           />
           <div style={{ height: "6px" }} />
+          {statusAntecedentes === "erro" && eligible.length > 0 && (
+            <div style={{ fontSize: "9px", color: "#92400e", margin: "0 0 4px" }}>
+              Antecedentes das evoluções indisponíveis no momento da emissão: a coluna mostra o campo da admissão.
+            </div>
+          )}
 
           {eligible.length === 0 ? (
             <div className="pdp-none">Nenhum paciente ativo neste setor.</div>
@@ -243,9 +262,11 @@ export function PassagemPlantaoDialog({ open, onClose, patients, sectorLabel }: 
                       <td><Cell items={p.diagnoses} highlighted={p.highlightedDiagnoses} /></td>
                       {/* Antecedentes da evolucao; sem registro em evolucao, reserva no
                           campo antigo (destaques so valem para a lista antiga). */}
-                      <td>{antecedentesEvo[p.id]
-                        ? <Cell items={antecedentesEvo[p.id]} />
-                        : <Cell items={p.medicalHistory} highlighted={p.highlightedMedicalHistory} />}</td>
+                      <td>{carregando
+                        ? <span className="pdp-none">carregando…</span>
+                        : antecedentesEvo[p.id]
+                          ? <Cell items={antecedentesEvo[p.id]} />
+                          : <Cell items={p.medicalHistory} highlighted={p.highlightedMedicalHistory} />}</td>
                       <td><Cell items={p.therapeuticPlan} highlighted={p.highlightedConducts} /></td>
                       <td><Cell items={p.pendencies?.map(stripPendencyMarker)} highlighted={p.highlightedPendencies} /></td>
                     </tr>

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Search, Eye, ClipboardList, Clock, AlertTriangle, Pencil, Check, X, Plus, Printer} from "lucide-react";
 import { RoundSectorPrintDialog } from "@/components/RoundSectorPrintDialog";
 import { PassagemPlantaoDialog } from "@/components/PassagemPlantaoDialog";
+import { rotuloSetorDoFiltro } from "@/lib/rotuloSetorPainel";
 import { DischargeStatusRibbon } from "@/components/DischargeStatusRibbon";
 import { toast } from "@/hooks/use-toast";
 import { BreadcrumbBar } from "@/components/BreadcrumbBar";
@@ -399,17 +400,18 @@ export default function PainelClinicoPage() {
       </div>
 
       {/* SAPS 3 pending global banner removed — non-blocking indicator stays in table column */}
-      <PassagemPlantaoDialog
+      {/* Montado so enquanto aberto: fechar desmonta e zera o estado da folha. */}
+      {handoverOpen && <PassagemPlantaoDialog
         open={handoverOpen}
         onClose={() => setHandoverOpen(false)}
         patients={filteredPatients}
-        sectorLabel={sectorFilter === "all" ? "Todos os setores" : sectorFilter}
-      />
+        sectorLabel={rotuloSetorDoFiltro(sectorFilter)}
+      />}
       <RoundSectorPrintDialog
         open={roundDialogOpen}
         onOpenChange={setRoundDialogOpen}
         patients={filteredPatients}
-        sectorLabel={sectorFilter === "all" ? "Todos os setores" : sectorFilter}
+        sectorLabel={rotuloSetorDoFiltro(sectorFilter)}
       />
 
       {/* Search bar below header */}

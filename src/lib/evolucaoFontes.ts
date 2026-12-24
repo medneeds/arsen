@@ -96,7 +96,7 @@ const cidCodigo = (v: unknown) => {
 const tipoDe = (s: Soap) => (typeof s.__evolution_type === "string" ? s.__evolution_type : typeof s.type === "string" ? s.type : "");
 const ehAdmissao = (s: Soap) => s.__evolution_type === "admission" || s.type === "admission";
 /** Vespertina, noturna e intercorrencia: registros curtos, complementares a rotina. */
-const ehComplementar = (s: Soap) => ["intercurrence", "vespertina", "noturna"].includes(tipoDe(s));
+export const ehComplementar = (s: Soap): boolean => ["intercurrence", "vespertina", "noturna"].includes(tipoDe(s));
 const ehSuspensa = (s: Soap) => !!s.__suspended_at;
 
 /**
