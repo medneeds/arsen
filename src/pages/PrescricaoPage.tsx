@@ -78,8 +78,8 @@ import { AprazamentoMedicoDialog } from "@/components/AprazamentoMedicoDialog";
 import { FEATURE_APRAZAMENTO_MEDICO } from "@/config/featureFlags";
 import { volumePorHorario } from "@/lib/aprazamentoItens";
 import {
-  alternarFrequencia, aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, definirHorasAvulsas, historicoDosItens,
-  janelaDaValidacao, planejarAprazamentoMedico, restaurarSugestao, rodapeAprazamento, textoSemHorarioDoItem, trocarOpcao,
+  alternarFrequencia, aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, checarPorVolume, definirHorasAvulsas, definirModoChecagem, definirVolumeEtapa, historicoDosItens,
+  janelaDaValidacao, planejarAprazamentoMedico, redistribuirVolumes, restaurarSugestao, rodapeAprazamento, textoSemHorarioDoItem, trocarOpcao,
   type AprazamentoMedico, type PlanoAprazamento,
 } from "@/lib/aprazamentoMedico";
 import { buildPrescriptionPrintOptions } from "@/lib/prescriptionPrintOptions";
@@ -12163,6 +12163,9 @@ const PrescricaoPage = () => {
           onAlternarFrequencia={(ih) => setApzPlano((p) => (p ? alternarFrequencia(p, ih) : p))}
           onDefinirHoras={(itemId, horas) => setApzPlano((p) => (p ? definirHorasAvulsas(p, itemId, horas) : p))}
           onRestaurar={(itemId) => setApzPlano((p) => (p ? restaurarSugestao(p, itemId) : p))}
+          onModoChecagem={(itemId, modo) => setApzPlano((p) => (p ? definirModoChecagem(p, itemId, modo) : p))}
+          onVolumeEtapa={(itemId, hora, ml) => setApzPlano((p) => (p ? definirVolumeEtapa(p, itemId, hora, ml) : p))}
+          onRedistribuir={(itemId) => setApzPlano((p) => (p ? redistribuirVolumes(p, itemId) : p))}
           onConfirmar={confirmarAprazamento}
           onPular={pularAprazamento}
         />
@@ -12224,19 +12227,42 @@ const PrescricaoPage = () => {
 function CaixasAprazamento({ apz, volume }: { apz: AprazamentoMedico; volume?: number | null }) {
   // Hidratacao e dieta/agua em grade: o volume (mL, sem unidade) sai embaixo
   // de cada horario (23/12/2026, pedido do Artur: "500 500", "250 250").
-  const vol = volume != null && volume > 0 ? String(Math.round(volume)) : null;
+  // Dieta/agua conferida (25/12/2026): volume gravado por horario; no modo
+  // "checar por volume" sai so o volume com a caixinha, sem hora.
+  const vol = volume != null && volume > 0 ? Math.round(volume) : null;
+  const caixas = caixasDoImpresso(apz);
+  const porVolume = checarPorVolume(apz);
+  const algumVol = vol != null || caixas.some((c) => c.volume);
+  if (porVolume) {
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline' }}>
+        {caixas.map((c, i) => {
+          const v = c.volume ?? vol;
+          return c.proxima ? (
+            <span key={`p${i}`} style={{ margin: '0 6px 4px 0', fontSize: '8pt', fontWeight: 600, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>{v ?? c.rotulo} próx.</span>
+          ) : (
+            <span key={i} style={{ margin: '0 8px 4px 0', display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5pt', fontWeight: 800, color: '#0c4a6e', fontVariantNumeric: 'tabular-nums' }}>
+              <span style={{ display: 'inline-block', width: '9px', height: '9px', border: '1px solid #0f172a', borderRadius: '1px' }} />
+              {v ?? c.rotulo}
+            </span>
+          );
+        })}
+      </div>
+    );
+  }
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: vol ? 'flex-start' : 'baseline' }}>
-      {caixasDoImpresso(apz).map((c, i) => {
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: algumVol ? 'flex-start' : 'baseline' }}>
+      {caixas.map((c, i) => {
         const [hora, d1] = c.diaSeguinte ? [c.rotulo.replace(/\s*D\+1$/, ''), true] : [c.rotulo, false];
+        const v = c.volume ?? vol;
         return c.proxima ? (
           <span key={`p${i}`} style={{ margin: '0 6px 4px 0', fontSize: '8pt', fontWeight: 600, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>{c.rotulo} próx.</span>
         ) : (
-          <span key={i} style={{ margin: '0 6px 4px 0', display: vol ? 'inline-flex' : undefined, flexDirection: vol ? 'column' : undefined, alignItems: vol ? 'center' : undefined }}>
+          <span key={i} style={{ margin: '0 6px 4px 0', display: v ? 'inline-flex' : undefined, flexDirection: v ? 'column' : undefined, alignItems: v ? 'center' : undefined }}>
             <span style={{ padding: '0 1px', fontSize: '10.5pt', fontWeight: 800, lineHeight: 1.3, color: '#0f172a', fontVariantNumeric: 'tabular-nums', backgroundColor: c.primeira ? '#fee2e2' : undefined, borderRadius: c.primeira ? '2px' : undefined }}>
               {hora}{c.primeira ? ' 1ª' : ''}{d1 && <span style={{ fontSize: '7.5pt', fontWeight: 700 }}>{'\u00a0'}D+1</span>}
             </span>
-            {vol && <span style={{ fontSize: '8.5pt', fontWeight: 700, lineHeight: 1.1, color: '#0c4a6e', fontVariantNumeric: 'tabular-nums' }}>{vol}</span>}
+            {v ? <span style={{ fontSize: '8.5pt', fontWeight: 700, lineHeight: 1.1, color: '#0c4a6e', fontVariantNumeric: 'tabular-nums' }}>{v}</span> : null}
           </span>
         );
       })}

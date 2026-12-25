@@ -4,7 +4,7 @@
  * antes (impresso com a coluna em branco). Nos dois casos segue para a etapa
  * de impressao de sempre.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Droplets, History, Loader2, Pencil, Pill, RefreshCw, Repeat, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fortalezaParts } from "@/lib/docPrefixes";
-import { choquesDeHorario, formatarHoraAprazamento, gruposDeFrequencia, horasDaLinha, iniciaNaValidacao, proximaOpcao, type LinhaAprazamento, type OrigemAprazamento, type PlanoAprazamento } from "@/lib/aprazamentoMedico";
+import { choquesDeHorario, formatarHoraAprazamento, gruposDeFrequencia, horasDaLinha, iniciaNaValidacao, proximaOpcao, type LinhaAprazamento, type ModoChecagem, type OrigemAprazamento, type PlanoAprazamento } from "@/lib/aprazamentoMedico";
 
 const ORIGEM: Record<OrigemAprazamento, { label: string; cls: string; Icon: React.ElementType }> = {
   anterior: { label: "Mantido da anterior", cls: "bg-primary/10 text-primary border-primary/20", Icon: History },
@@ -100,6 +100,86 @@ function SeletorHorasAvulsas({ linha, plano, disabled, onDefinir, onRestaurar }:
   );
 }
 
+/** Campo de volume de uma etapa: grava ao sair do campo ou com Enter. */
+function CampoVolume({ hora, ml, disabled, onSalvar }: { hora: number; ml: number | undefined; disabled: boolean; onSalvar: (ml: number) => void }) {
+  const [txt, setTxt] = useState<string | null>(null);
+  const salvar = () => {
+    if (txt == null) return;
+    const n = Number(txt.replace(",", "."));
+    if (Number.isFinite(n) && n >= 1 && n <= 5000) onSalvar(Math.round(n));
+    setTxt(null);
+  };
+  return (
+    <label className="inline-flex flex-col items-center gap-0.5">
+      <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">{String(hora).padStart(2, "0")}h</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        aria-label={`Volume das ${String(hora).padStart(2, "0")}h em mL`}
+        disabled={disabled}
+        value={txt ?? (ml != null ? String(ml) : "")}
+        onChange={(e) => setTxt(e.target.value.replace(/[^\d]/g, "").slice(0, 4))}
+        onBlur={salvar}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); salvar(); } }}
+        className="h-7 w-14 rounded-md border border-border bg-background px-1 text-center text-xs font-semibold tabular-nums"
+      />
+    </label>
+  );
+}
+
+/**
+ * Dieta/agua (25/12/2026): volume de cada horario (editavel) e o modo de
+ * checagem no impresso: "Horários" (hora com o volume embaixo) ou "Por volume"
+ * (so o volume, a equipe marca ao administrar).
+ */
+function ControlesNutricao({ linha, disabled, onModo, onVolume, onRedistribuir }: {
+  linha: LinhaAprazamento;
+  disabled: boolean;
+  onModo: (m: ModoChecagem) => void;
+  onVolume: (hora: number, ml: number) => void;
+  onRedistribuir: () => void;
+}) {
+  const n = linha.nutricao;
+  const horas = horasDaLinha(linha);
+  if (!n || !horas.length) return null;
+  const total = horas.reduce((t, h) => t + (n.volumes[h] ?? 0), 0);
+  return (
+    <div className="mt-1.5 space-y-1.5 rounded-md border border-border/70 bg-muted/30 p-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className="font-semibold text-muted-foreground">No impresso:</span>
+        {(["horario", "volume"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            disabled={disabled}
+            aria-pressed={n.modo === m}
+            onClick={() => onModo(m)}
+            className={cn(
+              "h-6 rounded-md border px-2 font-semibold transition-colors",
+              n.modo === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-muted",
+            )}
+          >{m === "horario" ? "Horários" : "Checar por volume"}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-1.5">
+        {horas.map((h) => (
+          <CampoVolume key={`${h}-${n.volumes[h] ?? ""}`} hora={h} ml={n.volumes[h]} disabled={disabled} onSalvar={(ml) => onVolume(h, ml)} />
+        ))}
+        <span className="pb-1 text-[11px] text-muted-foreground tabular-nums">= {total.toLocaleString("pt-BR")} mL{n.base?.tipo === "dia" ? ` de ${Math.round(n.base.total).toLocaleString("pt-BR")} mL/dia` : ""}</span>
+        {n.ajustado && n.base?.tipo === "dia" && (
+          <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px]" disabled={disabled} onClick={onRedistribuir}><RotateCcw className="h-3 w-3" />Dividir igual</Button>
+        )}
+      </div>
+      <div className="text-[10px] text-muted-foreground">
+        {n.modo === "volume"
+          ? `Impresso: ${horas.map((h) => `☐ ${n.volumes[h] ?? "—"}`).join("   ")} (sem hora; a equipe anota ao administrar)`
+          : `Impresso: hora com o volume embaixo (${horas.map((h) => `${String(h).padStart(2, "0")}h/${n.volumes[h] ?? "—"}`).join(" · ")})`}
+      </div>
+      {n.aviso && <div className="flex items-center gap-1 text-[11px] text-warning-on-soft"><AlertTriangle className="h-3 w-3 shrink-0" />{n.aviso}</div>}
+    </div>
+  );
+}
+
 const dataHora = (d: Date) => {
   const p = fortalezaParts(d);
   return `${String(p.day).padStart(2, "0")}/${String(p.month).padStart(2, "0")} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
@@ -127,11 +207,15 @@ interface Props {
   onAlternarFrequencia?: (intervaloH: number) => void;
   onDefinirHoras: (itemId: string, horas: number[]) => void;
   onRestaurar: (itemId: string) => void;
+  /** Dieta/agua: modo de checagem no impresso e volume por horario. */
+  onModoChecagem?: (itemId: string, modo: ModoChecagem) => void;
+  onVolumeEtapa?: (itemId: string, hora: number, ml: number) => void;
+  onRedistribuir?: (itemId: string) => void;
   onConfirmar: () => void;
   onPular: () => void;
 }
 
-export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmarBloqueado, modo = "validacao", onTrocarOpcao, onAlternarFrequencia, onDefinirHoras, onRestaurar, onConfirmar, onPular }: Props) {
+export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmarBloqueado, modo = "validacao", onTrocarOpcao, onAlternarFrequencia, onDefinirHoras, onRestaurar, onModoChecagem, onVolumeEtapa, onRedistribuir, onConfirmar, onPular }: Props) {
   const aprazados = useMemo(() => plano?.linhas.filter((l) => l.horarios.length > 0 || l.proximas.length > 0).length ?? 0, [plano]);
   const ajustados = useMemo(() => plano?.linhas.some((l) => l.origem === "medico") ?? false, [plano]);
   const total = plano?.linhas.length ?? 0;
@@ -235,6 +319,15 @@ export function AprazamentoMedicoDialog({ open, plano, erro, salvando, confirmar
                         {l.nota && (l.horarios.length > 0 || l.proximas.length > 0) && <div className="mt-1 text-[11px] text-muted-foreground">{l.nota}</div>}
                         {l.aviso && <div className="mt-1 flex items-center gap-1 text-[11px] text-warning-on-soft"><AlertTriangle className="h-3 w-3 shrink-0" />{l.aviso}</div>}
                         {choques.get(l.itemId) && <div className="mt-1 flex items-center gap-1 text-[11px] text-warning-on-soft"><AlertTriangle className="h-3 w-3 shrink-0" />Mesmo horário: {choques.get(l.itemId)}</div>}
+                        {l.nutricao && onModoChecagem && onVolumeEtapa && (
+                          <ControlesNutricao
+                            linha={l}
+                            disabled={salvando}
+                            onModo={(m) => onModoChecagem(l.itemId, m)}
+                            onVolume={(h, ml) => onVolumeEtapa(l.itemId, h, ml)}
+                            onRedistribuir={() => onRedistribuir?.(l.itemId)}
+                          />
+                        )}
                       </td>
                       <td className="py-2 pr-6 space-y-1.5">
                         {(l.origem === "medico" ? (l.sugestao?.opcoes.length ?? 0) > 0 : l.opcoes.length > 0 && (l.horarios.length > 0 || l.proximas.length > 0)) && (

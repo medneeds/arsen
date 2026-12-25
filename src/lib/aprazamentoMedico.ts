@@ -41,7 +41,7 @@ import {
   gradeOptions, intervaloHoras, suggestSchedule,
   type ClasseFarmaco, type GradeOption,
 } from "./aprazamentoHmdm.ts";
-import { itensAprazaveis, type ItemAprazavel, type TipoAprazamento } from "./aprazamentoItens.ts";
+import { dividirVolume, itensAprazaveis, type ItemAprazavel, type TipoAprazamento, type VolumeBase } from "./aprazamentoItens.ts";
 import { etapasLivres } from "./prescriptionIntervals.ts";
 import { nextWindow, prescriptionValidityWindow, windowHourToDate, type ValidityWindow } from "./prescriptionValidity.ts";
 import { fortalezaParts } from "./docPrefixes.ts";
@@ -76,7 +76,17 @@ export interface AprazamentoMedico {
   confirmadoPor: string;
   confirmadoPorCrm: string;
   confirmadoEm: string;
+  /**
+   * Dieta/agua (25/12/2026). "volume": o impresso mostra so os volumes para a
+   * equipe checar (sem hora). Ausente = "horario" (como sempre).
+   */
+  modo?: ModoChecagem;
+  /** Dieta/agua: volume (mL) de cada hora do dia ("9" -> 500). Ausente = registro antigo. */
+  volumePorHora?: Record<string, number>;
 }
+
+/** Como a equipe checa a dieta/agua no impresso: pelo horario (com o volume embaixo) ou so pelo volume. */
+export type ModoChecagem = "horario" | "volume";
 
 const norm = (v: unknown) =>
   (typeof v === "string" ? v : typeof v === "number" ? String(v) : "")
@@ -126,6 +136,9 @@ export interface EntradaHistorico {
    * nao vira horario fixo. Na mesma vigencia (reabrir "Aprazar") valem `horas`.
    */
   horasFixas: number[];
+  /** Dieta/agua: modo e volumes conferidos (voltam na proxima prescricao). */
+  modo?: ModoChecagem;
+  volumePorHora?: Record<number, number>;
 }
 
 /**
@@ -161,6 +174,8 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
         ultimaDose: ds.length ? ds.reduce((x, y) => (y > x ? y : x)) : null,
         doses: a.origem === "sem_horario" ? [] : ds,
         horasFixas,
+        ...(a.modo ? { modo: a.modo } : {}),
+        ...(a.volumePorHora ? { volumePorHora: lerVolumes(a.volumePorHora) } : {}),
       };
       const atual = porChave.get(e.chave);
       if (!atual || e.janelaInicio > atual.janelaInicio) porChave.set(e.chave, e);
@@ -193,6 +208,64 @@ export interface LinhaAprazamento {
   manter12Hoje?: boolean;
   /** Classe para intercalar (antitermico, analgesico, antibiotico, antiemetico). */
   classe?: ClasseFarmaco;
+  /** Dieta/agua: volume por horario e modo de checagem. Ausente nos demais itens. */
+  nutricao?: NutricaoDaLinha | null;
+}
+
+export interface NutricaoDaLinha {
+  base: VolumeBase | null;
+  modo: ModoChecagem;
+  /** hora (0-23) -> mL */
+  volumes: Record<number, number>;
+  /** volumes editados pelo medico (nao recalcula ate trocar os horarios) */
+  ajustado: boolean;
+  aviso: string | null;
+}
+
+/** Le volumePorHora gravado ("9": 500) como hora -> mL validos. */
+function lerVolumes(v: unknown): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!v || typeof v !== "object") return out;
+  for (const [k, ml] of Object.entries(v as Record<string, unknown>)) {
+    const h = Number(k);
+    if (Number.isInteger(h) && h >= 0 && h < 24 && typeof ml === "number" && Number.isFinite(ml) && ml > 0 && ml < 10000) out[h] = Math.round(ml);
+  }
+  return out;
+}
+
+const mlBr = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+
+/** Aviso da dieta: horarios diferentes das etapas, ou soma dos volumes diferente do volume do dia. */
+function avisoVolumes(base: VolumeBase | null, horas: number[], volumes: Record<number, number>): string | null {
+  if (!base || base.tipo !== "dia" || !horas.length) return null;
+  const avisos: string[] = [];
+  if (horas.length !== base.etapas) avisos.push(`${horas.length} ${horas.length === 1 ? "horário" : "horários"} para ${base.etapas} ${base.etapas === 1 ? "etapa" : "etapas"} prescritas`);
+  const soma = horas.reduce((t, h) => t + (volumes[h] ?? 0), 0);
+  if (soma !== Math.round(base.total)) avisos.push(`soma dos volumes ${mlBr(soma)} mL, prescrito ${mlBr(base.total)} mL/dia`);
+  return avisos.length ? avisos.join(" · ") : null;
+}
+
+/** Volumes recalculados pelos horarios da linha (dia: divide o total; oferta: o mesmo em cada horario). */
+function volumesPelosHorarios(base: VolumeBase | null, horas: number[]): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!base || !horas.length) return out;
+  const partes = base.tipo === "dia" ? dividirVolume(base.total, horas.length) : horas.map(() => Math.round(base.ml));
+  horas.forEach((h, i) => { if (partes[i] > 0) out[h] = partes[i]; });
+  return out;
+}
+
+/**
+ * Recalcula o volume por horario depois de mudar os horarios da linha
+ * (grade, avulso, voltar a sugestao). Mantem o modo; volumes editados a mao
+ * so permanecem se os horarios nao mudaram.
+ */
+function comVolumes(l: LinhaAprazamento, anterior?: NutricaoDaLinha | null): LinhaAprazamento {
+  const nut = anterior ?? l.nutricao;
+  if (!nut) return l;
+  const horas = horasDaLinha(l);
+  const mesmas = nut.ajustado && horas.length === Object.keys(nut.volumes).length && horas.every((h) => nut.volumes[h] != null);
+  const volumes = mesmas ? { ...nut.volumes } : volumesPelosHorarios(nut.base, horas);
+  return { ...l, nutricao: { ...nut, volumes, ajustado: mesmas, aviso: avisoVolumes(nut.base, horas, volumes) } };
 }
 
 export interface PlanoAprazamento {
@@ -336,7 +409,17 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
   const base = (i: ItemAprazavel): Omit<LinhaAprazamento, "origem" | "opcoes" | "opcaoKey" | "horarios" | "proximas" | "semHorario" | "nota" | "aviso"> => ({
     itemId: i.itemId, nome: i.nome, resumo: i.resumo, mav: i.mav, tipo: i.tipo, intervaloH: intervaloHoras(i.frequencia),
     classe: i.classe,
+    ...(i.categoria === "nutrition" && i.volumeBase ? { nutricao: { base: i.volumeBase, modo: "horario" as const, volumes: {}, ajustado: false, aviso: null } } : {}),
   });
+  /** Dieta/agua com historico: modo e volumes da conferencia anterior voltam (se os horarios forem os mesmos). */
+  const nutDoHistorico = (l: LinhaAprazamento, h: EntradaHistorico | undefined): LinhaAprazamento => {
+    if (!l.nutricao) return l;
+    if (!h) return comVolumes(l);
+    const vols = h.volumePorHora && Object.keys(h.volumePorHora).length ? h.volumePorHora : null;
+    return comVolumes(l, { ...l.nutricao, modo: h.modo ?? "horario", volumes: vols ?? {}, ajustado: !!vols });
+  };
+  /** Grade da linha: a propria da dieta/agua em etapas, senao a da frequencia. */
+  const opcoesDe = (i: ItemAprazavel): GradeOption[] => (i.opcoesProprias?.length ? i.opcoesProprias : gradeOptions(i.frequencia));
 
   // 1) Sem horario fixo. Se o mesmo item recebeu horarios avulsos do medico
   // numa prescricao anterior, volta com eles ("Como na anterior").
@@ -349,17 +432,17 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     const h = histPorChave.get(chaveItem(porId.get(i.itemId)));
     const manter = h ? manter12(h, chaveFarmaco(porId.get(i.itemId))) : false;
     const horarios = h ? aplicarMeioDia(horariosDasHoras(h.horas, w, desde), h.horas, w, manter) : [];
-    if (!h || !horarios.length) { linhas.set(i.itemId, semHorarioLinha); continue; }
+    if (!h || !horarios.length) { linhas.set(i.itemId, nutDoHistorico(semHorarioLinha, undefined)); continue; }
     horarios.forEach((d) => ocupar(d, i.classe));
     const mesmaVigencia = h.janelaInicio.getTime() === w.start.getTime();
-    linhas.set(i.itemId, {
+    linhas.set(i.itemId, nutDoHistorico({
       ...base(i), origem: "anterior",
       opcoes: [{ key: "anterior", label: mesmaVigencia ? "Como conferido" : "Como na anterior", hours: [...h.horas] }],
       opcaoKey: "anterior", horarios, proximas: semMeioDia(horasPassadas(h.horas, w, desde), h.horas), semHorario: null,
       nota: mesmaVigencia ? "horários já conferidos nesta vigência" : "horários avulsos da prescrição anterior",
       aviso: avisoHorasAvulsas(h.horas, i.tipo, intervaloHoras(i.frequencia)),
       manter12Hoje: manter,
-    });
+    }, h));
   }
 
   const grade = aprazaveis.filter((i) => i.tipo === "grade");
@@ -377,15 +460,15 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     const horarios = aplicarMeioDia(horariosDasHoras(hs, w, desde), hs, w, manter);
     horarios.forEach((d) => ocupar(d, i.classe));
     const mesmaVigencia = h.janelaInicio.getTime() === w.start.getTime();
-    linhas.set(i.itemId, {
+    linhas.set(i.itemId, nutDoHistorico({
       ...base(i), origem: "anterior",
-      opcoes: [{ key: "anterior", label: mesmaVigencia ? "Como conferido" : "Como na anterior", hours: [...hs] }, ...gradeOptions(i.frequencia)],
+      opcoes: [{ key: "anterior", label: mesmaVigencia ? "Como conferido" : "Como na anterior", hours: [...hs] }, ...opcoesDe(i)],
       opcaoKey: "anterior", horarios, proximas: semMeioDia(horasPassadas(hs, w, desde), hs),
       semHorario: null,
       nota: mesmaVigencia ? "horários já conferidos nesta vigência" : "mesmo item e posologia: horários da prescrição anterior",
       aviso: null,
       manter12Hoje: manter,
-    });
+    }, h));
   }
 
   // 3) Demais: ATB primeiro, depois a ordem da prescricao (mesma regra da enfermagem).
@@ -397,11 +480,11 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     // Hidratacao nova validada antes das 13h: 1a fase as 14h, nao de manha (17/12/2026).
     const primeiraDose = hidratacaoNova && !i.novoAntibiotico ? inicioHidratacaoNova(agora, w) : agora;
     const s = suggestSchedule(
-      { frequencia: i.posologia, classe: i.classe, novoAntibiotico: imediata, recomendacaoPrescricao: [], agora: desde, primeiraDose: imediata ? primeiraDose : undefined, meioDiaNoFim: true },
+      { frequencia: i.posologia, classe: i.classe, novoAntibiotico: imediata, recomendacaoPrescricao: [], agora: desde, primeiraDose: imediata ? primeiraDose : undefined, meioDiaNoFim: true, opcoes: i.opcoesProprias ?? undefined },
       w,
       ocupados,
     );
-    const opcoes = gradeOptions(i.frequencia);
+    const opcoes = opcoesDe(i);
     const ih = intervaloHoras(i.frequencia);
     const prev = histPorFarmaco.get(chaveFarmaco(porId.get(i.itemId)));
     // Mesmo item (so a 1a dose imediata no historico, ex.: ATB 24/24h de ontem) nao e "posologia mudou".
@@ -433,13 +516,13 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
       if (ih && gap < (ih * HOUR_MS) / 2) aviso = `intervalo desde a 1ª dose (${fmtDuracao(gap)}) menor que metade de ${ih}h`;
     }
     if (imediata) aviso = avisoAtb(s.horarios, ih);
-    linhas.set(i.itemId, {
+    linhas.set(i.itemId, nutDoHistorico({
       ...base(i), origem, opcoes, opcaoKey: s.option?.key ?? null,
       horarios: s.horarios,
       proximas: imediata || !s.option ? [] : semMeioDia(horasPassadas(s.option.hours, w, desde), s.option.hours),
       semHorario: s.horarios.length ? null : s.motivo, nota, aviso,
       manter12Hoje: manter,
-    });
+    }, undefined));
   }
 
   // Ordem da prescricao.
@@ -466,11 +549,13 @@ export function trocarOpcao(plano: PlanoAprazamento, itemId: string, opcaoKey: s
         horarios = [primeira, ...horarios.filter((d) => ih == null || d.getTime() - primeira.getTime() >= (ih * HOUR_MS) / 2)];
         aviso = avisoAtb(horarios, ih);
       }
-      return {
+      const nova: LinhaAprazamento = {
         ...l, opcaoKey, horarios, aviso,
         proximas: iniciaNaValidacao(l.origem) ? [] : semMeioDia(horasPassadas(o.hours, w, desde), o.hours),
         nota: opcaoKey === "anterior" ? l.nota : `${o.label} escolhida na conferência`,
       };
+      // Dieta/agua: mantem o modo escolhido; volumes acompanham os novos horarios.
+      return atual.nutricao ? comVolumes(nova, { ...atual.nutricao, ajustado: opcaoKey === "anterior" && !!l.nutricao?.ajustado, volumes: opcaoKey === "anterior" ? (l.nutricao?.volumes ?? {}) : {} }) : nova;
     }),
   };
 }
@@ -548,7 +633,7 @@ export function definirHorasAvulsas(plano: PlanoAprazamento, itemId: string, hor
         else proximas.push(h);
       }
       horarios.sort((a, b) => a.getTime() - b.getTime());
-      return {
+      const nova: LinhaAprazamento = {
         ...l,
         origem: "medico" as const,
         opcaoKey: null,
@@ -559,6 +644,7 @@ export function definirHorasAvulsas(plano: PlanoAprazamento, itemId: string, hor
         aviso: avisoHorasAvulsas(hs, l.tipo, l.intervaloH),
         sugestao,
       };
+      return l.nutricao ? comVolumes(nova, { ...l.nutricao, ajustado: false }) : nova;
     }),
   };
 }
@@ -589,6 +675,8 @@ export function proximaOpcao(l: LinhaAprazamento): string | null {
  */
 function elegivelEmLote(l: LinhaAprazamento): boolean {
   if (l.origem === "medico" || !l.opcaoKey || l.opcaoKey === "anterior" || l.intervaloH == null) return false;
+  // Dieta/agua em etapas tem grade propria (9h/21h...): nao entra no lote dos medicamentos.
+  if (l.opcoes.some((o) => o.key.startsWith("etapas"))) return false;
   return l.opcoes.filter((o) => o.key !== "anterior").length > 1;
 }
 
@@ -661,7 +749,42 @@ export function choquesDeHorario(plano: PlanoAprazamento): Map<string, string> {
 
 /** Desfaz o ajuste manual da linha. */
 export function restaurarSugestao(plano: PlanoAprazamento, itemId: string): PlanoAprazamento {
-  return { ...plano, linhas: plano.linhas.map((l) => (l.itemId === itemId && l.origem === "medico" && l.sugestao ? l.sugestao : l)) };
+  return {
+    ...plano,
+    linhas: plano.linhas.map((l) => {
+      if (l.itemId !== itemId || l.origem !== "medico" || !l.sugestao) return l;
+      const s = l.sugestao;
+      return s.nutricao && l.nutricao ? { ...s, nutricao: { ...s.nutricao, modo: l.nutricao.modo } } : s;
+    }),
+  };
+}
+
+// ─── Dieta e agua: modo de checagem e volume por horario (25/12/2026) ────────
+
+const naLinha = (plano: PlanoAprazamento, itemId: string, f: (l: LinhaAprazamento, n: NutricaoDaLinha) => LinhaAprazamento): PlanoAprazamento => ({
+  ...plano,
+  linhas: plano.linhas.map((l) => (l.itemId === itemId && l.nutricao ? f(l, l.nutricao) : l)),
+});
+
+/** Horario (hora em negrito, volume embaixo) ou so o volume para a equipe checar. */
+export function definirModoChecagem(plano: PlanoAprazamento, itemId: string, modo: ModoChecagem): PlanoAprazamento {
+  return naLinha(plano, itemId, (l, n) => ({ ...l, nutricao: { ...n, modo } }));
+}
+
+/** Volume de uma etapa editado pelo medico (mL inteiro, 1 a 5000). Fora disso, nada muda. */
+export function definirVolumeEtapa(plano: PlanoAprazamento, itemId: string, hora: number, ml: number): PlanoAprazamento {
+  if (!Number.isFinite(ml) || ml < 1 || ml > 5000) return plano;
+  return naLinha(plano, itemId, (l, n) => {
+    const horas = horasDaLinha(l);
+    if (!horas.includes(hora)) return l;
+    const volumes = { ...n.volumes, [hora]: Math.round(ml) };
+    return { ...l, nutricao: { ...n, volumes, ajustado: true, aviso: avisoVolumes(n.base, horas, volumes) } };
+  });
+}
+
+/** Volta a divisao igual (resto na ultima etapa). */
+export function redistribuirVolumes(plano: PlanoAprazamento, itemId: string): PlanoAprazamento {
+  return naLinha(plano, itemId, (l, n) => comVolumes(l, { ...n, ajustado: false }));
 }
 
 /**
@@ -688,6 +811,10 @@ export function aprazamentoParaGravar(
     confirmadoPor: quem.nome,
     confirmadoPorCrm: quem.crm,
     confirmadoEm: confirmadoEm.toISOString(),
+    ...(temHora && linha.nutricao ? {
+      modo: linha.nutricao.modo,
+      volumePorHora: Object.fromEntries(horasDaLinha(linha).filter((h) => linha.nutricao!.volumes[h] > 0).map((h) => [String(h), linha.nutricao!.volumes[h]])),
+    } : {}),
   };
 }
 
@@ -710,18 +837,29 @@ export function aprazamentoParaImpressao(item: (ItemBase & { aprazamentoMedico?:
   return a;
 }
 
-export interface CaixaHorario { rotulo: string; primeira: boolean; proxima: boolean; diaSeguinte?: boolean }
+export interface CaixaHorario {
+  rotulo: string; primeira: boolean; proxima: boolean; diaSeguinte?: boolean;
+  /** Dieta/agua: volume (mL) gravado para esta hora; ausente = usar o volume do item. */
+  volume?: number;
+}
+
+/** Dieta/agua conferida no modo "checar por volume": o impresso mostra so os volumes. */
+export function checarPorVolume(a: AprazamentoMedico): boolean {
+  return a.modo === "volume" && Object.keys(lerVolumes(a.volumePorHora)).length > 0;
+}
 
 /** Caixinhas do impresso, na ordem: doses aprazadas e, tracejadas, as da proxima prescricao. */
 export function caixasDoImpresso(a: AprazamentoMedico): CaixaHorario[] {
   const ds = a.horarios.map((s) => new Date(s));
   // Regra das 12h: a dose no fim da vigencia (12h do dia seguinte) sai marcada.
   const fim = new Date(a.janelaInicio).getTime() + 24 * HOUR_MS;
+  const vols = lerVolumes(a.volumePorHora);
+  const comVol = (c: CaixaHorario, h: number): CaixaHorario => (vols[h] ? { ...c, volume: vols[h] } : c);
   const caixas: CaixaHorario[] = ds.map((d, idx) => {
     const diaSeguinte = d.getTime() === fim;
-    return { rotulo: diaSeguinte ? `${fmtHora(d)} D+1` : fmtHora(d), primeira: idx === 0 && iniciaNaValidacao(a.origem), proxima: false, diaSeguinte };
+    return comVol({ rotulo: diaSeguinte ? `${fmtHora(d)} D+1` : fmtHora(d), primeira: idx === 0 && iniciaNaValidacao(a.origem), proxima: false, diaSeguinte }, horaLocal(d));
   });
-  for (const h of a.proximas ?? []) caixas.push({ rotulo: `${String(h).padStart(2, "0")}h`, primeira: false, proxima: true });
+  for (const h of a.proximas ?? []) caixas.push(comVol({ rotulo: `${String(h).padStart(2, "0")}h`, primeira: false, proxima: true }, h));
   return caixas;
 }
 

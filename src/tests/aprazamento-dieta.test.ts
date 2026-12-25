@@ -4,8 +4,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert";
-import { itensAprazaveis, nutricaoNoAprazamento, volumePorHorario } from "../lib/aprazamentoItens.ts";
-import { planejarAprazamentoMedico, textoSemHorarioDoItem } from "../lib/aprazamentoMedico.ts";
+import { dividirVolume, itensAprazaveis, nutricaoNoAprazamento, volumePorHorario } from "../lib/aprazamentoItens.ts";
+import {
+  aprazamentoParaGravar, caixasDoImpresso, checarPorVolume, definirHorasAvulsas, definirModoChecagem, definirVolumeEtapa,
+  gruposDeFrequencia, historicoDosItens, horasDaLinha, planejarAprazamentoMedico, redistribuirVolumes, textoSemHorarioDoItem, trocarOpcao,
+  type AprazamentoMedico, type PlanoAprazamento,
+} from "../lib/aprazamentoMedico.ts";
 import { fortalezaLocal, fortalezaParts } from "../lib/docPrefixes.ts";
 
 const agora = fortalezaLocal(2026, 12, 10, 11, 50);
@@ -24,7 +28,7 @@ const hidratacao = { status: "active", validated: true, schedule: "", id: "sf", 
 
 test("agua via SNE 6/6h: grade, 250 por horario", () => {
   const n = nutricaoNoAprazamento(aguaSne);
-  assert.deepStrictEqual(n, { posologia: "6/6h", tipo: "grade", volumeMl: 250, nota: null });
+  assert.deepStrictEqual(n, { posologia: "6/6h", tipo: "grade", volumeMl: 250, nota: null, opcoes: null, volumeBase: { tipo: "oferta", ml: 250 } });
   assert.strictEqual(volumePorHorario(aguaSne), 250);
 });
 
@@ -101,4 +105,164 @@ test("agua com volume so em dose (editor antigo): le da dose", () => {
 
 test("agua S/N: fora da grade", () => {
   assert.strictEqual(nutricaoNoAprazamento({ ...aguaSne, nutWaterFreq: "6/6h S/N", posology: "6/6h S/N" }), null);
+});
+
+// ─── Grade da dieta, volume por etapa e checagem por volume (25/12/2026) ─────
+
+const dieta = (n: number, vol: number, id = `d${n}`) => ({
+  ...base, id, name: "Dieta enteral", nutritionType: "diet_enteral", dose: `${vol} mL/dia em ${n} etapas`, route: "SNE",
+  posology: "Intermitente", nutVolDay: String(vol), nutScheduleMode: "steps", nutSteps: String(n), nutFraction: `${n}x`, nutMode: "Gravitacional intermitente",
+});
+const linha = (p: PlanoAprazamento, id: string) => {
+  const l = p.linhas.find((x) => x.itemId === id);
+  assert.ok(l, `linha ${id}`);
+  return l!;
+};
+const horasOrd = (p: PlanoAprazamento, id: string) => [...horasDaLinha(linha(p, id))].sort((a, b) => a - b);
+const quem = { nome: "Medico Teste", crm: "0000" };
+
+test("dividirVolume: resto na ultima, soma igual ao total", () => {
+  assert.deepStrictEqual(dividirVolume(1000, 2), [500, 500]);
+  assert.deepStrictEqual(dividirVolume(1000, 3), [333, 333, 334]);
+  assert.deepStrictEqual(dividirVolume(1001, 2), [500, 501]);
+  assert.deepStrictEqual(dividirVolume(100, 7).reduce((a, b) => a + b, 0), 100);
+  assert.deepStrictEqual(dividirVolume(0, 2), []);
+  assert.deepStrictEqual(dividirVolume(1000, 0), []);
+});
+
+test("grade da dieta: 1, 2, 3 e 4 etapas", () => {
+  const p = planejarAprazamentoMedico([dieta(1, 500), dieta(2, 1000), dieta(3, 1200), dieta(4, 1200)], [], agora);
+  assert.deepStrictEqual(horasOrd(p, "d1"), [9]);
+  assert.deepStrictEqual(horasOrd(p, "d2"), [9, 21]);
+  assert.deepStrictEqual(horasOrd(p, "d3"), [9, 15, 21]);
+  assert.deepStrictEqual(horasOrd(p, "d4"), [9, 13, 17, 21]);
+  assert.deepStrictEqual(linha(p, "d2").nutricao?.volumes, { 9: 500, 21: 500 });
+  assert.deepStrictEqual(linha(p, "d3").nutricao?.volumes, { 9: 400, 15: 400, 21: 400 });
+  assert.strictEqual(linha(p, "d2").nutricao?.modo, "horario", "padrao continua horario");
+  assert.strictEqual(linha(p, "d2").nutricao?.aviso, null);
+});
+
+test("3 etapas de 1000: 333 + 333 + 334 = 1000, sem aviso", () => {
+  const p = planejarAprazamentoMedico([dieta(3, 1000)], [], agora);
+  const v = linha(p, "d3").nutricao!.volumes;
+  assert.strictEqual(v[9] + v[15] + v[21], 1000);
+  assert.deepStrictEqual(Object.values(v).sort(), [333, 333, 334]);
+  assert.strictEqual(linha(p, "d3").nutricao?.aviso, null);
+});
+
+test("grade geral continua como alternativa no seletor", () => {
+  const p = planejarAprazamentoMedico([dieta(2, 1000)], [], agora);
+  const l = linha(p, "d2");
+  assert.strictEqual(l.opcoes[0].label, "Padrão dieta");
+  const alt = l.opcoes.find((o) => o.hours.includes(18) && o.hours.includes(6));
+  assert.ok(alt, "12/12h 18-06 disponivel");
+  const p2 = trocarOpcao(p, "d2", alt!.key);
+  assert.deepStrictEqual(horasOrd(p2, "d2"), [6, 18]);
+  assert.deepStrictEqual(linha(p2, "d2").nutricao?.volumes, { 6: 500, 18: 500 }, "volume acompanha os horarios");
+});
+
+test("5 etapas: avulso definido pelo medico divide o volume", () => {
+  const p = planejarAprazamentoMedico([dieta(5, 1500)], [], agora);
+  assert.strictEqual(linha(p, "d5").horarios.length, 0, "sem sugestao");
+  const p2 = definirHorasAvulsas(p, "d5", [8, 11, 14, 17, 20]);
+  assert.deepStrictEqual(linha(p2, "d5").nutricao?.volumes, { 8: 300, 11: 300, 14: 300, 17: 300, 20: 300 });
+  const p3 = definirHorasAvulsas(p, "d5", [8, 14, 20]);
+  assert.match(linha(p3, "d5").nutricao?.aviso ?? "", /3 horários para 5 etapas/);
+});
+
+test("volume editado: aviso quando a soma nao bate; dividir igual corrige", () => {
+  let p = planejarAprazamentoMedico([dieta(3, 1000)], [], agora);
+  p = definirVolumeEtapa(p, "d3", 15, 400);
+  assert.strictEqual(linha(p, "d3").nutricao?.volumes[15], 400);
+  assert.match(linha(p, "d3").nutricao?.aviso ?? "", /soma dos volumes 1\.067 mL, prescrito 1\.000 mL\/dia/);
+  p = definirVolumeEtapa(p, "d3", 9, 267);
+  assert.strictEqual(linha(p, "d3").nutricao?.aviso, null, "300+400+300 fecha");
+  assert.strictEqual(definirVolumeEtapa(p, "d3", 15, 0), p, "zero nao muda");
+  assert.strictEqual(definirVolumeEtapa(p, "d3", 15, 9000), p, "acima de 5000 nao muda");
+  assert.deepStrictEqual(linha(definirVolumeEtapa(p, "d3", 3, 100), "d3").nutricao, linha(p, "d3").nutricao, "hora fora da linha nao muda");
+  p = redistribuirVolumes(p, "d3");
+  assert.deepStrictEqual(Object.values(linha(p, "d3").nutricao!.volumes).sort(), [333, 333, 334]);
+});
+
+test("agua: Nx/dia usa a grade da dieta; intervalo segue a grade atual", () => {
+  const agua3 = { ...aguaSne, id: "a3", posology: "3x/dia", nutWaterFreq: "3x/dia", nutWaterVolPerAdmin: "200", dose: "200 mL/oferta" };
+  const p = planejarAprazamentoMedico([agua3, { ...aguaSne, id: "a8", posology: "8/8h", nutWaterFreq: "8/8h" }], [], agora);
+  assert.deepStrictEqual(horasOrd(p, "a3"), [9, 15, 21]);
+  assert.deepStrictEqual(linha(p, "a3").nutricao?.volumes, { 9: 200, 15: 200, 21: 200 });
+  assert.deepStrictEqual(horasOrd(p, "a8"), [6, 14, 22], "8/8h na grade de sempre");
+  assert.deepStrictEqual(linha(p, "a8").nutricao?.volumes, { 6: 250, 14: 250, 22: 250 });
+});
+
+test("checar por volume: grava modo e volumes; impresso sem hora", () => {
+  let p = planejarAprazamentoMedico([dieta(2, 1000)], [], agora);
+  p = definirModoChecagem(p, "d2", "volume");
+  const it = dieta(2, 1000);
+  const a = aprazamentoParaGravar(linha(p, "d2"), it, p, quem, agora);
+  assert.strictEqual(a.modo, "volume");
+  assert.deepStrictEqual(a.volumePorHora, { 9: 500, 21: 500 });
+  assert.strictEqual(checarPorVolume(a), true);
+  assert.deepStrictEqual(caixasDoImpresso(a).map((c) => c.volume), [500, 500]);
+});
+
+test("modo horario: volume gravado por hora sai embaixo de cada horario", () => {
+  let p = planejarAprazamentoMedico([dieta(3, 1000)], [], agora);
+  p = definirVolumeEtapa(definirVolumeEtapa(p, "d3", 15, 400), "d3", 9, 267);
+  const a = aprazamentoParaGravar(linha(p, "d3"), dieta(3, 1000), p, quem, agora);
+  assert.strictEqual(a.modo, "horario");
+  assert.strictEqual(checarPorVolume(a), false);
+  assert.deepStrictEqual(caixasDoImpresso(a).map((c) => [c.rotulo, c.volume]), [["15h", 400], ["21h", 333], ["09h", 267]]);
+});
+
+test("registro antigo (sem modo/volumes): impresso igual ao de antes", () => {
+  const p = planejarAprazamentoMedico([aguaSne], [], agora);
+  const a = aprazamentoParaGravar(linha(p, "agua"), aguaSne, p, quem, agora);
+  const { modo: _m, volumePorHora: _v, ...antigo } = a;
+  const velho = antigo as AprazamentoMedico;
+  assert.strictEqual(checarPorVolume(velho), false);
+  assert.ok(caixasDoImpresso(velho).every((c) => c.volume === undefined));
+});
+
+test("validada as 16h: etapa das 15h que passou vai para a proxima, com volume", () => {
+  const tarde = fortalezaLocal(2026, 12, 10, 16, 5);
+  const p = planejarAprazamentoMedico([dieta(3, 900)], [], tarde);
+  const l = linha(p, "d3");
+  assert.deepStrictEqual(l.proximas, [15]);
+  assert.deepStrictEqual(l.horarios.map((d) => fortalezaParts(d).hour), [21, 9]);
+  assert.deepStrictEqual(l.nutricao?.volumes, { 9: 300, 15: 300, 21: 300 });
+  const a = aprazamentoParaGravar(l, dieta(3, 900), p, quem, tarde);
+  assert.deepStrictEqual(caixasDoImpresso(a).map((c) => [c.rotulo, c.proxima, c.volume]), [["21h", false, 300], ["09h", false, 300], ["15h", true, 300]]);
+});
+
+test("proxima prescricao: modo e volumes ajustados voltam com 'Como na anterior'", () => {
+  let p = planejarAprazamentoMedico([dieta(3, 1000)], [], agora);
+  p = definirModoChecagem(definirVolumeEtapa(definirVolumeEtapa(p, "d3", 15, 400), "d3", 9, 267), "d3", "volume");
+  const it = { ...dieta(3, 1000), aprazamentoMedico: aprazamentoParaGravar(linha(p, "d3"), dieta(3, 1000), p, quem, agora) };
+  const amanha = fortalezaLocal(2026, 12, 11, 11, 40);
+  const p2 = planejarAprazamentoMedico([dieta(3, 1000)], historicoDosItens([[it]]), amanha);
+  const l = linha(p2, "d3");
+  assert.strictEqual(l.origem, "anterior");
+  assert.strictEqual(l.nutricao?.modo, "volume");
+  assert.deepStrictEqual(l.nutricao?.volumes, { 9: 267, 15: 400, 21: 333 });
+});
+
+test("dieta em etapas fora do 'alternar todos' dos medicamentos", () => {
+  const med = { status: "active", validated: true, schedule: "", id: "m", name: "Ondansetrona", category: "medication", dose: "8 mg", route: "EV", posology: "8/8h" };
+  const med2 = { ...med, id: "m2", name: "Metoclopramida" };
+  const p = planejarAprazamentoMedico([dieta(3, 1000), med, med2], [], agora);
+  const g = gruposDeFrequencia(p).find((x) => x.intervaloH === 8);
+  assert.ok(!g || g.itens === 2, `so os medicamentos: ${g?.itens}`);
+});
+
+test("hidratacao EV e medicamento: sem controles de dieta", () => {
+  const p = planejarAprazamentoMedico([hidratacao, { status: "active", validated: true, schedule: "", id: "m", name: "Dipirona", category: "medication", dose: "1 g", route: "EV", posology: "6/6h" }], [], agora);
+  for (const l of p.linhas) assert.strictEqual(l.nutricao, undefined, l.itemId);
+  const a = aprazamentoParaGravar(linha(p, "sf"), hidratacao, p, quem, agora);
+  assert.strictEqual(a.modo, undefined);
+  assert.strictEqual(a.volumePorHora, undefined);
+});
+
+test("dieta 6 etapas: grade da frequencia, como antes, com volume", () => {
+  const p = planejarAprazamentoMedico([dieta(6, 1200)], [], agora);
+  assert.strictEqual(horasOrd(p, "d6").length, 6);
+  assert.ok(Object.values(linha(p, "d6").nutricao!.volumes).every((v) => v === 200));
 });

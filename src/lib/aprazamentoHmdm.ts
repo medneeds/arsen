@@ -158,6 +158,12 @@ export interface ScheduleInput {
    * dose do fim. Ausente/false = comportamento da enfermagem, inalterado.
    */
   meioDiaNoFim?: boolean;
+  /**
+   * Opcoes proprias do item no lugar da grade da frequencia (dieta e agua em
+   * etapas no aprazamento do medico, 25/12/2026: 9h; 9h/21h; 9h/15h/21h...).
+   * Ausente = grade HMDM da frequencia, como sempre (enfermagem inalterada).
+   */
+  opcoes?: GradeOption[];
 }
 
 export type ModoAprazamento = "padrao" | "alternativo" | "livre" | "agora" | "sn" | "continuo" | "prescricao";
@@ -209,7 +215,7 @@ export function suggestSchedule(
 
   const ih = intervaloHoras(f) ?? 24;
   const intercala = !!input.classe && (CLASSES_INTERCALADAS as readonly string[]).includes(input.classe);
-  const candidatos = gradeOptions(f);
+  const candidatos = input.opcoes?.length ? input.opcoes : gradeOptions(f);
   let best: ScheduleSuggestion | null = null;
 
   candidatos.forEach((opt, idx) => {

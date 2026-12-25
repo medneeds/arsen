@@ -16,8 +16,8 @@
  *   demais vias (VO comprimido, SC, IM, inalatoria) -> sem volume no BH
  */
 import {
-  intervaloHoras, parseFrequencia, parseScheduleHours, suggestSchedule, validateFreeSchedule,
-  type ClasseFarmaco, type Frequencia, type ScheduleSuggestion,
+  gradeOptions, intervaloHoras, parseFrequencia, parseScheduleHours, suggestSchedule, validateFreeSchedule,
+  type ClasseFarmaco, type Frequencia, type GradeOption, type ScheduleSuggestion,
 } from "./aprazamentoHmdm.ts";
 import { windowHourToDate, type ValidityWindow } from "./prescriptionValidity.ts";
 import { fortalezaLocal, fortalezaParts } from "./docPrefixes.ts";
@@ -45,6 +45,51 @@ export interface ItemAprazavel {
   alerta?: string | null;
   /** origem prescricao de enfermagem (etapa 4e): grava em prescricao_enfermagem_id */
   prescricaoEnfermagemId?: string | null;
+  /** Dieta/agua em etapas (so no aprazamento do medico): grade propria no lugar da grade da frequencia. */
+  opcoesProprias?: GradeOption[] | null;
+  /** Dieta/agua: como o volume se distribui pelos horarios (so no aprazamento do medico). */
+  volumeBase?: VolumeBase | null;
+}
+
+/**
+ * Volume da dieta/agua por horario (25/12/2026):
+ *  - "dia": volume do dia dividido pelos horarios (dieta em etapas);
+ *  - "oferta": o mesmo volume em cada horario (agua por oferta).
+ */
+export type VolumeBase = { tipo: "dia"; total: number; etapas: number } | { tipo: "oferta"; ml: number };
+
+/**
+ * Divide o volume do dia em n partes inteiras; o resto vai para a ULTIMA
+ * (1000 em 3 = 333, 333, 334). A soma e sempre o total.
+ */
+export function dividirVolume(total: number, n: number): number[] {
+  if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(n) || n < 1) return [];
+  const t = Math.round(total);
+  const parte = Math.floor(t / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? t - parte * (n - 1) : parte));
+}
+
+/**
+ * Grade da dieta e da agua em etapas (Direcao Clinica, 25/12/2026): de dia,
+ * fora da troca de plantao. Quantidades fora da tabela seguem a regra de
+ * antes (divisor de 24h: grade da frequencia; senao horario avulso).
+ */
+export const GRADE_ETAPAS_NUTRICAO: Readonly<Record<number, readonly number[]>> = Object.freeze({
+  1: [9],
+  2: [9, 21],
+  3: [9, 15, 21],
+  4: [9, 13, 17, 21],
+});
+
+/** Opcoes do seletor para n etapas: padrao da dieta primeiro, grade da frequencia como alternativa. */
+export function opcoesEtapasNutricao(n: number): GradeOption[] | null {
+  const padrao = GRADE_ETAPAS_NUTRICAO[n];
+  if (!padrao) return null;
+  const alternativas = gradeOptions(parseFrequencia(`${n}x/dia`)).map((o) => {
+    const ih = Math.round(24 / n);
+    return { ...o, key: `etapas:${o.key}`, label: `Grade ${ih}/${ih}h ${o.label.toLowerCase()}` };
+  });
+  return [{ key: `etapas${n}:padrao`, label: "Padrão dieta", hours: [...padrao] }, ...alternativas];
 }
 
 interface RawItem {
@@ -150,7 +195,12 @@ export function divergenciaFrequencia(nome: string, frequencia: Frequencia): str
 
 const mil = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
 
-export interface NutricaoAprazavel { posologia: string; tipo: TipoAprazamento; volumeMl: number | null; nota: string | null }
+export interface NutricaoAprazavel {
+  posologia: string; tipo: TipoAprazamento; volumeMl: number | null; nota: string | null;
+  /** grade propria (etapas 1 a 4); ausente = grade da frequencia */
+  opcoes?: GradeOption[] | null;
+  volumeBase?: VolumeBase | null;
+}
 
 /**
  * Dieta e agua no aprazamento DO MEDICO (23/12/2026, pedido do Artur: volume
@@ -170,7 +220,10 @@ export function nutricaoNoAprazamento(raw: unknown): NutricaoAprazavel | null {
     if (/livre/i.test(posologia)) return null;
     const f = parseFrequencia(posologia);
     if (!((f.tipo === "intervalo" || f.tipo === "vezes_dia") && !f.sn)) return null;
-    return { posologia, tipo: "grade", volumeMl: parseVolume(it.nutWaterVolPerAdmin) ?? parseVolume(it.dose), nota: null };
+    const ml = parseVolume(it.nutWaterVolPerAdmin) ?? parseVolume(it.dose);
+    // "Nx/dia" (etapas) usa a grade da dieta; intervalo (6/6h, 8/8h) segue a grade da frequencia.
+    const opcoes = f.tipo === "vezes_dia" ? opcoesEtapasNutricao(f.vezes) : null;
+    return { posologia, tipo: "grade", volumeMl: ml, nota: null, opcoes, volumeBase: ml ? { tipo: "oferta", ml } : null };
   }
   if (tipo !== "diet_enteral") return null;
   const volDia = parseVolume(it.nutVolDay);
@@ -187,8 +240,10 @@ export function nutricaoNoAprazamento(raw: unknown): NutricaoAprazavel | null {
   const n = Number.parseInt(str(it.nutSteps) || str(it.nutFraction) || (/(\d+)\s*tomadas/i.exec(str(it.dose))?.[1] ?? ""), 10);
   if (!Number.isFinite(n) || n < 1 || n > 12) return null;
   const volume = volDia ? Math.round(volDia / n) : null;
-  if (24 % n === 0 && n <= 9) return { posologia: `${n}x/dia`, tipo: "grade", volumeMl: volume, nota: null };
-  return { posologia: `${n}x/dia`, tipo: "manual", volumeMl: volume, nota: `${n} tomadas/dia${volume ? ` de ${mil(volume)} mL` : ""} · defina os horários` };
+  const volumeBase: VolumeBase | null = volDia ? { tipo: "dia", total: volDia, etapas: n } : null;
+  const opcoes = opcoesEtapasNutricao(n);
+  if (opcoes || (24 % n === 0 && n <= 9)) return { posologia: `${n}x/dia`, tipo: "grade", volumeMl: volume, nota: null, opcoes, volumeBase };
+  return { posologia: `${n}x/dia`, tipo: "manual", volumeMl: volume, nota: `${n} tomadas/dia${volume ? ` de ${mil(volume)} mL` : ""} · defina os horários`, volumeBase };
 }
 
 /** Volume que sai embaixo de cada horario no impresso (hidratacao e dieta/agua em grade). */
@@ -266,6 +321,7 @@ export function itensAprazaveis(itens: unknown, agora: Date, opts: { incluirNutr
         || /^MAV/.test(str(it.securityCategory)) || !!cuidado?.mav,
       nota: nutricao ? nutricao.nota : cuidado?.nota ?? null,
       alerta: divergenciaFrequencia(nome, frequencia),
+      ...(nutricao ? { opcoesProprias: nutricao.opcoes ?? null, volumeBase: nutricao.volumeBase ?? null } : {}),
     });
   });
   return out;
