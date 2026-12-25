@@ -653,13 +653,9 @@ export function PatientCockpit({ patient: patientProp, className, variant = "fix
             <AlertChip icon={ShieldAlert} tone="muted" compact label="Sem alergias registradas" />
           )}
 
-          <AlertChip
-            icon={AlertTriangle}
-            tone={patient.clinicalStatus === "gravissimo" || patient.clinicalStatus === "grave" ? "danger" : "warning"}
-            compact
-            label="Risco TEV"
-            value="Alto • Profilaxia ativa"
-          />
+          {/* 25/12/2026: removido o chip fixo "Risco TEV — Alto • Profilaxia ativa".
+              Era texto fixo no codigo, sem leitura de dado nenhum: aparecia igual
+              para todos os pacientes, inclusive sem profilaxia prescrita. */}
 
           {/* DISPOSITIVOS INVASIVOS — sincronizado com a última evolução (fonte primária) ou fallback legado */}
           {(() => {
@@ -1159,7 +1155,7 @@ export function PatientCockpit({ patient: patientProp, className, variant = "fix
               <CockpitSection icon={TestTubes} title={examsFromEvolution ? "Exames complementares (evolução de rotina)" : "Exames relevantes (admissão)"} count={exams.length}>
                 <ItemList items={exams} emptyMsg="Sem exames destacados." />
               </CockpitSection>
-              {/* Dispositivos invasivos foi promovido p/ a zona de alertas (após Risco TEV). */}
+              {/* Dispositivos invasivos foi promovido p/ a zona de alertas. */}
               {evolution && evolution.culturesHtml && (
                 <CockpitSection icon={FlaskConical} title="Culturas (evolução de rotina)" count={0}>
                   {evolution.culturesFrom && (evolution.culturesFrom.createdByName || evolution.culturesFrom.at) && (
