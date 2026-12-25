@@ -29,6 +29,7 @@ import { deviceAlertTone, formatDeviceLabel, DEVICES_CATALOG } from "@/lib/devic
 import { differenceInDays, parseISO, isValid, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { alertasEsquemaAtb } from "@/lib/atbCurso";
 import { toast } from "sonner";
 import { usePrivacy, maskName } from "@/contexts/PrivacyContext";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -637,6 +638,8 @@ export function PatientCockpit({ patient: patientProp, className, variant = "fix
 
         {/* ===== ZONA 3: ALERTAS CLÍNICOS ===== */}
         <div className="px-3 py-3 border-b border-border space-y-2">
+          {/* Fim do esquema ATB (25/12/2026): mesma regra do card da prescricao, da prescricao em vigor. */}
+          <AlertasAtbPaciente itens={prescription?.rawItems} onAbrir={() => goPatient("/prescricao")} />
           {allergies.length > 0 ? (
             <AlertChip
               icon={ShieldAlert}
@@ -1411,6 +1414,47 @@ function SpecialKindDot({ kind }: { kind: "hemocomponente" | "sat" | "apac" | "c
     cultura: "bg-released",
   };
   return <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", map[kind])} />;
+}
+
+/**
+ * Faixa "Atencao neste paciente" com os antimicrobianos no fim do esquema.
+ * Recalcula a cada 5 min (a situacao muda na virada do dia clinico, 05h) e a
+ * cada mudanca da prescricao (realtime do useActivePrescription).
+ */
+function AlertasAtbPaciente({ itens, onAbrir }: { itens: unknown[] | undefined; onAbrir: () => void }) {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setAgora(new Date()), 5 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const alertas = useMemo(() => alertasEsquemaAtb(itens, agora), [itens, agora]);
+  if (!alertas.length) return null;
+  const critico = alertas.some((a) => a.nivel === "critico");
+  return (
+    <button
+      type="button"
+      onClick={onAbrir}
+      title="Abrir a prescrição"
+      role={critico ? "alert" : undefined}
+      className={cn(
+        "w-full text-left rounded-md border px-2 py-2 transition-colors",
+        critico ? "border-critical/60 bg-critical/10 hover:bg-critical/15 border-l-[4px] border-l-critical" : "border-warning/50 bg-warning/10 hover:bg-warning/15",
+      )}
+    >
+      <div className={cn("flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide", critico ? "text-critical-on-soft" : "text-warning-on-soft")}>
+        <AlertTriangle className={cn("h-3.5 w-3.5 shrink-0", critico && "animate-pulse")} />
+        Atenção neste paciente · antimicrobianos
+      </div>
+      <ul className="mt-1 space-y-0.5">
+        {alertas.map((a, i) => (
+          <li key={`${a.nome}-${i}`} className={cn("flex items-start gap-1.5 text-xs", a.nivel === "critico" ? "text-critical-on-soft font-semibold" : "text-warning-on-soft")}>
+            <span aria-hidden className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", a.nivel === "critico" ? "bg-critical" : "bg-warning")} />
+            <span><b>{a.nome}</b> — {a.texto}</span>
+          </li>
+        ))}
+      </ul>
+    </button>
+  );
 }
 
 interface AlertChipProps {

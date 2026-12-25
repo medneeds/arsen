@@ -13,6 +13,8 @@ export interface ActivePrescriptionSummary {
   signed: boolean;
   /** Linhas reduzidas (nome + dose · via · intervalo) dos itens ativos, para o card expandido. */
   lines: string[];
+  /** Itens brutos da prescricao em vigor (alertas de fim de esquema ATB, calculados na hora de exibir). */
+  rawItems: unknown[];
 }
 
 /** Linha reduzida de um item de prescrição. Nunca lança: item malformado vira só o nome. */
@@ -91,6 +93,7 @@ export function useActivePrescription(
           .filter((it) => it && (it as PrescriptionItemLike).status !== "suspended")
           .map(buildPrescriptionLine)
           .filter(Boolean),
+        rawItems: items,
       });
     } else {
       setData(null);

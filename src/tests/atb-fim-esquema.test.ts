@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert";
-import { diaClinico, erroExtensaoEsquema, exigeDecisaoEsquema, motivoEncerramentoEsquema, rotuloSituacaoEsquema, situacaoEsquemaAtb } from "../lib/atbCurso.ts";
+import { alertasEsquemaAtb, diaClinico, erroExtensaoEsquema, exigeDecisaoEsquema, motivoEncerramentoEsquema, rotuloSituacaoEsquema, situacaoEsquemaAtb } from "../lib/atbCurso.ts";
 import { fortalezaLocal } from "../lib/docPrefixes.ts";
 import { buildAtbDayLine } from "../lib/atbLine.ts";
 
@@ -96,4 +96,32 @@ test("extensao: duracao maior, cobrindo hoje, com justificativa", () => {
   assert.match(erroExtensaoEsquema(c, "120", "pneumonia grave") ?? "", /1 a 90/);
   assert.strictEqual(erroExtensaoEsquema(c, "10", "pneumonia grave, sem melhora"), null);
   assert.strictEqual(situacaoEsquemaAtb({ ...mero, atbPlannedDays: "10" }, as(18, 9)).situacao, "penultimo", "depois de estender");
+});
+
+test("alertas do paciente: ordem por gravidade, so ativos, texto", () => {
+  const itens = [
+    { ...atb("2026-12-12", "7"), name: "Vancomicina" },           // D6/7 em 17/12 -> penultimo? (12..18) D6 -> penultimo
+    { ...atb("2026-12-10", "7"), name: "Meropenem" },              // D8 -> concluido
+    { ...atb("2026-12-11", "7"), name: "Amicacina" },              // D7 -> ultimo
+    { ...atb("2026-12-15", ""), name: "Ceftriaxona" },             // sem duracao
+    { ...atb("2026-12-16", "7"), name: "Pip/Tazo" },               // D2 -> em curso (fora)
+    { ...atb("2026-12-10", "7"), name: "Cefepime", status: "suspended" }, // suspenso (fora)
+    { category: "medication", status: "active", name: "Dipirona" },
+    null,
+  ];
+  const a = alertasEsquemaAtb(itens, as(17, 9));
+  assert.deepStrictEqual(a.map((x) => [x.nome, x.esquema.situacao, x.nivel]), [
+    ["Meropenem", "concluido", "critico"],
+    ["Amicacina", "ultimo", "critico"],
+    ["Vancomicina", "penultimo", "atencao"],
+    ["Ceftriaxona", "sem_duracao", "atencao"],
+  ]);
+  assert.strictEqual(a[0].texto, "esquema concluído em 16/12 — aguarda decisão (estender ou encerrar)");
+  assert.strictEqual(a[1].texto, "ÚLTIMO DIA (D7/7) — não renova amanhã sem extensão");
+  assert.strictEqual(a[2].texto, "termina amanhã (D6/7)");
+  assert.strictEqual(a[3].texto, "duração não definida (D3)");
+  assert.deepStrictEqual(alertasEsquemaAtb(undefined), []);
+  assert.deepStrictEqual(alertasEsquemaAtb("x"), []);
+  // madrugada: Meropenem ainda e ultimo dia ate as 05h de 17/12
+  assert.strictEqual(alertasEsquemaAtb(itens, as(17, 3))[0].esquema.situacao, "ultimo");
 });

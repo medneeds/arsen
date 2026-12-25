@@ -413,3 +413,40 @@ export function erroExtensaoEsquema(e: EsquemaAtb, dias: string, justificativa: 
   if (justificativa.trim().length < 5) return "Escreva a justificativa clínica da extensão.";
   return null;
 }
+
+// ── Alertas do paciente (cockpit / cabecalho), 25/12/2026 ──────────────────
+
+export interface AlertaEsquemaAtb {
+  nome: string;
+  esquema: EsquemaAtb;
+  /** "critico" = concluido ou ultimo dia; "atencao" = penultimo ou sem duracao. */
+  nivel: "critico" | "atencao";
+  texto: string;
+}
+
+const ORDEM_SITUACAO: Partial<Record<SituacaoEsquema, number>> = { concluido: 0, ultimo: 1, penultimo: 2, sem_duracao: 3 };
+
+/**
+ * Antimicrobianos ATIVOS da prescricao em vigor que pedem atencao, do mais
+ * grave ao menos grave: concluido (aguarda decisao), ultimo dia, termina
+ * amanha, duracao nao definida. Mesma regra do card da prescricao.
+ */
+export function alertasEsquemaAtb(itens: unknown, ref: Date = new Date()): AlertaEsquemaAtb[] {
+  if (!Array.isArray(itens)) return [];
+  const out: AlertaEsquemaAtb[] = [];
+  for (const raw of itens) {
+    const it = (raw ?? {}) as { category?: unknown; status?: unknown; name?: unknown; atbStartDate?: unknown; atbPlannedDays?: unknown };
+    if (it.category !== "antimicrobial" || it.status === "suspended") continue;
+    const esquema = situacaoEsquemaAtb(it, ref);
+    if (ORDEM_SITUACAO[esquema.situacao] === undefined) continue;
+    const nome = typeof it.name === "string" && it.name.trim() ? it.name.trim() : "Antimicrobiano";
+    const d = esquema.dia != null ? `D${esquema.dia}${esquema.total ? `/${esquema.total}` : ""}` : "";
+    const texto =
+      esquema.situacao === "concluido" ? `esquema concluído em ${dataBR(esquema.termino).slice(0, 5)} — aguarda decisão (estender ou encerrar)`
+      : esquema.situacao === "ultimo" ? `ÚLTIMO DIA (${d}) — não renova amanhã sem extensão`
+      : esquema.situacao === "penultimo" ? `termina amanhã (${d})`
+      : `duração não definida (${d})`;
+    out.push({ nome, esquema, nivel: esquema.situacao === "concluido" || esquema.situacao === "ultimo" ? "critico" : "atencao", texto });
+  }
+  return out.sort((a, b) => (ORDEM_SITUACAO[a.esquema.situacao] ?? 9) - (ORDEM_SITUACAO[b.esquema.situacao] ?? 9) || a.nome.localeCompare(b.nome, "pt-BR"));
+}
