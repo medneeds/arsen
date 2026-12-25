@@ -323,3 +323,93 @@ export function prorrogacaoPendente(
   if (dia === null || n === null) return null;
   return dia > n ? dia : null;
 }
+
+// ── Fim do esquema (Direcao Clinica, 25/12/2026) ────────────────────────────
+//
+// Regra: nenhum antimicrobiano continua depois do ultimo dia previsto sem
+// decisao explicita do medico (Estender, com nova duracao e justificativa, ou
+// Encerrar). A situacao segue o DIA CLINICO (05h -> 05h): de madrugada vale a
+// prescricao do dia anterior, entao o esquema nao vira "concluido" a meia-noite.
+
+/** Hora em que vira o dia clinico (mesma fronteira da renovacao da prescricao). */
+export const HORA_VIRADA_DIA_CLINICO = 5;
+
+/** Dia clinico (YYYY-MM-DD) de um instante: antes das 05h ainda e o dia anterior. */
+export function diaClinico(d: Date = new Date()): string {
+  return dataCivil(new Date(d.getTime() - HORA_VIRADA_DIA_CLINICO * 3_600_000));
+}
+
+export type SituacaoEsquema =
+  | "sem_inicio" // sem data de inicio valida
+  | "nao_iniciado" // inicio no futuro
+  | "sem_duracao" // em curso sem duracao prevista
+  | "em_curso" // D <= N-2
+  | "penultimo" // D = N-1: termina amanha
+  | "ultimo" // D = N: ultimo dia
+  | "concluido"; // D > N: aguarda Estender ou Encerrar
+
+export interface EsquemaAtb {
+  situacao: SituacaoEsquema;
+  /** Dia de terapia no dia clinico de referencia. */
+  dia: number | null;
+  /** Duracao prevista. */
+  total: number | null;
+  /** Ultimo dia (YYYY-MM-DD). */
+  termino: string | null;
+}
+
+/**
+ * Situacao do esquema no dia clinico de `ref` (padrao: agora). Fonte unica do
+ * selo do card, do bloqueio da validacao e dos avisos.
+ */
+export function situacaoEsquemaAtb(
+  item: { atbStartDate?: unknown; atbPlannedDays?: unknown } | null | undefined,
+  ref: Date = new Date(),
+): EsquemaAtb {
+  const inicio = typeof item?.atbStartDate === "string" ? item.atbStartDate : null;
+  const total = duracaoDias(item?.atbPlannedDays);
+  const dia = diaDeTerapia(inicio, diaClinico(ref));
+  const termino = dataTermino(inicio, total);
+  if (dia === null) return { situacao: "sem_inicio", dia: null, total, termino };
+  if (dia < 1) return { situacao: "nao_iniciado", dia, total, termino };
+  if (total === null) return { situacao: "sem_duracao", dia, total, termino };
+  const situacao: SituacaoEsquema = dia > total ? "concluido" : dia === total ? "ultimo" : dia === total - 1 ? "penultimo" : "em_curso";
+  return { situacao, dia, total, termino };
+}
+
+/** Antimicrobiano ativo que exige decisao antes de validar (passou do ultimo dia). */
+export function exigeDecisaoEsquema(
+  item: { category?: unknown; status?: unknown; atbStartDate?: unknown; atbPlannedDays?: unknown },
+  ref: Date = new Date(),
+): boolean {
+  return item.category === "antimicrobial" && item.status === "active" && situacaoEsquemaAtb(item, ref).situacao === "concluido";
+}
+
+/** Texto curto da situacao para selo/aviso; null quando nao ha o que sinalizar. */
+export function rotuloSituacaoEsquema(e: EsquemaAtb): string | null {
+  switch (e.situacao) {
+    case "penultimo": return `Termina amanhã (${dataBR(e.termino).slice(0, 5)})`;
+    case "ultimo": return "ÚLTIMO DIA — não será renovado amanhã sem extensão";
+    case "concluido": return `Esquema concluído em ${dataBR(e.termino).slice(0, 5)} — estender ou encerrar`;
+    case "sem_duracao": return "Duração não definida";
+    default: return null;
+  }
+}
+
+/** Motivo gravado ao encerrar pelo fim do esquema. */
+export function motivoEncerramentoEsquema(e: EsquemaAtb): string {
+  return `Esquema concluído${e.total ? ` (${e.total} dias${e.termino ? `, último dia ${dataBR(e.termino)}` : ""})` : ""} — encerrado pelo médico`;
+}
+
+/**
+ * Formulario de extensao no fim do esquema: nova duracao TOTAL maior que a
+ * atual e que cubra hoje; justificativa obrigatoria. null = valido.
+ */
+export function erroExtensaoEsquema(e: EsquemaAtb, dias: string, justificativa: string): string | null {
+  const n = Number(dias);
+  if (!dias.trim() || !Number.isInteger(n) || n < 1 || n > 90) return "Informe a nova duração total (1 a 90 dias).";
+  if (e.total != null && n <= e.total) return `A nova duração deve ser maior que ${e.total} dias.`;
+  if (e.dia != null && n < e.dia) return `A nova duração deve cobrir hoje (D${e.dia}).`;
+  if (justificativa.trim().length < 5) return "Escreva a justificativa clínica da extensão.";
+  return null;
+}

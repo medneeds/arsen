@@ -51,7 +51,9 @@ export function buildAtbDayLine(item: AtbLineFields, opts?: AtbLineOpts): string
   if (dia < 1) {
     return `Início previsto ${inicio}${n ? ` (${n} dias, previsão ${dataBR(fim)})` : ''}`;
   }
-  return `D${dia}${n ? `/${n}` : ''} — ${dataBR(ref)} (início ${inicio}, previsão ${fim ? dataBR(fim) : '—'})`;
+  // Ultimo dia (25/12/2026): sai marcado no impresso para a enfermagem saber.
+  const ultimo = n && dia === n ? ' · ÚLTIMO DIA' : '';
+  return `D${dia}${n ? `/${n}` : ''} — ${dataBR(ref)} (início ${inicio}, previsão ${fim ? dataBR(fim) : '—'})${ultimo}`;
 }
 
 /** Partes da linha ATB (sítio + dia de terapia) — vazio quando nada preenchido. */

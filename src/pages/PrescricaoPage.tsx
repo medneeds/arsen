@@ -375,7 +375,8 @@ import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, obse
 import { abrirCalendarioNativo } from "@/lib/abrirCalendarioNativo";
 import { buildNutritionPrintLines, buildHydrationLine, apresentacaoRepeteNome } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
-import { cursosAtbEmAndamento, dataCivil as dataCivilAtb, diaDeTerapia, duracaoDias as duracaoDiasAtb } from "@/lib/atbCurso";
+import { cursosAtbEmAndamento, dataCivil as dataCivilAtb, diaClinico, exigeDecisaoEsquema, motivoEncerramentoEsquema, rotuloSituacaoEsquema, situacaoEsquemaAtb } from "@/lib/atbCurso";
+import { AtbFimEsquemaDialog, type ItemFimEsquema } from "@/components/AtbFimEsquemaDialog";
 import { NUTRITION_STRUCTURED_KEYS } from "@/components/NutritionWizard";
 import { ENTERAL_ROUTE_VALUES, SUPPLEMENT_ROUTE_OPTIONS, normalizeEnteralRoute } from "@/lib/enteralRoutes";
 import { readNutritionPlan, type NutritionPlan } from "@/lib/nutritionPlan";
@@ -2071,6 +2072,7 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
   onEditInsulin,
   onUpdateInsulinPlan,
   onOpenAntimicrobialGuide,
+  onDecidirEsquemaAtb,
   isPastRenewalTime,
   prescriptionLocked,
   missingFields = [],
@@ -2097,6 +2099,8 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
   onEditInsulin?: (id: string) => void;
   onUpdateInsulinPlan?: (id: string, plan: InsulinPlan) => void;
   onOpenAntimicrobialGuide?: () => void;
+  /** Fim do esquema ATB: abre a decisao (Estender / Encerrar) deste item. */
+  onDecidirEsquemaAtb?: (id: string) => void;
   isPastRenewalTime: boolean;
   prescriptionLocked: boolean;
   missingFields?: string[];
@@ -2956,8 +2960,12 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
               <div className={cn(getCategoryContainerClass(item.category), getCategoryFieldAccent(item.category).descendantOverrides, "space-y-2", item.category === 'antimicrobial' && "atb-themed")}>
               {/* ATB Header — campos regulatórios editáveis inline (início, duração, sítio) */}
               {item.category === 'antimicrobial' && (() => {
-                const dayLine = buildAtbDayLine(item);
+                // Dia clinico (05h -> 05h): de madrugada o card segue o dia da prescricao em vigor.
+                const dayLine = buildAtbDayLine(item, { ref: diaClinico() });
+                const esquema = situacaoEsquemaAtb(item);
+                const avisoEsquema = rotuloSituacaoEsquema(esquema);
                 return (
+                  <>
                   <div className="flex items-center gap-2 flex-wrap pb-2 mb-2 px-2 py-2 rounded-md bg-primary/5 border border-primary/20 border-l-[3px] border-l-primary/70">
                     <div className="flex items-center gap-2 text-primary shrink-0">
                       <div className="flex items-center justify-center h-5 w-5 rounded-md bg-primary text-primary-foreground shadow-sm shadow-primary/30">
@@ -3033,6 +3041,35 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
                       )}
                     </div>
                   </div>
+                  {/* Fim do esquema (25/12/2026): penultimo, ultimo dia, concluido, sem duracao. */}
+                  {avisoEsquema && (
+                    <div
+                      role={esquema.situacao === 'concluido' || esquema.situacao === 'ultimo' ? 'alert' : undefined}
+                      className={cn(
+                        "flex items-center gap-2 flex-wrap mb-2 px-2 py-1.5 rounded-md border text-xs font-semibold",
+                        esquema.situacao === 'concluido' && "border-critical bg-critical text-critical-foreground",
+                        esquema.situacao === 'ultimo' && "border-critical/60 bg-critical/10 text-critical-on-soft border-l-[4px] border-l-critical",
+                        esquema.situacao === 'penultimo' && "border-warning/50 bg-warning/10 text-warning-on-soft",
+                        esquema.situacao === 'sem_duracao' && "border-warning/40 bg-warning/5 text-warning-on-soft",
+                      )}
+                    >
+                      <AlertTriangle className={cn("h-3.5 w-3.5 shrink-0", esquema.situacao === 'ultimo' && "animate-pulse")} />
+                      <span className="flex-1 min-w-[180px]">
+                        {esquema.situacao === 'sem_duracao' ? `D${esquema.dia} · ${avisoEsquema} — informe a duração prevista` : `D${esquema.dia}/${esquema.total} · ${avisoEsquema}`}
+                      </span>
+                      {onDecidirEsquemaAtb && (esquema.situacao === 'concluido' || esquema.situacao === 'ultimo') && (
+                        <button
+                          type="button"
+                          onClick={() => onDecidirEsquemaAtb(item.id)}
+                          className={cn(
+                            "inline-flex items-center h-6 px-2 rounded-md text-xs font-semibold border transition-colors",
+                            esquema.situacao === 'concluido' ? "bg-background text-critical-on-soft border-background hover:bg-background/90" : "bg-critical text-critical-foreground border-critical hover:bg-critical/90",
+                          )}
+                        >{esquema.situacao === 'concluido' ? 'Decidir: estender ou encerrar' : 'Estender agora'}</button>
+                      )}
+                    </div>
+                  )}
+                  </>
                 );
               })()}
               {/* Row 1 removida — Int. (intervalo) movido para o final da Row 2 */}
@@ -4848,42 +4885,68 @@ const PrescricaoPage = () => {
   const [insulinSchemePromptOpen, setInsulinSchemePromptOpen] = useState(false);
   // Pop-up orientativo após anexar antimicrobianos: lembra de imprimir Guia ATM 2 vias se D1
   const [atbAttachNotice, setAtbAttachNotice] = useState<{ open: boolean; isFirstDay: boolean; names: string[] }>({ open: false, isFirstDay: false, names: [] });
-  // Fase E: pop-up didático "esquema ATB termina hoje" (último dia D = total).
-  // Dispara uma única vez por (paciente + dia), persistido em sessionStorage.
-  const [atbEndNotice, setAtbEndNotice] = useState<{ open: boolean; schemes: Array<{ name: string; startDate: string; dayN: number; total: number }> }>({ open: false, schemes: [] });
-  const atbEndNoticeShownRef = useRef<Set<string>>(new Set());
-  // Fase E: scanner que detecta esquemas ATB no último dia (D = total) e abre pop-up único.
-  useEffect(() => {
-    if (!patient?.name?.trim()) return;
-    if (!items?.length) return;
-    const dayKey = dataCivilAtb(new Date());
-    const sessionKey = `atb-end-notice::${patient.name.trim()}::${dayKey}`;
-    if (atbEndNoticeShownRef.current.has(sessionKey)) return;
-    try {
-      if (typeof window !== 'undefined' && window.sessionStorage.getItem(sessionKey) === '1') {
-        atbEndNoticeShownRef.current.add(sessionKey);
-        return;
-      }
-    } catch { /* sessionStorage indisponível */ }
-    const ending: Array<{ name: string; startDate: string; dayN: number; total: number }> = [];
+  // Fim do esquema ATB (25/12/2026): substitui o pop-up "termina hoje" (Fase E),
+  // que aparecia uma vez por sessao e nao impedia validar o esquema vencido.
+  // Agora: selo no card, decisao obrigatoria do concluido e ciencia do ultimo dia ao validar.
+  const [atbFim, setAtbFim] = useState<{ open: boolean; acao: { type: 'all' } | { type: 'item'; itemId: string } | { type: 'decisao'; itemId: string } | null }>({ open: false, acao: null });
+  /** Ciencia do ultimo dia ja dada nesta sessao: `${itemId}::${diaClinico}`. */
+  const atbCienteUltimoDiaRef = useRef<Set<string>>(new Set());
+  /** Extensao do esquema (status ATM e fim do esquema): nova duracao + justificativa (CCIH, Guia ATM, instrucoes). */
+  const estenderEsquemaAtb = useCallback((itemId: string, newPlannedDays: number, justification: string) => {
+    setItems(prev => prev.map(it => {
+      if (it.id !== itemId) return it;
+      const prevDays = it.atbPlannedDays || '?';
+      const dateStr = new Date().toLocaleDateString('pt-BR');
+      const note = `Extensão de ${prevDays} para ${newPlannedDays} dias — ${justification}`;
+      // #41: a extensao e uma ACAO DE GUIA — atualiza o snapshot (nova duracao
+      // + justificativa) para a proxima 2a via refletir a extensao; atualiza o
+      // corpo (day-line recalcula de atbPlannedDays) e registra a justificativa
+      // em atbJustification (CCIH) e em instructions (auditoria).
+      const updatedSnapshot: AtmPrintEntry | undefined = it.atbGuideSnapshot
+        ? {
+            ...it.atbGuideSnapshot,
+            plannedDuration: String(newPlannedDays),
+            justification: [it.atbGuideSnapshot.justification, `[${dateStr}] ${note}`]
+              .filter(Boolean)
+              .join('\n'),
+          }
+        : it.atbGuideSnapshot;
+      return {
+        ...it,
+        atbPlannedDays: String(newPlannedDays),
+        atbJustification: [it.atbJustification, note].filter(Boolean).join('\n'),
+        atbGuideSnapshot: updatedSnapshot,
+        instructions: it.instructions
+          ? `${it.instructions}\n[${dateStr}] ${note}`
+          : `[${dateStr}] ${note}`,
+      };
+    }));
+    toast.success(`Tratamento estendido para ${newPlannedDays} dias`);
+  }, [setItems]);
+  /** Encerrar pelo fim do esquema: suspende com motivo e hora (auditavel). */
+  const encerrarEsquemaAtb = useCallback((itemId: string) => {
+    const now = format(new Date(), "dd/MM HH:mm", { locale: ptBR });
+    setItems(prev => prev.map(it => it.id === itemId
+      ? { ...it, status: 'suspended' as const, suspensionReason: motivoEncerramentoEsquema(situacaoEsquemaAtb(it)), suspendedAt: now }
+      : it));
+    toast.success("Esquema encerrado", { description: "Item suspenso com o motivo registrado." });
+  }, [setItems]);
+  /** Itens a mostrar na decisao de fim de esquema para a acao (validar tudo, um item, ou botao do card). */
+  const itensFimEsquema = useCallback((acao: { type: 'all' } | { type: 'item'; itemId: string } | { type: 'decisao'; itemId: string } | null): ItemFimEsquema[] => {
+    if (!acao) return [];
+    const hoje = diaClinico();
+    const out: ItemFimEsquema[] = [];
     for (const it of items) {
-      if (it.category !== 'antimicrobial') continue;
-      if (it.status && it.status !== 'active') continue;
-      if (!it.atbStartDate) continue;
-      // Fonte única (atbCurso): D em data civil de Fortaleza, mesma conta da tela e do impresso.
-      const total = duracaoDiasAtb(it.atbPlannedDays);
-      if (!total) continue;
-      const dayN = diaDeTerapia(it.atbStartDate, dayKey);
-      if (dayN === null) continue;
-      if (dayN === total) {
-        ending.push({ name: it.name, startDate: it.atbStartDate, dayN, total });
+      if (it.category !== 'antimicrobial' || it.status !== 'active') continue;
+      if (acao.type !== 'all' && it.id !== acao.itemId) continue;
+      const esquema = situacaoEsquemaAtb(it);
+      const ciente = atbCienteUltimoDiaRef.current.has(`${it.id}::${hoje}`);
+      if (esquema.situacao === 'concluido' || (esquema.situacao === 'ultimo' && (acao.type === 'decisao' || !ciente))) {
+        out.push({ id: it.id, nome: it.name, resumo: [it.dose, it.route, it.posology].filter(Boolean).join(' · '), esquema });
       }
     }
-    if (ending.length === 0) return;
-    atbEndNoticeShownRef.current.add(sessionKey);
-    try { window.sessionStorage.setItem(sessionKey, '1'); } catch { /* noop */ }
-    setAtbEndNotice({ open: true, schemes: ending });
-  }, [items, patient?.name]);
+    return out;
+  }, [items]);
 
   // Detecta se o item de cuidado é de controle glicêmico (HGT / glicemia capilar)
   const isGlycemicControlName = useCallback((name: string) => {
@@ -5229,6 +5292,8 @@ const PrescricaoPage = () => {
       missing.push('nome');
       return missing;
     }
+    // Fim do esquema (25/12/2026): ATB que passou do ultimo dia nao valida sem decisao.
+    if (exigeDecisaoEsquema(item)) missing.push('decisão do fim do esquema (estender ou encerrar)');
 
     // ============= INSULINOTERAPIA (assistente) =============
     // Quando o item carrega um `insulinPlan` completo (gerado pelo InsulinTherapyDialog),
@@ -6214,6 +6279,11 @@ const PrescricaoPage = () => {
       toast.error("Nenhum item ativo para validar");
       return;
     }
+    // Fim do esquema ATB: concluido exige decisao; ultimo dia exige ciencia.
+    if (itensFimEsquema({ type: 'all' }).length > 0) {
+      setAtbFim({ open: true, acao: { type: 'all' } });
+      return;
+    }
     const hasDiet = items.some(i => i.status === 'active' && i.category === 'nutrition');
     if (!hasDiet) {
       toast.error("Dieta obrigatória", {
@@ -6242,11 +6312,15 @@ const PrescricaoPage = () => {
       return;
     }
     proceedValidation({ type: 'all' });
-  }, [items, patient.allergies, proceedValidation, blockedValidationItems, itemMissingMap]);
+  }, [items, patient.allergies, proceedValidation, blockedValidationItems, itemMissingMap, itensFimEsquema]);
 
   // Solicita validação individual — checa alertas relativos ao item
   const requestValidateItem = useCallback((id: string) => {
     if (coordCannotValidate) { toast.error(COORD_VALIDATION_MSG); return; }
+    if (itensFimEsquema({ type: 'item', itemId: id }).length > 0) {
+      setAtbFim({ open: true, acao: { type: 'item', itemId: id } });
+      return;
+    }
     const miss = itemMissingMap.get(id);
     if (miss && miss.length > 0) {
       toast.error("Validação bloqueada — preencha os campos obrigatórios", {
@@ -6262,7 +6336,7 @@ const PrescricaoPage = () => {
       return;
     }
     proceedValidation({ type: 'item', itemId: id });
-  }, [items, patient.allergies, proceedValidation, itemMissingMap]);
+  }, [items, patient.allergies, proceedValidation, itemMissingMap, itensFimEsquema]);
 
   // Após o médico confirmar ciência dos alertas → continua o fluxo
   const handleAlertAcknowledged = useCallback(() => {
@@ -10006,6 +10080,7 @@ const PrescricaoPage = () => {
                             onEditInsulin={(id) => { setEditingInsulinItemId(id); setPendingInsulinMed(null); setInsulinDialogOpen(true); }}
                             onUpdateInsulinPlan={updateInsulinPlan}
                             onOpenAntimicrobialGuide={() => setAtmStatusOpen(true)}
+                            onDecidirEsquemaAtb={(id) => setAtbFim({ open: true, acao: { type: 'decisao', itemId: id } })}
                             onToggleValidation={requestValidateItem}
                             isPastRenewalTime={isPastRenewalTime}
                             prescriptionLocked={prescriptionLocked}
@@ -11319,35 +11394,7 @@ const PrescricaoPage = () => {
           }, 150);
         }}
         onExtendItem={(itemId, newPlannedDays, justification) => {
-          setItems(prev => prev.map(it => {
-            if (it.id !== itemId) return it;
-            const prevDays = it.atbPlannedDays || '?';
-            const dateStr = new Date().toLocaleDateString('pt-BR');
-            const note = `Extensão de ${prevDays} para ${newPlannedDays} dias — ${justification}`;
-            // #41: a extensao e uma ACAO DE GUIA — atualiza o snapshot (nova duracao
-            // + justificativa) para a proxima 2a via refletir a extensao; atualiza o
-            // corpo (day-line recalcula de atbPlannedDays) e registra a justificativa
-            // em atbJustification (CCIH) e em instructions (auditoria).
-            const updatedSnapshot: AtmPrintEntry | undefined = it.atbGuideSnapshot
-              ? {
-                  ...it.atbGuideSnapshot,
-                  plannedDuration: String(newPlannedDays),
-                  justification: [it.atbGuideSnapshot.justification, `[${dateStr}] ${note}`]
-                    .filter(Boolean)
-                    .join('\n'),
-                }
-              : it.atbGuideSnapshot;
-            return {
-              ...it,
-              atbPlannedDays: String(newPlannedDays),
-              atbJustification: [it.atbJustification, note].filter(Boolean).join('\n'),
-              atbGuideSnapshot: updatedSnapshot,
-              instructions: it.instructions
-                ? `${it.instructions}\n[${dateStr}] ${note}`
-                : `[${dateStr}] ${note}`,
-            };
-          }));
-          toast.success(`Tratamento estendido para ${newPlannedDays} dias`);
+          estenderEsquemaAtb(itemId, newPlannedDays, justification);
         }}
       />
 
@@ -11737,50 +11784,23 @@ const PrescricaoPage = () => {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Fase E: pop-up didático "esquema ATB termina hoje" */}
-      <AlertDialog
-        open={atbEndNotice.open}
-        onOpenChange={(v) => setAtbEndNotice(prev => ({ ...prev, open: v }))}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Esquema antimicrobiano termina hoje</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2 text-sm">
-                <div className="rounded-md border-l-[3px] border-l-amber-500 bg-warning-soft/70 p-2 text-xs leading-relaxed">
-                  Os seguintes esquemas chegam ao <strong>último dia previsto</strong> nesta data.
-                  Avalie a conduta: <strong>suspensão</strong>, <strong>descalonamento</strong>,
-                  <strong> troca para via oral</strong> ou <strong>prorrogação justificada</strong>
-                  (com novo registro de duração e indicação clínica).
-                </div>
-                <div className="rounded-md border bg-muted/40 p-2 text-xs">
-                  <div className="font-medium mb-1">Esquemas que terminam hoje:</div>
-                  <ul className="list-disc pl-4 space-y-1">
-                    {atbEndNotice.schemes.map((s, i) => {
-                      const [y, m, d] = s.startDate.split('-');
-                      const startBr = (y && m && d) ? `${d}/${m}/${y}` : s.startDate;
-                      return (
-                        <li key={i}>
-                          <strong>{s.name}</strong> — início {startBr} (D{s.dayN}/{s.total})
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Este aviso aparece apenas uma vez por paciente a cada dia. Nenhuma alteração foi feita
-                  na prescrição — a decisão clínica é sua.
-                </p>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setAtbEndNotice(prev => ({ ...prev, open: false }))}>
-              Ciente
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* Fim do esquema antimicrobiano (25/12/2026) */}
+      <AtbFimEsquemaDialog
+        open={atbFim.open}
+        itens={itensFimEsquema(atbFim.acao)}
+        modo={atbFim.acao?.type === 'decisao' ? 'decisao' : 'validacao'}
+        onEstender={estenderEsquemaAtb}
+        onEncerrar={encerrarEsquemaAtb}
+        onCancelar={() => setAtbFim({ open: false, acao: null })}
+        onContinuar={() => {
+          const acao = atbFim.acao;
+          const hoje = diaClinico();
+          for (const i of itensFimEsquema(acao)) if (i.esquema.situacao === 'ultimo') atbCienteUltimoDiaRef.current.add(`${i.id}::${hoje}`);
+          setAtbFim({ open: false, acao: null });
+          if (acao?.type === 'all') requestValidateAll();
+          else if (acao?.type === 'item') requestValidateItem(acao.itemId);
+        }}
+      />
 
       <Dialog open={quickTemplatesDialogOpen} onOpenChange={setQuickTemplatesDialogOpen}>
 
@@ -12591,6 +12611,12 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                   <div style={{ fontSize: '8.5pt', color: '#5b21b6', lineHeight: 1.3, marginTop: '3px', paddingLeft: '8px', borderLeft: '2px solid #7c3aed', fontWeight: 600, backgroundColor: '#faf5ff', padding: '2px 6px 2px 8px', borderRadius: '0 2px 2px 0' }}>
                     <span style={{ fontSize: '7pt', fontWeight: 800, color: '#fff', backgroundColor: '#7c3aed', padding: '0.5px 4px', borderRadius: '2px', letterSpacing: '0.3px', marginRight: '4px' }}>ATB</span>
                     {buildAtbLineParts(item, { usarValidacao: true }).join(' · ')}
+                  </div>
+                )}
+                {/* Fim do esquema (25/12/2026): item sem decisao nunca sai como se seguisse valendo. */}
+                {!item.validated && exigeDecisaoEsquema(item) && (
+                  <div style={{ fontSize: '9pt', fontWeight: 800, color: '#fff', backgroundColor: '#b91c1c', padding: '2px 6px', marginTop: '3px', borderRadius: '2px' }}>
+                    ESQUEMA CONCLUÍDO — NÃO ADMINISTRAR (aguarda decisão médica)
                   </div>
                 )}
 
