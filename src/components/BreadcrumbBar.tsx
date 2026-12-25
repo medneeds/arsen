@@ -9,6 +9,7 @@ import { PatientSwitcher } from "@/components/PatientSwitcher";
 import { SectorSelector } from "@/components/SectorSelector";
 import { whitelabel } from "@/config/whitelabel";
 import { cn } from "@/lib/utils";
+import { NotificacoesCabecalho } from "@/components/NotificacoesCabecalho";
 
 interface BreadcrumbBarProps {
   /** Show the sector selector dropdown (default true) */
@@ -163,6 +164,8 @@ export function BreadcrumbBar({
       )}>
         {/* Botao "Duvidas Frequentes" movido para a sidebar (rodape). */}
         {actions}
+        {/* Sino de notificacoes (fim de esquema ATB do setor), 25/12/2026. */}
+        <NotificacoesCabecalho escuro={isInstitutional} />
       </div>
 
       {/* Abas de modulo — desktop: linha propria de largura total; no mobile o chip do modulo carrega o contexto */}
