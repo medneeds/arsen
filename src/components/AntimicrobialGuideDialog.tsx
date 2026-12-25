@@ -869,7 +869,7 @@ export function AntimicrobialGuideDialog({
                       </div>
                       <div className="flex flex-wrap gap-2 text-xs">
                         {Object.values(REQUIRED_LABELS).map(l => (
-                          <span key={l} className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-warning-border bg-white">
+                          <span key={l} className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-warning-border bg-card text-foreground font-medium">
                             <Req />{l}
                           </span>
                         ))}
