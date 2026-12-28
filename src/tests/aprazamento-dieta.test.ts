@@ -53,11 +53,18 @@ test("dieta continua: sem horario, texto com vazao e volume/24h", () => {
   assert.strictEqual(textoSemHorarioDoItem(dietaContinua, agora), "Contínua — 50 mL/h (1.200 mL/24h), sem horário fixo");
 });
 
-test("5 tomadas (nao divide 24h): manual, com volume e aviso", () => {
-  const n = nutricaoNoAprazamento(dieta5);
+test("9 tomadas (fora da tabela, nao divide 24h): manual, com volume e aviso", () => {
+  const n = nutricaoNoAprazamento({ ...dieta5, id: "dieta9", nutSteps: "9", nutFraction: "9x", dose: "1800 mL/dia em 9 tomadas", nutVolDay: "1800" });
   assert.strictEqual(n?.tipo, "manual");
+  assert.strictEqual(n?.volumeMl, 200);
+  assert.match(n?.nota ?? "", /9 tomadas\/dia de 200 mL · defina os horários/);
+});
+
+test("5 tomadas (agora na tabela, 28/12): grade, 300 mL por tomada", () => {
+  const n = nutricaoNoAprazamento(dieta5);
+  assert.strictEqual(n?.tipo, "grade");
   assert.strictEqual(n?.volumeMl, 300);
-  assert.match(n?.nota ?? "", /5 tomadas\/dia de 300 mL · defina os horários/);
+  assert.strictEqual(n?.opcoes?.[0].label, "Padrão dieta");
 });
 
 test("dieta oral, NPT e item sem nutritionType: fora (como antes)", () => {
@@ -161,13 +168,46 @@ test("grade geral continua como alternativa no seletor", () => {
   assert.deepStrictEqual(linha(p2, "d2").nutricao?.volumes, { 6: 500, 18: 500 }, "volume acompanha os horarios");
 });
 
-test("5 etapas: avulso definido pelo medico divide o volume", () => {
-  const p = planejarAprazamentoMedico([dieta(5, 1500)], [], agora);
-  assert.strictEqual(linha(p, "d5").horarios.length, 0, "sem sugestao");
-  const p2 = definirHorasAvulsas(p, "d5", [8, 11, 14, 17, 20]);
-  assert.deepStrictEqual(linha(p2, "d5").nutricao?.volumes, { 8: 300, 11: 300, 14: 300, 17: 300, 20: 300 });
-  const p3 = definirHorasAvulsas(p, "d5", [8, 14, 20]);
-  assert.match(linha(p3, "d5").nutricao?.aviso ?? "", /3 horários para 5 etapas/);
+test("9 etapas (fora da tabela): avulso definido pelo medico divide o volume", () => {
+  const p = planejarAprazamentoMedico([dieta(9, 1800)], [], agora);
+  assert.strictEqual(linha(p, "d9").horarios.length, 0, "sem sugestao");
+  const p2 = definirHorasAvulsas(p, "d9", [6, 8, 10, 12, 14, 16, 18, 20, 22]);
+  assert.deepStrictEqual(linha(p2, "d9").nutricao?.volumes, { 6: 200, 8: 200, 10: 200, 12: 200, 14: 200, 16: 200, 18: 200, 20: 200, 22: 200 });
+  const p3 = definirHorasAvulsas(p, "d9", [8, 14, 20]);
+  assert.match(linha(p3, "d9").nutricao?.aviso ?? "", /3 horários para 9 etapas/);
+});
+
+test("5 a 8 etapas (28/12): intervalo regular nas 24h, fora das 7h e 19h", () => {
+  const p = planejarAprazamentoMedico([dieta(5, 1500), dieta(6, 1200), dieta(7, 1400), dieta(8, 1600)], [], agora);
+  assert.deepStrictEqual(horasOrd(p, "d5"), [3, 9, 14, 18, 22]);
+  assert.deepStrictEqual(horasOrd(p, "d6"), [2, 6, 10, 14, 18, 22]);
+  assert.deepStrictEqual(horasOrd(p, "d7"), [0, 3, 9, 12, 15, 18, 21]);
+  assert.deepStrictEqual(horasOrd(p, "d8"), [0, 3, 6, 9, 12, 15, 18, 21]);
+  for (const id of ["d5", "d6", "d7", "d8"]) {
+    const h = horasOrd(p, id);
+    assert.ok(!h.includes(7) && !h.includes(19), `${id} fora da troca de plantao`);
+    const v = linha(p, id).nutricao!.volumes;
+    assert.strictEqual(Object.values(v).reduce((a, b) => a + b, 0), { d5: 1500, d6: 1200, d7: 1400, d8: 1600 }[id], `${id} soma do volume`);
+    assert.strictEqual(linha(p, id).nutricao?.aviso, null, `${id} sem aviso`);
+  }
+  assert.deepStrictEqual(Object.values(linha(p, "d7").nutricao!.volumes), Array(7).fill(200));
+});
+
+test("seletor: alternativa com os mesmos horarios do padrao nao se repete", () => {
+  const p = planejarAprazamentoMedico([dieta(6, 1200), dieta(8, 1600), dieta(5, 1500)], [], agora);
+  const conj = (hs: number[]) => [...hs].sort((a, b) => a - b).join(",");
+  for (const id of ["d6", "d8", "d5"]) {
+    const ops = linha(p, id).opcoes;
+    assert.strictEqual(ops[0].label, "Padrão dieta");
+    assert.strictEqual(new Set(ops.map((o) => conj(o.hours))).size, ops.length, `${id} sem opcao repetida`);
+  }
+  assert.ok(linha(p, "d6").opcoes.length > 1, "6 etapas mantem as outras grades 4/4h");
+  assert.strictEqual(linha(p, "d5").opcoes.length, 1, "5 etapas: so o padrao (nao ha grade geral)");
+});
+
+test("agua em Nx/dia segue a mesma tabela (5x/dia)", () => {
+  const p = planejarAprazamentoMedico([{ ...aguaSne, id: "a5", posology: "5x/dia", nutWaterFreq: "5x/dia" }], [], agora);
+  assert.deepStrictEqual(horasOrd(p, "a5"), [3, 9, 14, 18, 22]);
 });
 
 test("volume editado: aviso quando a soma nao bate; dividir igual corrige", () => {
@@ -266,3 +306,4 @@ test("dieta 6 etapas: grade da frequencia, como antes, com volume", () => {
   assert.strictEqual(horasOrd(p, "d6").length, 6);
   assert.ok(Object.values(linha(p, "d6").nutricao!.volumes).every((v) => v === 200));
 });
+

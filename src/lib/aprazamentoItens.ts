@@ -71,21 +71,31 @@ export function dividirVolume(total: number, n: number): number[] {
 
 /**
  * Grade da dieta e da agua em etapas (Direcao Clinica, 25/12/2026): de dia,
- * fora da troca de plantao. Quantidades fora da tabela seguem a regra de
- * antes (divisor de 24h: grade da frequencia; senao horario avulso).
+ * fora da troca de plantao. 5 a 8 etapas (Direcao Clinica, 28/12/2026):
+ * intervalo regular nas 24h, inclusive madrugada, fora das 7h e 19h.
+ * Quantidades fora da tabela seguem a regra de antes (divisor de 24h: grade
+ * da frequencia; senao horario avulso).
  */
 export const GRADE_ETAPAS_NUTRICAO: Readonly<Record<number, readonly number[]>> = Object.freeze({
   1: [9],
   2: [9, 21],
   3: [9, 15, 21],
   4: [9, 13, 17, 21],
+  5: [3, 9, 14, 18, 22],
+  6: [2, 6, 10, 14, 18, 22],
+  7: [0, 3, 9, 12, 15, 18, 21],
+  8: [0, 3, 6, 9, 12, 15, 18, 21],
 });
 
-/** Opcoes do seletor para n etapas: padrao da dieta primeiro, grade da frequencia como alternativa. */
+/**
+ * Opcoes do seletor para n etapas: padrao da dieta primeiro, grade da frequencia
+ * como alternativa (sem repetir uma alternativa com os mesmos horarios do padrao).
+ */
 export function opcoesEtapasNutricao(n: number): GradeOption[] | null {
   const padrao = GRADE_ETAPAS_NUTRICAO[n];
   if (!padrao) return null;
-  const alternativas = gradeOptions(parseFrequencia(`${n}x/dia`)).map((o) => {
+  const chavePadrao = [...padrao].sort((a, b) => a - b).join(",");
+  const alternativas = gradeOptions(parseFrequencia(`${n}x/dia`)).filter((o) => [...o.hours].sort((a, b) => a - b).join(",") !== chavePadrao).map((o) => {
     const ih = Math.round(24 / n);
     return { ...o, key: `etapas:${o.key}`, label: `Grade ${ih}/${ih}h ${o.label.toLowerCase()}` };
   });
