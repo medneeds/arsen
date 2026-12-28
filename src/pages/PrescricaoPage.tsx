@@ -9144,16 +9144,16 @@ const PrescricaoPage = () => {
    * da guia (que "Atualizar" mantem em dia); item legado sem snapshot e
    * reconstruido do estado atual.
    */
-  const imprimirGuiasAtm = async (its: AtmStatusItem[], modo: { updated?: boolean } = {}) => {
+  const imprimirGuiasAtm = async (its: AtmStatusItem[], modo: { updated?: boolean; manualSignature?: boolean } = {}) => {
     const { printAtmGuide } = await import("@/lib/printAtmGuide");
-    // doctorName: prioriza assinatura digital (medico que validou); fallback
-    // para o perfil do medico logado; ultimo fallback para user_metadata.
-    const doctorName = digitalSignature?.doctorName
-      || currentDoctor.fullName
+    // doctorName: na reimpressao, prioriza a assinatura digital (medico que
+    // validou). Na guia ATUALIZADA, quem assina e o medico logado, que fez a
+    // atualizacao. Fallbacks: perfil do medico logado, depois user_metadata.
+    const doctorName = (modo.updated ? currentDoctor.fullName : (digitalSignature?.doctorName || currentDoctor.fullName))
       || user?.user_metadata?.full_name
       || user?.email
       || '';
-    const doctorCrm = digitalSignature?.crm || currentDoctor.crm || '';
+    const doctorCrm = (modo.updated ? currentDoctor.crm : (digitalSignature?.crm || currentDoctor.crm)) || '';
     await printAtmGuide({
       patient: { ...patient, patientId: searchParams.get('patientId') },
       entries: its.map((it): AtmPrintEntry => it.atbGuideSnapshot ?? ({
@@ -9174,6 +9174,7 @@ const PrescricaoPage = () => {
       hospitalName: currentHospital?.name,
       reprint: true,
       updated: !!modo.updated,
+      manualSignature: !!modo.manualSignature,
     });
   };
 
@@ -11416,12 +11417,14 @@ const PrescricaoPage = () => {
           }
         }}
         onUpdateGuide={atualizarGuiaAtm}
-        onPrintUpdated={async (itemId) => {
+        onPrintUpdated={async (itemId, opcoes) => {
           const it = items.find(i => i.id === itemId);
           if (!it) return;
           try {
-            await imprimirGuiasAtm([it as AtmStatusItem], { updated: true });
-            toast.success("Guia ATM atualizada enviada para impressão");
+            await imprimirGuiasAtm([it as AtmStatusItem], { updated: true, manualSignature: !!opcoes?.assinaturaManual });
+            toast.success(opcoes?.assinaturaManual
+              ? "Guia ATM aberta para assinatura manual — imprima ou salve em PDF"
+              : "Guia ATM atualizada enviada para impressão");
           } catch (err) {
             console.error(err);
             toast.error("Não foi possível imprimir a Guia ATM atualizada");

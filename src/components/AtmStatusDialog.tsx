@@ -77,8 +77,8 @@ interface Props {
    * no item da prescricao com historico. Quando presente, substitui o Estender.
    */
   onUpdateGuide?: (itemId: string, novos: NovosValoresGuia, motivo: string, tipo: TipoAtualizacaoGuia, senhaConfirmada: boolean) => void;
-  /** Imprime a guia de um item com o carimbo GUIA ATUALIZADA. */
-  onPrintUpdated?: (itemId: string) => void;
+  /** Imprime a guia de um item com o carimbo GUIA ATUALIZADA (opcional: via para assinatura manual). */
+  onPrintUpdated?: (itemId: string, opcoes?: { assinaturaManual?: boolean }) => void;
 }
 
 // Fonte única (atbCurso, 14/12/2026): D e término em data civil de Fortaleza,

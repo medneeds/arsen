@@ -6,7 +6,7 @@
 // Mostra o historico de atualizacoes do item e, depois de confirmar, oferece
 // imprimir a guia atualizada. A regra mora em src/lib/atbAtualizacao.ts.
 import React, { useEffect, useMemo, useState } from "react";
-import { CalendarPlus, History, Pencil, Printer, ShieldCheck, AlertTriangle } from "lucide-react";
+import { CalendarPlus, History, Pencil, Printer, ShieldCheck, AlertTriangle, FileDown } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
@@ -34,8 +34,11 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** Aplica no item da prescricao. `senhaConfirmada` so e true na edicao. */
   onAplicar: (itemId: string, novos: NovosValoresGuia, motivo: string, tipo: TipoAtualizacaoGuia, senhaConfirmada: boolean) => void;
-  /** Imprime a guia deste item com o carimbo GUIA ATUALIZADA. */
-  onImprimirAtualizada?: (itemId: string) => void;
+  /**
+   * Imprime a guia deste item com o carimbo GUIA ATUALIZADA. `assinaturaManual`:
+   * via para imprimir/salvar em PDF e assinar a mao (aviso e campo de data).
+   */
+  onImprimirAtualizada?: (itemId: string, opcoes?: { assinaturaManual?: boolean }) => void;
 }
 
 const CULTURA = [
@@ -171,6 +174,15 @@ export function AtmAtualizarDialog({ item, abaInicial = "extensao", onOpenChange
                   Vai para o banco ao salvar ou validar a prescrição, junto com o registro de auditoria.
                 </div>
               </div>
+              {onImprimirAtualizada && (
+                <div className="rounded-md border p-3 text-xs space-y-1">
+                  <div className="font-medium">Assinatura manual</div>
+                  <div className="text-muted-foreground">
+                    "Gerar PDF para assinar" abre a guia atualizada com aviso de assinatura manual e campo de data.
+                    Na janela que abrir, escolha a impressora ou <strong>Salvar como PDF</strong>; depois assine e carimbe.
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <Tabs value={aba} onValueChange={(v) => setAba(v as TipoAtualizacaoGuia)} className="flex-1 min-h-0 flex flex-col">
@@ -289,9 +301,14 @@ export function AtmAtualizarDialog({ item, abaInicial = "extensao", onOpenChange
             <Button variant="outline" size="sm" onClick={fechar}>{confirmado ? "Fechar" : "Cancelar"}</Button>
             {confirmado ? (
               onImprimirAtualizada && (
-                <Button size="sm" onClick={() => onImprimirAtualizada(item.id)} className="gap-1 bg-[hsl(217,70%,40%)] hover:bg-[hsl(217,72%,36%)] text-white">
-                  <Printer className="h-3.5 w-3.5" /> Imprimir guia atualizada
-                </Button>
+                <>
+                  <Button size="sm" variant="outline" onClick={() => onImprimirAtualizada(item.id)} className="gap-1">
+                    <Printer className="h-3.5 w-3.5" /> Imprimir
+                  </Button>
+                  <Button size="sm" onClick={() => onImprimirAtualizada(item.id, { assinaturaManual: true })} className="gap-1 bg-[hsl(217,70%,40%)] hover:bg-[hsl(217,72%,36%)] text-white">
+                    <FileDown className="h-3.5 w-3.5" /> Gerar PDF para assinar
+                  </Button>
+                </>
               )
             ) : aba === "extensao" ? (
               <Button size="sm" disabled={!!valExt.erro} onClick={confirmarExtensao} className="gap-1 bg-released hover:bg-released text-white">

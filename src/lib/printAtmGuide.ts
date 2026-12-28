@@ -72,7 +72,7 @@ const fmtAtualizacao = (iso: string) => {
 };
 
 export function buildAtmBodyHtml({
-  patient, entries, doctorName, doctorCrm, today, reprint = false, updated = false,
+  patient, entries, doctorName, doctorCrm, today, reprint = false, updated = false, manualSignature = false,
 }: {
   patient: AtmPrintPatient;
   entries: AtmPrintEntry[];
@@ -82,12 +82,15 @@ export function buildAtmBodyHtml({
   reprint?: boolean;
   /** Impressao logo apos "Atualizar": carimbo GUIA ATUALIZADA. */
   updated?: boolean;
+  /** Via para assinatura manual (impressa ou salva em PDF): aviso no topo. */
+  manualSignature?: boolean;
 }) {
   const ultima = entries.map(e => e.updatedAt || '').filter(Boolean).sort().pop();
   return `
     ${updated
       ? `<div style="text-align:right;font-size:7pt;color:#b91c1c;font-weight:700;margin-bottom:4px;">GUIA ATUALIZADA${ultima ? ` EM ${esc(fmtAtualizacao(ultima))}` : ''}</div>`
       : reprint ? `<div style="text-align:right;font-size:7pt;color:#b91c1c;font-weight:700;margin-bottom:4px;">2ª VIA / REIMPRESSÃO</div>` : ''}
+    ${manualSignature ? `<div style="border:1px solid #b91c1c;color:#b91c1c;font-size:7pt;font-weight:700;padding:3px 6px;margin-bottom:6px;text-align:center;">VIA PARA ASSINATURA MANUAL — imprimir, assinar e carimbar antes de entregar à farmácia / CCIH</div>` : ''}
     <h2 class="nz-section">1. MÉDICO PRESCRITOR</h2>
     <table class="nz">
       <tbody>
@@ -163,7 +166,7 @@ export function buildAtmBodyHtml({
 }
 
 export async function printAtmGuide({
-  patient, entries, doctorName, doctorCrm, hospitalName, reprint = false, updated = false,
+  patient, entries, doctorName, doctorCrm, hospitalName, reprint = false, updated = false, manualSignature = false,
 }: {
   patient: AtmPrintPatient;
   entries: AtmPrintEntry[];
@@ -173,6 +176,12 @@ export async function printAtmGuide({
   reprint?: boolean;
   /** Impressao apos "Atualizar" (prevalece sobre reprint no titulo e no carimbo). */
   updated?: boolean;
+  /**
+   * Assinatura manual (28/12/2026): aviso no topo, campo de data na assinatura
+   * do medico e bloco de assinaturas preso ao conteudo. A janela abre a caixa
+   * de impressao do navegador: imprimir direto ou "Salvar como PDF".
+   */
+  manualSignature?: boolean;
 }) {
   const valid = entries.filter(e => (e.medication || '').trim());
   if (valid.length === 0) return;
@@ -203,9 +212,15 @@ export async function printAtmGuide({
     sectorLabel: `CCIH · ${patient.unit || 'Unidade'}`,
     hospitalName: hospitalName || '',
     docCodePrefix: "ATM",
-    bodyHtml: buildAtmBodyHtml({ patient, entries: valid, doctorName, doctorCrm, today, reprint, updated }),
+    bodyHtml: buildAtmBodyHtml({ patient, entries: valid, doctorName, doctorCrm, today, reprint, updated, manualSignature }),
+    fechoInseparavel: manualSignature,
     signatures: [
-      { label: "Médico Prescritor", caption: doctorName ? `${doctorName} — CRM ${doctorCrm || '____'}` : undefined },
+      {
+        label: "Médico Prescritor",
+        caption: manualSignature
+          ? `${doctorName ? `${doctorName} — CRM ${doctorCrm || '____'} · ` : ''}Assinatura e carimbo · Data: ___/___/______`
+          : doctorName ? `${doctorName} — CRM ${doctorCrm || '____'}` : undefined,
+      },
       { label: "Farmacêutico Clínico", caption: "CRF: ____________" },
       { label: "CCIH — Aprovação", caption: "Data: ___/___/______" },
     ],
@@ -217,5 +232,5 @@ export async function printAtmGuide({
       .atm-warn { color:#dc2626; font-weight:700; }
     `,
   });
-  openPrintWindow(html, updated ? "Preparando Guia ATM atualizada…" : reprint ? "Preparando 2ª via Guia ATM…" : "Preparando Guia ATM…");
+  openPrintWindow(html, manualSignature ? "Gerando Guia ATM para assinatura manual…" : updated ? "Preparando Guia ATM atualizada…" : reprint ? "Preparando 2ª via Guia ATM…" : "Preparando Guia ATM…");
 }
