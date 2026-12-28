@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert";
 import { dividirVolume, itensAprazaveis, nutricaoNoAprazamento, volumePorHorario } from "../lib/aprazamentoItens.ts";
 import {
-  aprazamentoParaGravar, caixasDoImpresso, checarPorVolume, definirHorasAvulsas, definirModoChecagem, definirVolumeEtapa,
+  aprazamentoParaGravar, aprazamentoParaImpressao, caixasDoImpresso, chaveItem, checarPorVolume, definirHorasAvulsas, definirModoChecagem, definirVolumeEtapa,
   gruposDeFrequencia, historicoDosItens, horasDaLinha, planejarAprazamentoMedico, redistribuirVolumes, textoSemHorarioDoItem, trocarOpcao,
   type AprazamentoMedico, type PlanoAprazamento,
 } from "../lib/aprazamentoMedico.ts";
@@ -307,3 +307,72 @@ test("dieta 6 etapas: grade da frequencia, como antes, com volume", () => {
   assert.ok(Object.values(linha(p, "d6").nutricao!.volumes).every((v) => v === 200));
 });
 
+// Dieta evoluida no editor (28/12/2026): vol/dia e etapas mudam sem mexer em nome,
+// dose, via ou posologia. O aprazamento nao pode trazer horarios/volumes antigos.
+const ontem = fortalezaLocal(2026, 12, 9, 11, 50);
+const conferir = (it: Record<string, unknown>, quando: Date) => {
+  const p = planejarAprazamentoMedico([it], [], quando);
+  return aprazamentoParaGravar(linha(p, String(it.id)), it, p, quem, quando);
+};
+
+test("dieta evoluida (vol/dia 1200 -> 1600): volumes recalculados, sem herdar 300 mL", () => {
+  const d1 = dieta(4, 1200, "ev");
+  const a = conferir(d1, ontem);
+  const hist = historicoDosItens([[{ ...d1, aprazamentoMedico: a }]]);
+  const d2 = { ...d1, nutVolDay: "1600" };
+  const l = linha(planejarAprazamentoMedico([d2], hist, agora), "ev");
+  assert.deepStrictEqual(l.nutricao?.volumes, { 9: 400, 13: 400, 17: 400, 21: 400 });
+  assert.strictEqual(l.nutricao?.aviso, null);
+  assert.notStrictEqual(l.origem, "anterior");
+});
+
+test("dieta evoluida (4 -> 5 etapas): horarios e volumes da nova quantidade", () => {
+  const d1 = dieta(4, 1200, "ev");
+  const hist = historicoDosItens([[{ ...d1, aprazamentoMedico: conferir(d1, ontem) }]]);
+  const d2 = { ...d1, nutVolDay: "1500", nutSteps: "5", nutFraction: "5x" };
+  const p = planejarAprazamentoMedico([d2], hist, agora);
+  assert.deepStrictEqual(horasOrd(p, "ev"), [3, 9, 14, 18, 22]);
+  assert.deepStrictEqual(Object.values(linha(p, "ev").nutricao!.volumes), [300, 300, 300, 300, 300]);
+});
+
+test("dieta etapas -> continua 50 mL/h: sai da grade, sem horarios antigos", () => {
+  const d1 = dieta(4, 1200, "ev");
+  const hist = historicoDosItens([[{ ...d1, aprazamentoMedico: conferir(d1, ontem) }]]);
+  const d2 = { ...d1, nutScheduleMode: "interval", dietInterval: "Contínua", infusionRate: "50", nutMode: "Contínua BIC" };
+  const l = linha(planejarAprazamentoMedico([d2], hist, agora), "ev");
+  assert.strictEqual(l.horarios.length, 0);
+  assert.match(l.semHorario ?? "", /50 mL\/h/);
+});
+
+test("dieta sem mudanca: continua 'como na anterior' com os volumes conferidos", () => {
+  const d1 = dieta(3, 900, "ev");
+  const hist = historicoDosItens([[{ ...d1, aprazamentoMedico: conferir(d1, ontem) }]]);
+  const l = linha(planejarAprazamentoMedico([d1], hist, agora), "ev");
+  assert.strictEqual(l.origem, "anterior");
+  assert.deepStrictEqual(Object.values(l.nutricao!.volumes).sort(), [300, 300, 300]);
+});
+
+test("impresso: dieta evoluida depois da conferencia sai em branco (reaprazar)", () => {
+  const d1 = dieta(4, 1200, "ev");
+  const a = conferir(d1, agora);
+  const validatedAt = agora.toISOString();
+  assert.ok(aprazamentoParaImpressao({ ...d1, aprazamentoMedico: a, validatedAt }), "sem edicao: imprime");
+  assert.strictEqual(aprazamentoParaImpressao({ ...d1, nutVolDay: "1600", aprazamentoMedico: a, validatedAt }), null);
+  assert.strictEqual(aprazamentoParaImpressao({ ...d1, nutSteps: "3", nutFraction: "3x", aprazamentoMedico: a, validatedAt }), null);
+});
+
+test("registro gravado antes da correcao: vale se os volumes batem, cai se a dieta mudou", () => {
+  const d1 = dieta(4, 1200, "ev");
+  const antigo = { ...conferir(d1, agora), assinatura: [d1.name, d1.dose, d1.route, d1.posology].map((v) => String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()).join("|") };
+  assert.notStrictEqual(antigo.assinatura, chaveItem(d1));
+  const validatedAt = agora.toISOString();
+  assert.ok(aprazamentoParaImpressao({ ...d1, aprazamentoMedico: antigo, validatedAt }), "mesma dieta: continua imprimindo");
+  assert.strictEqual(aprazamentoParaImpressao({ ...d1, nutVolDay: "1600", aprazamentoMedico: antigo, validatedAt }), null);
+  assert.strictEqual(historicoDosItens([[{ ...d1, nutVolDay: "1600", aprazamentoMedico: antigo }]]).length, 0);
+  assert.strictEqual(historicoDosItens([[{ ...d1, aprazamentoMedico: antigo }]]).length, 1);
+});
+
+test("medicamento: identidade nao muda (sem campos de dieta)", () => {
+  const med = { name: "Dipirona", dose: "1 g", route: "EV", posology: "6/6h" };
+  assert.strictEqual(chaveItem(med), "dipirona|1 g|ev|6/6h");
+});

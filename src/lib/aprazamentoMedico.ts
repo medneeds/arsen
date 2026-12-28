@@ -41,7 +41,7 @@ import {
   gradeOptions, intervaloHoras, suggestSchedule,
   type ClasseFarmaco, type GradeOption,
 } from "./aprazamentoHmdm.ts";
-import { dividirVolume, itensAprazaveis, type ItemAprazavel, type TipoAprazamento, type VolumeBase } from "./aprazamentoItens.ts";
+import { dividirVolume, itensAprazaveis, nutricaoNoAprazamento, type ItemAprazavel, type TipoAprazamento, type VolumeBase } from "./aprazamentoItens.ts";
 import { etapasLivres } from "./prescriptionIntervals.ts";
 import { nextWindow, prescriptionValidityWindow, windowHourToDate, type ValidityWindow } from "./prescriptionValidity.ts";
 import { fortalezaParts } from "./docPrefixes.ts";
@@ -71,7 +71,7 @@ export interface AprazamentoMedico {
   origem: OrigemAprazamento;
   /** Opcao da grade usada ("6/6h:padrao", "anterior"...). */
   opcao: string | null;
-  /** Nome+dose+via+posologia no momento da conferencia: item editado depois sai em branco. */
+  /** Nome+dose+via+posologia (e campos da dieta/agua) na conferencia: item editado depois sai em branco. */
   assinatura: string;
   confirmadoPor: string;
   confirmadoPorCrm: string;
@@ -94,10 +94,55 @@ const norm = (v: unknown) =>
 
 interface ItemBase { name?: unknown; dose?: unknown; route?: unknown; posology?: unknown }
 
-/** Identidade do item para o historico: mesmo farmaco, dose, via e posologia. */
+/**
+ * Campos da dieta/agua que mudam horario ou volume sem mexer em nome, dose,
+ * via ou posologia (28/12/2026). Antes ficavam fora da identidade: o medico
+ * evoluia a dieta no editor (vol/dia, etapas) e o aprazamento achava que era o
+ * mesmo item, trazendo horarios e volumes da conferencia anterior.
+ */
+const CAMPOS_NUTRICAO = [
+  "nutritionType", "nutVolDay", "nutSteps", "nutFraction", "nutScheduleMode",
+  "dietInterval", "infusionRate", "nutMode", "nutWaterVolPerAdmin", "nutWaterFreq",
+] as const;
+
+function chaveBase(it: ItemBase): string {
+  return [norm(it.name), norm(it.dose), norm(it.route), norm(it.posology)].join("|");
+}
+
+function sufixoNutricao(it: ItemBase): string {
+  const r = it as Record<string, unknown>;
+  const partes = CAMPOS_NUTRICAO.map((c) => norm(r[c]));
+  return partes.some(Boolean) ? `|nut:${partes.join("|")}` : "";
+}
+
+/** Identidade do item para o historico: mesmo farmaco, dose, via e posologia (e, na dieta/agua, volume e etapas). */
 export function chaveItem(it: ItemBase | null | undefined): string {
   if (!it) return "";
-  return [norm(it.name), norm(it.dose), norm(it.route), norm(it.posology)].join("|");
+  return chaveBase(it) + sufixoNutricao(it);
+}
+
+/**
+ * Registro de antes de 28/12/2026 (assinatura sem os campos da dieta): so vale
+ * se os volumes gravados ainda batem com o item atual. Senao a dieta foi
+ * evoluida depois da conferencia e o registro e descartado.
+ */
+function registroAntigoDaNutricaoConfere(a: AprazamentoMedico, it: ItemBase): boolean {
+  const n = nutricaoNoAprazamento(it);
+  if (!n) return true;
+  const horas = new Set([...a.horarios.map((s) => horaLocal(new Date(s))), ...(a.proximas ?? [])]);
+  if (n.tipo === "continuo") return a.origem === "sem_horario" || horas.size === 0;
+  const base = n.volumeBase;
+  if (!base) return n.tipo === "grade";
+  const vols = Object.values(lerVolumes(a.volumePorHora));
+  if (!vols.length) return false;
+  if (base.tipo === "oferta") return vols.every((v) => v === Math.round(base.ml));
+  return vols.length === base.etapas && vols.reduce((t, v) => t + v, 0) === Math.round(base.total);
+}
+
+/** O registro gravado ainda corresponde ao item (nao foi editado depois da conferencia)? */
+function assinaturaConfere(a: AprazamentoMedico, it: ItemBase): boolean {
+  if (a.assinatura === chaveItem(it)) return true;
+  return !!sufixoNutricao(it) && a.assinatura === chaveBase(it) && registroAntigoDaNutricaoConfere(a, it);
 }
 
 /** So o farmaco (detecta "posologia mudou"). */
@@ -155,7 +200,7 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
       const a = lerAprazamento(it.aprazamentoMedico);
       if (!a) continue;
       // So vale se o item nao foi editado depois da conferencia.
-      if (a.assinatura !== chaveItem(it)) continue;
+      if (!assinaturaConfere(a, it)) continue;
       const ds = a.horarios.map((s) => new Date(s)).filter((d) => !Number.isNaN(d.getTime()));
       // Registro sem horario tambem entra (horas vazias): o mais recente vence e
       // apaga horarios de conferencias mais antigas.
@@ -166,7 +211,7 @@ export function historicoDosItens(listas: unknown[][]): EntradaHistorico[] {
       const fixas = iniciaNaValidacao(a.origem) ? ds.slice(1) : ds;
       const horasFixas = a.origem === "sem_horario" ? [] : [...new Set([...fixas.map(horaLocal), ...(a.proximas ?? [])])];
       const e: EntradaHistorico = {
-        chave: a.assinatura,
+        chave: chaveItem(it),
         farmaco: chaveFarmaco(it),
         posologia: norm(it.posology),
         janelaInicio: new Date(a.janelaInicio),
@@ -830,7 +875,7 @@ export function aprazamentoParaImpressao(item: (ItemBase & { aprazamentoMedico?:
   // So doses da proxima prescricao (ex.: 24/24h validado depois das 16h) tambem
   // sai: antes a coluna ficava em branco e o item parecia nao aprazado.
   if (!a || a.origem === "sem_horario" || (!a.horarios.length && !(a.proximas ?? []).length)) return null;
-  if (a.assinatura !== chaveItem(item)) return null;
+  if (!assinaturaConfere(a, item)) return null;
   const v = typeof item.validatedAt === "string" ? new Date(item.validatedAt) : null;
   if (!v || Number.isNaN(v.getTime())) return null;
   if (janelaDaValidacao(v).start.toISOString() !== a.janelaInicio) return null;
