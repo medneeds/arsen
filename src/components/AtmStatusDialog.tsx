@@ -21,6 +21,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import type { AtmPrintEntry } from "@/lib/printAtmGuide";
+import type { EdicaoGuiaAtm, NovosValoresGuia } from "@/lib/atbAtualizacao";
+import { AtmAtualizarDialog, type TipoAtualizacaoGuia } from "@/components/AtmAtualizarDialog";
 
 export interface AtmStatusItem {
   id: string;
@@ -40,6 +42,8 @@ export interface AtmStatusItem {
   atbCultureResult?: string;
   /** Snapshot imutavel da 1a via emitida — usado verbatim na reimpressao (2a via). */
   atbGuideSnapshot?: AtmPrintEntry;
+  /** Historico de atualizacoes (edicao/extensao) da guia. */
+  atbEdicoes?: EdicaoGuiaAtm[];
 }
 
 interface Props {
@@ -68,6 +72,13 @@ interface Props {
    * Atualiza apenas atbPlannedDays do item existente.
    */
   onExtendItem?: (itemId: string, newPlannedDays: number, justification: string) => void;
+  /**
+   * "Atualizar" (28/12/2026): extensao ou edicao (com senha) da guia, aplicada
+   * no item da prescricao com historico. Quando presente, substitui o Estender.
+   */
+  onUpdateGuide?: (itemId: string, novos: NovosValoresGuia, motivo: string, tipo: TipoAtualizacaoGuia, senhaConfirmada: boolean) => void;
+  /** Imprime a guia de um item com o carimbo GUIA ATUALIZADA. */
+  onPrintUpdated?: (itemId: string) => void;
 }
 
 // Fonte única (atbCurso, 14/12/2026): D e término em data civil de Fortaleza,
@@ -83,7 +94,11 @@ function endDate(startDate?: string, plannedDays?: string): string | null {
 
 export function AtmStatusDialog({
   open, onOpenChange, activeItems, onSuspendItem, onReprintItem, onReprintAll, onStartNew, onExtendItem,
+  onUpdateGuide, onPrintUpdated,
 }: Props) {
+  // Atualizar: id do item (lido ao vivo de activeItems para o historico refletir a confirmacao).
+  const [atualizarId, setAtualizarId] = useState<string | null>(null);
+  const atualizarItem = atualizarId ? activeItems.find((i) => i.id === atualizarId) ?? null : null;
   const [tab, setTab] = useState<'status' | 'nova'>('status');
   const [novaMode, setNovaMode] = useState<'acrescimo' | 'troca'>('acrescimo');
   const [trocaIds, setTrocaIds] = useState<Set<string>>(new Set());
@@ -288,7 +303,18 @@ export function AtmStatusDialog({
                             )}
                           </div>
                           <div className="flex flex-col gap-1 items-end shrink-0">
-                            {onExtendItem && (
+                            {onUpdateGuide && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setAtualizarId(it.id)}
+                                className="h-7 text-xs gap-1 text-released-on-soft hover:bg-released-soft"
+                                title="Atualizar a guia: estender a duração ou editar início, término e dados (com justificativa e senha)"
+                              >
+                                <CalendarPlus className="h-3 w-3" /> Atualizar{it.atbEdicoes?.length ? ` (${it.atbEdicoes.length})` : ''}
+                              </Button>
+                            )}
+                            {!onUpdateGuide && onExtendItem && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -331,7 +357,9 @@ export function AtmStatusDialog({
                   })}
                 </div>
                 <div className="mt-3 p-2 rounded-md bg-muted/40 text-xs text-muted-foreground">
-                  <strong>Importante:</strong> guias já autorizadas não são editadas aqui — use <strong>Reimprimir</strong> para gerar 2ª via, ou a aba <strong>Nova ATB</strong> para acréscimo/troca.
+                  <strong>Importante:</strong> {onUpdateGuide
+                    ? <>use <strong>Atualizar</strong> para estender a duração ou editar início/término (com justificativa e senha; fica no histórico e atualiza a prescrição), <strong>Reimprimir</strong> para 2ª via, ou a aba <strong>Nova ATB</strong> para acréscimo/troca.</>
+                    : <>guias já autorizadas não são editadas aqui — use <strong>Reimprimir</strong> para gerar 2ª via, ou a aba <strong>Nova ATB</strong> para acréscimo/troca.</>}
                 </div>
               </ScrollArea>
             )}
@@ -441,6 +469,15 @@ export function AtmStatusDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {onUpdateGuide && (
+      <AtmAtualizarDialog
+        item={atualizarItem}
+        onOpenChange={(o) => { if (!o) setAtualizarId(null); }}
+        onAplicar={onUpdateGuide}
+        onImprimirAtualizada={onPrintUpdated}
+      />
+    )}
 
     {/* ── Mini-modal: Estender tratamento ── */}
     <Dialog open={!!extendItem} onOpenChange={(o) => { if (!o) { setExtendItem(null); setExtendDays(''); setExtendJustification(''); } }}>

@@ -138,7 +138,8 @@ import { getReconstitutionDefault } from "@/lib/ivMedicationFlags";
 import { getInfusionProfile, applyInfusionProfileDefaults } from "@/lib/ivInfusionProfiles";
 import { MedicationFlagChips } from "@/components/MedicationFlagChips";
 import { AntimicrobialGuideDialog } from "@/components/AntimicrobialGuideDialog";
-import { AtmStatusDialog } from "@/components/AtmStatusDialog";
+import { AtmStatusDialog, type AtmStatusItem } from "@/components/AtmStatusDialog";
+import type { TablesInsert } from "@/integrations/supabase/types";
 import type { AtmPrintEntry } from "@/lib/printAtmGuide";
 import { useUnifiedMedicationCatalog, invalidateMedicationCatalog } from "@/hooks/useUnifiedMedicationCatalog";
 import { PsychotropicFormDialog, isPsychotropicMedication } from "@/components/PsychotropicFormDialog";
@@ -285,6 +286,8 @@ export interface PrescriptionItem {
    * tratamento). Serializa no blob JSON de prescricoes.itens (sem migration).
    */
   atbGuideSnapshot?: AtmPrintEntry;
+  /** Historico de atualizacoes da Guia ATM (edicao com senha / extensao), 28/12/2026. */
+  atbEdicoes?: EdicaoGuiaAtm[];
   nutConsistency?: string;    // IDDSI / textura (oral)
   nutAccess?: string;         // NPT: CVC / PICC / Periférico
   nutComposition?: string;    // NPT: composição resumida
@@ -375,7 +378,8 @@ import { padraoEnoxaparina, padraoDipironaEV, ehDipirona, observacaoPadrao, obse
 import { abrirCalendarioNativo } from "@/lib/abrirCalendarioNativo";
 import { buildNutritionPrintLines, buildHydrationLine, apresentacaoRepeteNome } from "@/lib/nutritionHydration";
 import { buildAtbDayLine, buildAtbLineParts } from "@/lib/atbLine";
-import { cursosAtbEmAndamento, dataCivil as dataCivilAtb, diaClinico, exigeDecisaoEsquema, motivoEncerramentoEsquema, rotuloSituacaoEsquema, situacaoEsquemaAtb } from "@/lib/atbCurso";
+import { aplicarEdicaoGuia, guiaAtmEmitida, linhasAuditoriaGuia, type EdicaoGuiaAtm, type NovosValoresGuia } from "@/lib/atbAtualizacao";
+import { cursosAtbEmAndamento, dataBR as dataBRAtb, dataCivil as dataCivilAtb, diaClinico, exigeDecisaoEsquema, motivoEncerramentoEsquema, rotuloSituacaoEsquema, situacaoEsquemaAtb } from "@/lib/atbCurso";
 import { AtbFimEsquemaDialog, type ItemFimEsquema } from "@/components/AtbFimEsquemaDialog";
 import { NUTRITION_STRUCTURED_KEYS } from "@/components/NutritionWizard";
 import { ENTERAL_ROUTE_VALUES, SUPPLEMENT_ROUTE_OPTIONS, normalizeEnteralRoute } from "@/lib/enteralRoutes";
@@ -2973,6 +2977,21 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
                       </div>
                       <span className="text-xs font-semibold uppercase tracking-[0.08em]">Antibiótico</span>
                     </div>
+                    {guiaAtmEmitida(item) ? (
+                      // Guia ATM ja emitida (28/12/2026): inicio, duracao e sitio so mudam por
+                      // Guia ATM -> Atualizar (justificativa, senha na edicao, historico),
+                      // para o impresso da farmacia nao divergir da prescricao.
+                      <div
+                        className="flex items-center gap-2 flex-wrap text-xs text-primary/90"
+                        title="Guia ATM já emitida: para mudar início, duração ou sítio use Guia ATM → Atualizar"
+                      >
+                        <span><span className="text-primary/80 font-medium">Início:</span> <strong>{dataBRAtb(item.atbStartDate) || '—'}</strong></span>
+                        <span><span className="text-primary/80 font-medium">Duração:</span> <strong>{item.atbPlannedDays || '—'}</strong> dias</span>
+                        {item.atbInfectionSite && <span><span className="text-primary/80 font-medium">Sítio:</span> {item.atbInfectionSite}</span>}
+                        <span className="text-primary/60 italic">alterar em Guia ATM → Atualizar{item.atbEdicoes?.length ? ` · ${item.atbEdicoes.length} ${item.atbEdicoes.length === 1 ? 'atualização' : 'atualizações'}` : ''}</span>
+                      </div>
+                    ) : (
+                    <>
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-primary/80 font-medium">Início:</span>
                       {/* O indicador nativo do calendario ficava espremido dentro do
@@ -3022,6 +3041,8 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
                         placeholder="ex.: pneumonia comunitária"
                       />
                     </div>
+                    </>
+                    )}
                     <div className="ml-auto flex items-center gap-2 shrink-0">
                       {dayLine && (
                         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-primary text-primary-foreground border border-primary/40 shadow-sm shadow-primary/20">
@@ -4892,37 +4913,33 @@ const PrescricaoPage = () => {
   /** Ciencia do ultimo dia ja dada nesta sessao: `${itemId}::${diaClinico}`. */
   const atbCienteUltimoDiaRef = useRef<Set<string>>(new Set());
   /** Extensao do esquema (status ATM e fim do esquema): nova duracao + justificativa (CCIH, Guia ATM, instrucoes). */
+  /**
+   * Atualizacao da Guia ATM (28/12/2026): extensao ou edicao, aplicada no item
+   * (campos + snapshot da guia + historico atbEdicoes + nota em instructions).
+   * Fonte unica: src/lib/atbAtualizacao.ts. O registro em logs_auditoria sai
+   * ao salvar a prescricao (persistItems).
+   */
+  const atualizarGuiaAtm = useCallback((itemId: string, novos: NovosValoresGuia, motivo: string, tipo: 'edicao' | 'extensao', senhaConfirmada: boolean) => {
+    const edicao = {
+      id: crypto.randomUUID(),
+      tipo,
+      em: new Date().toISOString(),
+      motivo,
+      por: {
+        nome: currentDoctor.fullName || user?.user_metadata?.full_name || user?.email || 'Usuário',
+        crm: currentDoctor.crm || undefined,
+        userId: user?.id ?? null,
+        email: user?.email ?? null,
+      },
+      senhaConfirmada,
+    };
+    setItems(prev => prev.map(it => (it.id === itemId ? aplicarEdicaoGuia(it, novos, edicao) : it)));
+    toast.success(tipo === 'edicao' ? 'Guia ATM editada — salve ou valide a prescrição' : 'Tratamento estendido — salve ou valide a prescrição');
+  }, [setItems, currentDoctor.fullName, currentDoctor.crm, user]);
+  /** Extensao do esquema (status ATM e fim do esquema): passa pela mesma atualizacao, com historico. */
   const estenderEsquemaAtb = useCallback((itemId: string, newPlannedDays: number, justification: string) => {
-    setItems(prev => prev.map(it => {
-      if (it.id !== itemId) return it;
-      const prevDays = it.atbPlannedDays || '?';
-      const dateStr = new Date().toLocaleDateString('pt-BR');
-      const note = `Extensão de ${prevDays} para ${newPlannedDays} dias — ${justification}`;
-      // #41: a extensao e uma ACAO DE GUIA — atualiza o snapshot (nova duracao
-      // + justificativa) para a proxima 2a via refletir a extensao; atualiza o
-      // corpo (day-line recalcula de atbPlannedDays) e registra a justificativa
-      // em atbJustification (CCIH) e em instructions (auditoria).
-      const updatedSnapshot: AtmPrintEntry | undefined = it.atbGuideSnapshot
-        ? {
-            ...it.atbGuideSnapshot,
-            plannedDuration: String(newPlannedDays),
-            justification: [it.atbGuideSnapshot.justification, `[${dateStr}] ${note}`]
-              .filter(Boolean)
-              .join('\n'),
-          }
-        : it.atbGuideSnapshot;
-      return {
-        ...it,
-        atbPlannedDays: String(newPlannedDays),
-        atbJustification: [it.atbJustification, note].filter(Boolean).join('\n'),
-        atbGuideSnapshot: updatedSnapshot,
-        instructions: it.instructions
-          ? `${it.instructions}\n[${dateStr}] ${note}`
-          : `[${dateStr}] ${note}`,
-      };
-    }));
-    toast.success(`Tratamento estendido para ${newPlannedDays} dias`);
-  }, [setItems]);
+    atualizarGuiaAtm(itemId, { atbPlannedDays: String(newPlannedDays) }, justification, 'extensao', false);
+  }, [atualizarGuiaAtm]);
   /** Encerrar pelo fim do esquema: suspende com motivo e hora (auditavel). */
   const encerrarEsquemaAtb = useCallback((itemId: string) => {
     const now = format(new Date(), "dd/MM HH:mm", { locale: ptBR });
@@ -5591,6 +5608,42 @@ const PrescricaoPage = () => {
     return Math.max(1, Math.ceil((validationSessionExpiresAt - Date.now()) / 60_000));
   }, [isValidationSessionActive, validationSessionExpiresAt, sessionTick]);
 
+  // Auditoria da Guia ATM (28/12/2026): ao salvar a prescricao, as atualizacoes
+  // (edicao/extensao) ainda nao registradas viram linhas em logs_auditoria, uma
+  // por campo. Dedupe por edicao_id (na sessao e consultando o banco), para que
+  // salvar de novo ou a renovacao das 05h nao duplique. O historico principal
+  // fica no proprio item (atbEdicoes) e sai na tela e no impresso; falha aqui
+  // nao bloqueia o salvamento, mas avisa.
+  const edicoesAtbAuditadasRef = useRef<Set<string>>(new Set());
+  const auditarGuiasAtm = useCallback(async (itens: PrescriptionItem[], prescricaoId: string | null) => {
+    if (!internacaoId) return;
+    const { edicaoIds, linhas } = linhasAuditoriaGuia(itens, edicoesAtbAuditadasRef.current, {
+      prescricaoId, internacaoId, pacienteId: patientRegistryId ?? null, hospitalId: currentHospital?.id ?? null,
+    });
+    if (!edicaoIds.length) return;
+    try {
+      const { data: existentes, error: erroLeitura } = await supabase
+        .from('logs_auditoria')
+        .select('dados_novos')
+        .eq('internacao_id', internacaoId)
+        .in('tipo_evento', ['edicao_guia_atm', 'extensao_guia_atm'])
+        .in('dados_novos->>edicao_id', edicaoIds);
+      if (erroLeitura) throw erroLeitura;
+      const ja = new Set(((existentes ?? []) as Array<{ dados_novos: { edicao_id?: string } | null }>).map(r => r.dados_novos?.edicao_id).filter(Boolean) as string[]);
+      const novas = linhas.filter(l => !ja.has((l.dados_novos as { edicao_id: string }).edicao_id));
+      if (novas.length) {
+        const { error } = await supabase.from('logs_auditoria').insert(novas as unknown as TablesInsert<'logs_auditoria'>[]);
+        if (error) throw error;
+      }
+      edicaoIds.forEach(id => edicoesAtbAuditadasRef.current.add(id));
+    } catch (err) {
+      console.error('[auditarGuiasAtm]', err);
+      toast.warning('Atualização da Guia ATM salva na prescrição, mas o registro de auditoria falhou', {
+        description: 'O histórico continua na guia. Será tentado de novo no próximo salvamento.',
+      });
+    }
+  }, [internacaoId, patientRegistryId, currentHospital?.id]);
+
   // Persiste o array de itens IMEDIATAMENTE no Supabase.
   // - mode 'update': atualiza a linha atual (usado para suspensão/reativação/validação intra-dia).
   // - mode 'newVersion': cria nova linha vinculada via parent_id e bump de version
@@ -5828,7 +5881,8 @@ const PrescricaoPage = () => {
     // salvar rascunho manual, imprimir). Sem isso, isDirty ficaria true mesmo
     // depois de salvar e o pop-up apareceria desnecessariamente.
     lastPersistedSerializedRef.current = JSON.stringify(nextItems);
-  }, [currentHospital, currentState, patient, digitalSignature, currentPrescriptionId, user?.id, initialPatientSector, patientRegistryId]);
+    void auditarGuiasAtm(nextItems, currentPrescriptionId);
+  }, [currentHospital, currentState, patient, digitalSignature, currentPrescriptionId, user?.id, initialPatientSector, patientRegistryId, auditarGuiasAtm]);
 
   // ============= AUTOSAVE DE RASCUNHO (CRÍTICO) =============
   // Persiste automaticamente qualquer alteração em `items` ~800ms após a última edição,
@@ -8382,7 +8436,9 @@ const PrescricaoPage = () => {
         if (error) throw error;
         if (data) setCurrentPrescriptionId(data.id);
         toast.success("Prescrição salva", { description: `${totalItems} itens registrados.` });
+        void auditarGuiasAtm(items, data?.id ?? null);
       }
+      if (currentPrescriptionId) void auditarGuiasAtm(items, currentPrescriptionId);
       fetchPrescriptions();
     } catch (err: any) {
       const detail = err?.message || err?.toString() || "Verifique sua conexão e tente novamente.";
@@ -9082,6 +9138,44 @@ const PrescricaoPage = () => {
   if (!pageReady) {
     return <PageLoader message="Carregando prescrição" subMessage={patient?.name || undefined} />;
   }
+
+  /**
+   * Guia ATM (reimpressao, consolidada e atualizada): cada ATB usa o snapshot
+   * da guia (que "Atualizar" mantem em dia); item legado sem snapshot e
+   * reconstruido do estado atual.
+   */
+  const imprimirGuiasAtm = async (its: AtmStatusItem[], modo: { updated?: boolean } = {}) => {
+    const { printAtmGuide } = await import("@/lib/printAtmGuide");
+    // doctorName: prioriza assinatura digital (medico que validou); fallback
+    // para o perfil do medico logado; ultimo fallback para user_metadata.
+    const doctorName = digitalSignature?.doctorName
+      || currentDoctor.fullName
+      || user?.user_metadata?.full_name
+      || user?.email
+      || '';
+    const doctorCrm = digitalSignature?.crm || currentDoctor.crm || '';
+    await printAtmGuide({
+      patient: { ...patient, patientId: searchParams.get('patientId') },
+      entries: its.map((it): AtmPrintEntry => it.atbGuideSnapshot ?? ({
+        medication: it.name,
+        presentation: it.presentation,
+        dose: buildSolutoTokenLabeled(it) || it.dose || '',
+        route: it.route,
+        posology: it.posology,
+        startDate: it.atbStartDate,
+        plannedDuration: it.atbPlannedDays,
+        infectionSite: it.atbInfectionSite,
+        justification: it.atbJustification,
+        cultureCollected: it.atbCultureCollected,
+        cultureResult: it.atbCultureResult,
+      })),
+      doctorName,
+      doctorCrm,
+      hospitalName: currentHospital?.name,
+      reprint: true,
+      updated: !!modo.updated,
+    });
+  };
 
   return (
     <div className="animate-fade-in">
@@ -11296,6 +11390,7 @@ const PrescricaoPage = () => {
             atbCultureCollected: i.atbCultureCollected,
             atbCultureResult: i.atbCultureResult,
             atbGuideSnapshot: i.atbGuideSnapshot,
+            atbEdicoes: i.atbEdicoes,
           }))
         }
         onSuspendItem={(id) => {
@@ -11304,41 +11399,7 @@ const PrescricaoPage = () => {
         }}
         onReprintItem={async (it) => {
           try {
-            const { printAtmGuide } = await import("@/lib/printAtmGuide");
-            // doctorName: prioriza assinatura digital (médico que validou);
-            // fallback para perfil do médico logado (currentDoctor.fullName da tabela profiles);
-            // último fallback para user_metadata (cadastro do Supabase Auth).
-            const doctorName = digitalSignature?.doctorName
-              || currentDoctor.fullName
-              || user?.user_metadata?.full_name
-              || user?.email
-              || '';
-            const doctorCrm = digitalSignature?.crm || currentDoctor.crm || '';
-            // #40: 2a via = snapshot IMUTAVEL da 1a via, verbatim. Item legado
-            // (sem snapshot) cai no fallback reconstruindo do estado atual, agora
-            // ja incluindo justificativa/cultura (antes saiam em branco).
-            const doseLabel = buildSolutoTokenLabeled(it) || it.dose || '';
-            const entry: AtmPrintEntry = it.atbGuideSnapshot ?? {
-              medication: it.name,
-              presentation: it.presentation,
-              dose: doseLabel,
-              route: it.route,
-              posology: it.posology,
-              startDate: it.atbStartDate,
-              plannedDuration: it.atbPlannedDays,
-              infectionSite: it.atbInfectionSite,
-              justification: it.atbJustification,
-              cultureCollected: it.atbCultureCollected,
-              cultureResult: it.atbCultureResult,
-            };
-            await printAtmGuide({
-              patient: { ...patient, patientId: searchParams.get('patientId') },
-              entries: [entry],
-              doctorName,
-              doctorCrm,
-              hospitalName: currentHospital?.name,
-              reprint: true,
-            });
+            await imprimirGuiasAtm([it]);
             toast.success("2ª via da Guia ATM enviada para impressão");
           } catch (err) {
             console.error(err);
@@ -11347,38 +11408,23 @@ const PrescricaoPage = () => {
         }}
         onReprintAll={async (its) => {
           try {
-            const { printAtmGuide } = await import("@/lib/printAtmGuide");
-            const doctorName = digitalSignature?.doctorName
-              || currentDoctor.fullName
-              || user?.user_metadata?.full_name
-              || user?.email
-              || '';
-            const doctorCrm = digitalSignature?.crm || currentDoctor.crm || '';
-            await printAtmGuide({
-              patient: { ...patient, patientId: searchParams.get('patientId') },
-              // #40: cada ATB usa seu snapshot imutavel; legado cai no fallback.
-              entries: its.map((it): AtmPrintEntry => it.atbGuideSnapshot ?? ({
-                medication: it.name,
-                presentation: it.presentation,
-                dose: buildSolutoTokenLabeled(it) || it.dose || '',
-                route: it.route,
-                posology: it.posology,
-                startDate: it.atbStartDate,
-                plannedDuration: it.atbPlannedDays,
-                infectionSite: it.atbInfectionSite,
-                justification: it.atbJustification,
-                cultureCollected: it.atbCultureCollected,
-                cultureResult: it.atbCultureResult,
-              })),
-              doctorName,
-              doctorCrm,
-              hospitalName: currentHospital?.name,
-              reprint: true,
-            });
+            await imprimirGuiasAtm(its);
             toast.success(`Guia ATM consolidada (${its.length} antibióticos) enviada para impressão`);
           } catch (err) {
             console.error(err);
             toast.error("Não foi possível reimprimir Guia ATM consolidada");
+          }
+        }}
+        onUpdateGuide={atualizarGuiaAtm}
+        onPrintUpdated={async (itemId) => {
+          const it = items.find(i => i.id === itemId);
+          if (!it) return;
+          try {
+            await imprimirGuiasAtm([it as AtmStatusItem], { updated: true });
+            toast.success("Guia ATM atualizada enviada para impressão");
+          } catch (err) {
+            console.error(err);
+            toast.error("Não foi possível imprimir a Guia ATM atualizada");
           }
         }}
         onStartNew={(mode, suspendIds) => {
