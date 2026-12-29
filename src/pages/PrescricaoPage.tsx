@@ -385,6 +385,7 @@ import { NUTRITION_STRUCTURED_KEYS } from "@/components/NutritionWizard";
 import { ENTERAL_ROUTE_VALUES, SUPPLEMENT_ROUTE_OPTIONS, normalizeEnteralRoute } from "@/lib/enteralRoutes";
 import { readNutritionPlan, type NutritionPlan } from "@/lib/nutritionPlan";
 import { DEFAULT_WATER_STATE } from "@/components/shared/WaterOfferingFields";
+import { opcoesFrequenciaAgua, sincronizarAguaEditada, totalAgua24h } from "@/lib/aguaAssistente";
 import { DIET_PROFILE_OPTIONS, readDietProfiles, writeDietProfiles } from "@/lib/dietProfiles";
 import { ORAL_DIET_CONSISTENCIES, normalizeConsistency } from "@/lib/oralConsistency";
 
@@ -1646,10 +1647,28 @@ function NutritionFields({
             <Droplets className="h-3.5 w-3.5 text-released-on-soft shrink-0" />
             <NutFieldLabel>Vol/adm:</NutFieldLabel>
             <NutSuffixInput value={item.nutWaterVolPerAdmin || ''} onChange={(v) => onUpdate(item.id, 'nutWaterVolPerAdmin', v)} suffix="mL" placeholder="50" />
-            <NutFieldLabel>Frequência:</NutFieldLabel>
-            <Input value={item.nutWaterFreq || ''} onChange={(e) => onUpdate(item.id, 'nutWaterFreq', e.target.value)} placeholder="antes/após dieta e meds" className="h-7 text-xs bg-card border-released-border w-48" />
+            {/* Mesma lista do assistente (29/12/2026): o texto livre obrigava o
+                aprazamento a adivinhar a frequencia. Volume e frequencia
+                recalculam a Meta/24h em updateItem (sincronizarAguaEditada). */}
+            <SelectField label="Frequência" value={item.nutWaterFreq} options={opcoesFrequenciaAgua(item.nutWaterFreq)} onChange={(v) => onUpdate(item.id, 'nutWaterFreq', v)} placeholder="Selecione" width="w-48" />
             <NutFieldLabel>Meta/24h:</NutFieldLabel>
             <NutSuffixInput value={item.nutVolDay || ''} onChange={(v) => onUpdate(item.id, 'nutVolDay', v)} suffix="mL" placeholder="800" />
+            {(() => {
+              // Meta digitada que nao bate com volume x ofertas (ex.: item salvo
+              // antes desta versao): avisa e oferece ajustar, sem mudar sozinho.
+              const calc = totalAgua24h(item.nutWaterVolPerAdmin, item.nutWaterFreq);
+              const meta = Number(String(item.nutVolDay ?? '').replace(',', '.'));
+              if (calc === null || meta === calc) return null;
+              return (
+                <span className="basis-full flex items-center gap-2 text-[11px] text-warning-on-soft">
+                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />
+                  {item.nutWaterVolPerAdmin} mL × {item.nutWaterFreq} = {calc} mL/24h{item.nutVolDay ? `, diferente da meta de ${item.nutVolDay} mL` : ''}.
+                  <button type="button" onClick={() => onUpdate(item.id, 'nutVolDay', String(calc))} className="underline font-medium hover:no-underline">
+                    Usar {calc} mL
+                  </button>
+                </span>
+              );
+            })()}
           </div>
           {RecommendationsField}
         </>
@@ -7381,7 +7400,13 @@ const PrescricaoPage = () => {
         toast.error("Item validado", { description: "Suspenda o item para alterar ou aguarde a renovação 05h." });
         return item;
       }
-      const next = { ...item, [field]: value } as PrescriptionItem;
+      let next = { ...item, [field]: value } as PrescriptionItem;
+      // Agua (29/12/2026): volume ou frequencia mudados no card recalculam a
+      // Meta/24h e o total da orientacao do assistente, que antes ficavam
+      // congelados no valor da criacao do item.
+      if ((item.nutritionType ?? detectNutritionType(item.name)) === 'water' && (field === 'nutWaterVolPerAdmin' || field === 'nutWaterFreq')) {
+        next = sincronizarAguaEditada(next);
+      }
       // Domperidona: a orientacao "30 min antes das refeicoes" so vale por via
       // oral. Troca de via poe ou tira a observacao padrao (texto editado pelo
       // medico nao e tocado).

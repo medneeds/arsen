@@ -12,6 +12,8 @@
  * pela sonda; oral exclusiva tira a água da sonda (23/12/2026). Pura, sem React, para ser testada isoladamente.
  */
 
+import { dosesNaJanela, parseFrequencia } from "./aprazamentoHmdm.ts";
+
 export const AGUA_PADRAO_VOLUME = "250";
 export const AGUA_PADRAO_FRACAO = "6/6h"; // 250 mL x 4 = 1000 mL/24h
 
@@ -67,4 +69,72 @@ export function alinharAguaAModalidade<O extends OfertaAgua>(e: AguaEstado<O>, c
     return { ...e, aguaLivreOral: false };
   }
   return e;
+}
+
+/**
+ * Frequencias da agua: a MESMA lista no assistente e no card da prescricao
+ * (29/12/2026). Antes o card tinha texto livre e o aprazamento dependia de
+ * interpretar o que fosse digitado.
+ */
+export const AGUA_FREQUENCIAS = [
+  "Livre demanda",
+  "Após cada dieta",
+  "Antes de cada medicação",
+  "Após cada medicação",
+  "1/1h",
+  "2/2h",
+  "3/3h",
+  "4/4h",
+  "6/6h",
+  "8/8h",
+] as const;
+
+/** Opcoes do seletor: a lista padrao e, se o item ja tinha um texto proprio, ele tambem (nao some). */
+export function opcoesFrequenciaAgua(atual?: string | null): string[] {
+  const lista: string[] = [...AGUA_FREQUENCIAS];
+  const a = (atual ?? "").trim();
+  return a && !lista.includes(a) ? [a, ...lista] : lista;
+}
+
+function volumeMl(v?: string | null): number | null {
+  const s = (v ?? "").trim().replace(/\s*mL\s*$/i, "").replace(",", ".");
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/**
+ * Total em 24h = volume por oferta x ofertas no dia, com a MESMA leitura de
+ * frequencia do aprazamento (parseFrequencia). null quando nao ha como prever:
+ * livre demanda, apos dieta/medicacao, S/N, volume vazio.
+ */
+export function totalAgua24h(volume?: string | null, frequencia?: string | null): number | null {
+  const vol = volumeMl(volume);
+  if (vol === null) return null;
+  const f = parseFrequencia(frequencia ?? "");
+  if (!((f.tipo === "intervalo" || f.tipo === "vezes_dia") && !f.sn)) return null;
+  const doses = dosesNaJanela(f);
+  return doses > 0 ? Math.round(vol * doses * 10) / 10 : null;
+}
+
+const RE_TOTAL_ORIENTACAO = /Total estimado\s*[\d.,]+\s*mL\/24h|Volume conforme demanda/;
+
+export interface AguaCampos { nutWaterVolPerAdmin?: string; nutWaterFreq?: string; nutVolDay?: string; guidance?: string }
+
+/**
+ * Depois que o medico muda volume ou frequencia da agua no card da prescricao:
+ *  - Meta/24h acompanha (volume x ofertas) quando a frequencia e periodica;
+ *    sem frequencia periodica a meta continua a do medico;
+ *  - o trecho de total da orientacao do assistente e refeito (o resto do
+ *    texto, escrito pelo assistente, fica). As Recomendacoes do medico nao
+ *    sao tocadas.
+ */
+export function sincronizarAguaEditada<T extends AguaCampos>(item: T): T {
+  const total = totalAgua24h(item.nutWaterVolPerAdmin, item.nutWaterFreq);
+  const next = { ...item };
+  if (total !== null) next.nutVolDay = String(total);
+  if (item.guidance && RE_TOTAL_ORIENTACAO.test(item.guidance)) {
+    next.guidance = item.guidance.replace(RE_TOTAL_ORIENTACAO, total !== null ? `Total estimado ${total}mL/24h` : "Volume conforme demanda");
+  }
+  return next;
 }

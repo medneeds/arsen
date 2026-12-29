@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { Droplet, AlertTriangle } from "lucide-react";
-import { parseDecimalBR } from "@/lib/solutoToken";
+import { AGUA_FREQUENCIAS, totalAgua24h } from "@/lib/aguaAssistente";
 
 /**
  * Catálogo de tipos de água ofertáveis no hospital.
@@ -35,18 +35,8 @@ export const WATER_ROUTES = [
 ] as const;
 export type WaterRoute = typeof WATER_ROUTES[number]["key"];
 
-export const WATER_FRACTIONS = [
-  "Livre demanda",
-  "Após cada dieta",
-  "Antes de cada medicação",
-  "Após cada medicação",
-  "1/1h",
-  "2/2h",
-  "3/3h",
-  "4/4h",
-  "6/6h",
-  "8/8h",
-] as const;
+// Fonte unica com o card da prescricao (lib/aguaAssistente).
+export const WATER_FRACTIONS = AGUA_FREQUENCIAS;
 
 export const WATER_TEMPERATURES = [
   { key: "ambiente", label: "Ambiente" },
@@ -79,21 +69,8 @@ export const DEFAULT_WATER_STATE: WaterOfferingState = {
 
 /** Calcula volume total estimado em 24h a partir do fracionamento. */
 export function computeWaterTotal24h(state: WaterOfferingState): number | null {
-  const vol = parseDecimalBR(state.volumePerOffering) || 0;
-  if (!vol) return null;
-  const f = state.fraction;
-  // Fracionamentos com periodicidade conhecida em horas
-  const map: Record<string, number> = {
-    "1/1h": 24,
-    "2/2h": 12,
-    "3/3h": 8,
-    "4/4h": 6,
-    "6/6h": 4,
-    "8/8h": 3,
-  };
-  if (map[f]) return vol * map[f];
-  // Demais (livre demanda / após dieta / após med) — não dá pra prever
-  return null;
+  // Mesma regra do card da prescricao e do aprazamento (lib/aguaAssistente).
+  return totalAgua24h(state.volumePerOffering, state.fraction);
 }
 
 /** Constrói o nome curto da prescrição: só o tipo (ex: "Água filtrada").
