@@ -256,6 +256,43 @@ export function nutricaoNoAprazamento(raw: unknown): NutricaoAprazavel | null {
   return { posologia: `${n}x/dia`, tipo: "manual", volumeMl: volume, nota: `${n} tomadas/dia${volume ? ` de ${mil(volume)} mL` : ""} · defina os horários`, volumeBase };
 }
 
+/**
+ * Resumo (coluna da esquerda) da dieta/agua no aprazamento, montado dos campos
+ * que o editor atualiza (29/12/2026). Antes vinha de `dose`, texto que o
+ * assistente escreve UMA vez: depois de o medico mudar vazao ou volume no
+ * editor, a esquerda dizia "50 mL/h (300 mL/dia)" e a nota, "84 mL/h
+ * (1.000 mL/24h)". null = sem campos estruturados, segue o resumo antigo.
+ */
+export function resumoNutricao(raw: unknown): string | null {
+  const it = (raw ?? {}) as RawItem;
+  const tipo = str(it.nutritionType);
+  const via = str(it.route) || str(it.nutAccess);
+  const juntar = (partes: (string | null)[]) => partes.filter((p): p is string => !!p && !vazio(p)).join(" · ") || null;
+  if (tipo === "water") {
+    const ml = parseVolume(it.nutWaterVolPerAdmin);
+    const freq = str(it.nutWaterFreq);
+    if (ml === null && !freq) return null;
+    const qtd = ml !== null && freq ? `${mil(ml)} mL de ${freq}` : ml !== null ? `${mil(ml)} mL` : freq;
+    return juntar([qtd, via]);
+  }
+  if (tipo !== "diet_enteral") return null;
+  const volDia = parseVolume(it.nutVolDay);
+  const modo = `${str(it.nutMode)} ${str(it.posology)} ${str(it.dietInterval)}`;
+  const continua = /cont[ií]nu/i.test(modo) || (str(it.nutScheduleMode) === "interval" && /cont/i.test(str(it.dietInterval)));
+  const ciclica = /c[ií]clic/i.test(modo);
+  if (continua || ciclica) {
+    const vazao = parseVolume(it.infusionRate);
+    const qtd = vazao !== null && volDia !== null ? `${mil(vazao)} mL/h (${mil(volDia)} mL/dia)`
+      : vazao !== null ? `${mil(vazao)} mL/h` : volDia !== null ? `${mil(volDia)} mL/dia` : null;
+    if (!qtd) return null;
+    return juntar([qtd, via, ciclica && !continua ? "Cíclica" : "Contínua"]);
+  }
+  const n = Number.parseInt(str(it.nutSteps) || str(it.nutFraction), 10);
+  if (volDia === null) return null;
+  const etapas = Number.isFinite(n) && n >= 1 ? ` em ${n} ${n === 1 ? "etapa" : "etapas"}` : "";
+  return juntar([`${mil(volDia)} mL/dia${etapas}`, via]);
+}
+
 /** Volume que sai embaixo de cada horario no impresso (hidratacao e dieta/agua em grade). */
 export function volumePorHorario(raw: unknown): number | null {
   const it = (raw ?? {}) as RawItem;
@@ -312,8 +349,9 @@ export function itensAprazaveis(itens: unknown, agora: Date, opts: { incluirNutr
     if (volumeMl == null) bhCategoria = null;
     const dose = str(it.dose);
     const resumoPosologia = nutricao ? str(it.posology) || posologia : posologia;
-    const resumo = [vazio(dose) ? "" : dose, vazio(route) ? "" : route, vazio(resumoPosologia) ? "" : resumoPosologia]
-      .filter(Boolean).join(" · ");
+    const resumo = (nutricao ? resumoNutricao(it) : null)
+      ?? [vazio(dose) ? "" : dose, vazio(route) ? "" : route, vazio(resumoPosologia) ? "" : resumoPosologia]
+        .filter(Boolean).join(" · ");
     out.push({
       itemId: str(it.id) || `idx-${idx}`,
       nome,
