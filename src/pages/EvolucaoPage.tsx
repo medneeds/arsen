@@ -1011,7 +1011,7 @@ const EvolucaoPage = () => {
           const itens = newDevices
             .filter((d: EvolutionDevice) => typeof d.label === 'string' && d.label.trim())
             .map((d: EvolutionDevice) => {
-              const rotulo = formatDeviceLabel({ label: d.label, detail: d.detail });
+              const rotulo = formatDeviceLabel({ label: d.label, detail: d.detail, obs: d.obs });
               const dias = d.insertedAt ? calcDIH(d.insertedAt) : null;
               const tom = deviceAlertTone(dias);
               const cor = tom === 'red' ? '#b91c1c' : tom === 'amber' ? '#b45309' : '#047857';

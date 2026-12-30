@@ -407,11 +407,11 @@ export const printEvolution = async (
         const soapExtras = s as { devices?: unknown };
         const devs: unknown[] = Array.isArray(soapExtras.devices) ? soapExtras.devices : [];
         const itens = devs.map((raw) => {
-          const d = raw as { label?: unknown; detail?: unknown; insertedAt?: unknown };
+          const d = raw as { label?: unknown; detail?: unknown; obs?: unknown; insertedAt?: unknown };
           const rotuloBase = typeof d?.label === "string" ? d.label.trim() : "";
           if (!rotuloBase) return "";
           const subtipo = typeof d?.detail === "string" ? d.detail : undefined;
-          const rotulo = formatDeviceLabel({ label: rotuloBase, detail: subtipo });
+          const rotulo = formatDeviceLabel({ label: rotuloBase, detail: subtipo, obs: typeof d?.obs === "string" ? d.obs : undefined });
 
           const inserido = typeof d?.insertedAt === "string" ? d.insertedAt.trim() : "";
           const dt = parseAdmissionDate(inserido);

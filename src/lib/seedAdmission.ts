@@ -124,7 +124,8 @@ const fillDevices = (seed: AdmissionSeed, soap: Record<string, unknown>): void =
       .map((d) => {
         const label = typeof d.label === "string" ? d.label : "";
         const detail = typeof d.detail === "string" ? d.detail : undefined;
-        return label ? formatDeviceLabel({ label, detail }).trim() : "";
+        const obs = typeof d.obs === "string" ? d.obs : undefined;
+        return label ? formatDeviceLabel({ label, detail, obs }).trim() : "";
       })
       .filter(Boolean);
     if (labels.length && !seed.devices) seed.devices = labels.join("\n");

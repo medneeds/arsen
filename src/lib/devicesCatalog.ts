@@ -80,6 +80,11 @@ export interface EvolutionDevice {
    * não exige migration: registros antigos simplesmente não têm a chave.
    */
   detail?: string;
+  /**
+   * Observacao livre (30/12/2026): personaliza o dispositivo ("22 cm na rima",
+   * "sem debito"). Mesmo JSONB (soap_data), sem migration.
+   */
+  obs?: string;
 }
 
 /**
@@ -87,10 +92,14 @@ export interface EvolutionDevice {
  * Ex.: "Dreno (Torácico (selo d'água))" -> "Dreno — Torácico (selo d'água)".
  */
 export function formatDeviceLabel(
-  d: Pick<EvolutionDevice, "label" | "detail">
+  d: Pick<EvolutionDevice, "label" | "detail" | "obs">
 ): string {
   const detail = d.detail?.trim();
-  return detail ? `${d.label} — ${detail}` : d.label;
+  const base = detail ? `${d.label} — ${detail}` : d.label;
+  // Observacao entre parenteses, no mesmo rotulo: todas as telas e impressos
+  // que ja usam formatDeviceLabel passam a mostra-la.
+  const obs = typeof d.obs === "string" ? d.obs.trim() : "";
+  return obs && base ? `${base} (${obs})` : base;
 }
 
 /**

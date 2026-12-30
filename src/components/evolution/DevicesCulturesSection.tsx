@@ -123,6 +123,13 @@ export const DevicesCulturesSection: React.FC<DevicesCulturesSectionProps> = ({
     );
   };
 
+  // Observacao livre por dispositivo (30/12/2026): ex. "fixado na rima labial 22 cm", "sem debito".
+  const setObs = (id: string, custom: boolean, value: string) => {
+    onDevicesChange(
+      devices.map((d) => (d.id === id && !!d.custom === custom ? { ...d, obs: value } : d))
+    );
+  };
+
   const updateCustomLabel = (id: string, label: string) => {
     onDevicesChange(devices.map((d) => (d.id === id && d.custom ? { ...d, label } : d)));
   };
@@ -315,6 +322,14 @@ export const DevicesCulturesSection: React.FC<DevicesCulturesSectionProps> = ({
                                 </button>
                               )}
                             </div>
+                            <Input
+                                value={d.obs ?? ""}
+                                onChange={(e) => patchInstance(d.id, { obs: e.target.value })}
+                                placeholder="Obs."
+                                aria-label={`Observação ${item.label.toLowerCase()}`}
+                                maxLength={120}
+                                className="h-7 text-xs flex-1 min-w-[140px] max-w-[260px]"
+                              />
 
                             {days !== null && (
                               <Badge
@@ -415,6 +430,14 @@ export const DevicesCulturesSection: React.FC<DevicesCulturesSectionProps> = ({
                         </button>
                       )}
                     </div>
+                    <Input
+                                value={active!.obs ?? ""}
+                                onChange={(e) => setObs(item.id, false, e.target.value)}
+                                placeholder="Obs."
+                                aria-label={`Observação ${item.label.toLowerCase()}`}
+                                maxLength={120}
+                                className="h-7 text-xs flex-1 min-w-[140px] max-w-[260px]"
+                              />
                     {days !== null && (
                       <Badge
                         variant="outline"
@@ -493,6 +516,14 @@ export const DevicesCulturesSection: React.FC<DevicesCulturesSectionProps> = ({
                     </button>
                   )}
                 </div>
+                <Input
+                                value={d.obs ?? ""}
+                                onChange={(e) => setObs(d.id, true, e.target.value)}
+                                placeholder="Obs."
+                                aria-label={`Observação ${d.label || "do dispositivo"}`}
+                                maxLength={120}
+                                className="h-7 text-xs flex-1 min-w-[140px] max-w-[260px]"
+                              />
                 {days !== null && (
                   <Badge
                     variant="outline"
