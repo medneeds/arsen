@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { PasswordConfirmDialog } from "@/components/PasswordConfirmDialog";
 import { dataBR, dataTermino, duracaoDias, diaDeTerapia } from "@/lib/atbCurso";
 import {
@@ -149,7 +148,7 @@ export function AtmAtualizarDialog({ item, abaInicial = "extensao", onOpenChange
   return (
     <>
       <Dialog open={!!item} onOpenChange={(o) => { if (!o) fechar(); }}>
-        <DialogContent className="max-w-lg max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden">
+        <DialogContent className="max-w-lg max-h-[90dvh] flex flex-col gap-0 p-0 overflow-hidden">
           <DialogHeader className="px-4 py-3 border-b">
             <DialogTitle className="flex items-center gap-2 text-sm">
               <Pencil className="h-4 w-4 text-[hsl(217,70%,40%)]" /> Atualizar Guia ATM
@@ -190,7 +189,12 @@ export function AtmAtualizarDialog({ item, abaInicial = "extensao", onOpenChange
                 <TabsTrigger value="extensao" className="text-xs gap-1"><CalendarPlus className="h-3.5 w-3.5" /> Estender</TabsTrigger>
                 <TabsTrigger value="edicao" className="text-xs gap-1"><Pencil className="h-3.5 w-3.5" /> Editar</TabsTrigger>
               </TabsList>
-              <ScrollArea className="flex-1 min-h-0 max-h-[56vh]">
+              {/* Rolagem nativa (30/12/2026): o ScrollArea do Radix com so max-h
+                  nao tem altura definida; o viewport crescia com o conteudo e a
+                  raiz (overflow-hidden) cortava a justificativa sem barra de
+                  rolagem. flex-1 + min-h-0 dentro do DialogContent (max-h 90vh)
+                  rola e mantem o rodape com o botao de confirmar sempre visivel. */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
                 <TabsContent value="extensao" className="m-0 px-4 py-3 space-y-3">
                   <p className="text-xs text-muted-foreground">Mantém o início e amplia a duração planejada.</p>
                   <div className="space-y-1">
@@ -293,7 +297,7 @@ export function AtmAtualizarDialog({ item, abaInicial = "extensao", onOpenChange
                     </div>
                   )}
                 </div>
-              </ScrollArea>
+              </div>
             </Tabs>
           )}
 
