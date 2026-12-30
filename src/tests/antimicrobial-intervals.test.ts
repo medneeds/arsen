@@ -100,7 +100,14 @@ console.log("\n=== O recorte tira exatamente 3 itens, nada mais ===");
   const diff = PRESCRIPTION_INTERVALS.filter(
     (i) => !ANTIMICROBIAL_INTERVAL_VALUES.includes(i.value),
   ).map((i) => i.value);
-  check("removeu exatamente 5", diff.length === 5, `removeu ${diff.length}: ${diff.join(", ")}`);
+  // +2 em 30/12/2026: "Semanas alternadas" e "Datas programadas" pedem calendario
+  // no card; o guia ATB nao tem onde marcar dias/datas.
+  check("removeu exatamente 7", diff.length === 7, `removeu ${diff.length}: ${diff.join(", ")}`);
+  check(
+    "removeu Semanas alternadas e Datas programadas",
+    ["Semanas alternadas", "Datas programadas"].every((v) => diff.includes(v)),
+    diff.join(", "),
+  );
   check(
     "removeu 1/1h, 2/2h, 3/3h, S/N e ACM",
     PROIBIDOS.every((v) => diff.includes(v)),

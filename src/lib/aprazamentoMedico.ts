@@ -355,7 +355,7 @@ function textoSemHorario(item: ItemAprazavel): string {
  * (dieta, item suspenso, item com grade).
  */
 export function textoSemHorarioDoItem(raw: unknown, agora: Date = new Date()): string | null {
-  const [i] = itensAprazaveis([raw], agora, { incluirNutricao: true });
+  const [i] = itensAprazaveis([raw], agora, { incluirNutricao: true, janela: janelaDaValidacao(agora) });
   if (!i || i.tipo === "grade") return null;
   return textoSemHorario(i);
 }
@@ -424,7 +424,7 @@ export function planejarAprazamentoMedico(itens: unknown, historico: EntradaHist
     porId.set(typeof it.id === "string" && it.id ? it.id : `idx-${idx}`, it);
   });
   // Catalogo legado ignorado: recomendacao vazia sempre.
-  const aprazaveis = itensAprazaveis(brutos, agora, { incluirNutricao: true })
+  const aprazaveis = itensAprazaveis(brutos, agora, { incluirNutricao: true, janela: w })
     .filter((i) => porId.get(i.itemId)?.validated !== false)
     .map((i) => ({ ...i, recomendacao: [] as number[] }));
 

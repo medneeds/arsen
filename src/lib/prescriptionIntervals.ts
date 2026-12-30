@@ -39,6 +39,10 @@ export const PRESCRIPTION_INTERVALS: PrescriptionInterval[] = [
   { value: '48/48h', label: '48/48h (a cada 2 dias)', phases: 1, group: 'espacado' },
   { value: '72/72h', label: '72/72h (a cada 3 dias)', phases: 1, group: 'espacado' },
   { value: '1x/semana', label: '1x/semana',           phases: 1, group: 'espacado' },
+  // Dose programada (30/12/2026): a programacao (semana sim/semana nao nos dias
+  // marcados, ou as datas exatas) fica no item, campo `programacao` (doseProgramada.ts).
+  { value: 'Semanas alternadas', label: 'Semanas alternadas', phases: 1, group: 'espacado' },
+  { value: 'Datas programadas',  label: 'Datas programadas',  phases: 1, group: 'espacado' },
 
   // ── Esquemas alternativos de frequência (x/dia, sem intervalo fixo) ───────
   { value: '1x/dia', label: '1x/dia',  phases: 1, group: 'frequente' },
@@ -188,6 +192,8 @@ export const INTERVAL_GROUPS: Array<{
 const NON_ANTIMICROBIAL_INTERVALS: ReadonlySet<string> = new Set([
   '1/1h', '2/2h', '3/3h',   // intra-dia curto demais p/ antimicrobiano
   'S/N', 'ACM',             // esquema em aberto — vedado em antimicrobiano
+  // O guia ATB nao tem onde marcar dias/datas; programada se prescreve no card.
+  'Semanas alternadas', 'Datas programadas',
 ]);
 
 /** Intervalos aplicáveis a antimicrobianos. */

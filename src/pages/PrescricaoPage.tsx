@@ -153,6 +153,8 @@ import { InsulinTherapyDialog, SlidingEditor } from "@/components/prescription/I
 import { describeInsulinPlan, isInsulinMedication, type InsulinPlan } from "@/lib/insulinTherapy";
 import { fuzzySearch } from "@/lib/fuzzySearch";
 import { useMedicationFavorites } from "@/hooks/useMedicationFavorites";
+import { ProgramacaoDoseFields } from "@/components/prescricao/ProgramacaoDoseFields";
+import { descricaoProgramacao, estadoProgramadoAgora, modoProgramado, programacaoAoTrocarPosologia, rotuloSituacao, type ProgramacaoDose } from "@/lib/doseProgramada";
 import { useQuickPrescriptionTemplates, type QuickPrescriptionTemplate, type QuickTemplateItem } from "@/hooks/useQuickPrescriptionTemplates";
 import { SaveTemplateDialog } from "@/components/SaveTemplateDialog";
 import { CareCatalogDialog } from "@/components/CareCatalogDialog";
@@ -268,6 +270,9 @@ export interface PrescriptionItem {
   nutSteps?: string;                       // número de etapas (ex: "3" → "3 etapas/dia")
   nutRateMode?: 'mlh' | 'gtt';             // unidade do "Correr em": mL/h ou gts/min
   nutManual?: boolean;                     // item criado via "adição manual" — só texto livre + recomendações
+  // Dose programada (48/48h, 72/72h, 1x/semana, semanas alternadas, datas
+  // programadas): 1a dose, dias da semana ou datas exatas. Ver doseProgramada.ts.
+  programacao?: ProgramacaoDose;
   // Antimicrobial-specific (Guia ATM)
   atbStartDate?: string;      // YYYY-MM-DD
   atbPlannedDays?: string;    // ex: "7"
@@ -1747,6 +1752,13 @@ function intervalToPhases(interval?: string): number {
  * seguinte. SOS/ACM/Continuo e os intervalos (X/Xh) SAO aprazados -> renovam.
  * "Dose de ataque" aparece como posologia "Dose unica" (mais comum) ou "Ataque".
  */
+/** Impresso da dose programada: "1a dose 02/01/2027 · Sem dose hoje · proxima 04/01". */
+function textoProgramacaoImpresso(item: { posology?: string; programacao?: unknown }): string {
+  const desc = descricaoProgramacao(item.posology, item.programacao);
+  const sit = rotuloSituacao(estadoProgramadoAgora(item.posology, item.programacao, new Date()));
+  return [desc, sit].filter(Boolean).join(' · ');
+}
+
 function isPontualPosology(posology?: string): boolean {
   const p = (posology || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   if (!p) return false;
@@ -2484,6 +2496,17 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
         <ItemActions />
       </div>
 
+      {modoProgramado(item.posology) && item.status !== 'suspended' && (
+        <div className="px-3 pb-2">
+          <ProgramacaoDoseFields
+            posology={item.posology}
+            programacao={item.programacao}
+            disabled={isLocked}
+            onChange={(prog) => onUpdate(item.id, 'programacao', prog as unknown as string)}
+          />
+        </div>
+      )}
+
       {/* Painel sanfonado de faixas — só para item de esquema de correção */}
       {isSlidingSchemeItem && individualExpanded && !isLocked && item.status !== 'suspended' && (
         <div className="border-t border-released-border/60 bg-released-soft/50 px-3 py-3 space-y-2">
@@ -2782,6 +2805,17 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
               {routePosology.join(' | ')}
             </span>
           )}
+          {modoProgramado(item.posology) && (() => {
+            const est = estadoProgramadoAgora(item.posology, item.programacao, new Date());
+            return (
+              <Badge variant="outline" className={cn("text-xs px-1 shrink-0",
+                est?.situacao === 'dose_hoje' ? "border-primary/50 text-primary"
+                  : est?.situacao === 'sem_dose_hoje' ? "border-border text-foreground"
+                    : "border-destructive/60 text-destructive")}>
+                {rotuloSituacao(est)}
+              </Badge>
+            );
+          })()}
           <MedicationFlagChips name={item.name} route={item.route} className="shrink-0" size="xs" />
           {item.isExtra && (
             <Badge variant="outline" className="text-xs px-1 shrink-0 bg-muted/50 text-muted-foreground border-border/50">EXTRA</Badge>
@@ -3630,6 +3664,14 @@ const SortablePrescriptionItemRow = React.memo(function SortablePrescriptionItem
           )}
           {item.status === 'active' && isTabletOrCapsule(item.presentation) && isEnteralRoute(item.route) && (
             <CompoundedTabletFields item={item} onUpdate={onUpdate} />
+          )}
+          {modoProgramado(item.posology) && item.status !== 'suspended' && (
+            <ProgramacaoDoseFields
+              posology={item.posology}
+              programacao={item.programacao}
+              disabled={isLocked}
+              onChange={(prog) => onUpdate(item.id, 'programacao', prog as unknown as string)}
+            />
           )}
           {item.flags.length > 0 && (
             <div className="flex gap-1 flex-wrap">
@@ -7413,6 +7455,13 @@ const PrescricaoPage = () => {
       if (field === 'route') {
         const obs = observacaoAoTrocarVia(item.name, item.route, value, item.instructions);
         if (obs !== undefined) next.instructions = obs;
+      }
+      // Dose programada (30/12/2026): ao escolher 48/48h, 1x/semana, semanas
+      // alternadas ou datas programadas, a programacao nasce (1a dose = hoje,
+      // ajustavel; datas: o medico marca). Posologia diaria tira a programacao.
+      if (field === 'posology') {
+        const prog = programacaoAoTrocarPosologia(value, item.programacao, new Date());
+        if (prog) next.programacao = prog; else delete next.programacao;
       }
       // NOTA (22/07/2026): aqui existia um remendo que sincronizava
       // posology ↔ flags 'sn'/'acm' só para a mesma informação não sair
@@ -12566,6 +12615,8 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                   if (via)  bodySegs.push({ text: via, strong: true });
                   if (access) bodySegs.push({ text: access });
                   if (freq) bodySegs.push({ text: freq, strong: true });
+                  // Dose programada: o que foi marcado e a situacao no dia do impresso.
+                  if (freq && modoProgramado(item.posology)) bodySegs.push({ text: textoProgramacaoImpresso(item) });
                   tail.forEach(t => bodySegs.push({ text: t }));
                   return (
                     <div style={{ marginTop: '3px' }}>
@@ -12811,6 +12862,7 @@ export function PrintablePrescription({ patient, items, itemsByCategory, digital
                             {item.dose && item.dose !== '-' && <span style={{ color: '#0f172a', fontWeight: 800, fontSize: '9.5pt' }}> — {item.dose}</span>}
                             {item.route && item.route !== '-' && <span style={{ color: '#0f172a', fontWeight: 600, fontSize: '9.5pt' }}> · {abbrevRoute(item.route)}</span>}
                             {item.posology && item.posology !== '-' && <span style={{ color: '#0f172a', fontWeight: 800, fontSize: '9.5pt' }}> — {item.posology}</span>}
+                            {modoProgramado(item.posology) && <span style={{ color: '#0f172a', fontSize: '9.5pt' }}> · {textoProgramacaoImpresso(item)}</span>}
                             {item.instructions && (
                               <div style={{ fontSize: '9pt', color: '#334155', fontStyle: 'italic', fontWeight: 500, marginTop: '2px' }}>— {item.instructions}</div>
                             )}

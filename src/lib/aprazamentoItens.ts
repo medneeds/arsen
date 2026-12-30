@@ -19,8 +19,10 @@ import {
   gradeOptions, intervaloHoras, parseFrequencia, parseScheduleHours, suggestSchedule, validateFreeSchedule,
   type ClasseFarmaco, type Frequencia, type GradeOption, type ScheduleSuggestion,
 } from "./aprazamentoHmdm.ts";
-import { windowHourToDate, type ValidityWindow } from "./prescriptionValidity.ts";
+import { prescriptionValidityWindow, windowHourToDate, type ValidityWindow } from "./prescriptionValidity.ts";
 import { fortalezaLocal, fortalezaParts } from "./docPrefixes.ts";
+import { diaClinico } from "./atbCurso.ts";
+import { dataCurta, estadoProgramado, type EstadoProgramado } from "./doseProgramada.ts";
 
 /** orientacao: cuidado sem horario a checar (continuo, S/N, "comunicar se", registro nos controles). */
 export type TipoAprazamento = "grade" | "sn" | "continuo" | "manual" | "orientacao";
@@ -49,6 +51,8 @@ export interface ItemAprazavel {
   opcoesProprias?: GradeOption[] | null;
   /** Dieta/agua: como o volume se distribui pelos horarios (so no aprazamento do medico). */
   volumeBase?: VolumeBase | null;
+  /** Dose programada (48/48h, 1x/semana, semanas alternadas, datas): situacao no dia clinico da vigencia. */
+  programado?: EstadoProgramado | null;
 }
 
 /**
@@ -105,7 +109,7 @@ export function opcoesEtapasNutricao(n: number): GradeOption[] | null {
 interface RawItem {
   id?: unknown; name?: unknown; category?: unknown; status?: unknown; posology?: unknown;
   schedule?: unknown; route?: unknown; dose?: unknown; volumeTotal?: unknown; diluentVolume?: unknown;
-  doseValue?: unknown; atbStartDate?: unknown; highAlert?: unknown; doubleCheck?: unknown;
+  doseValue?: unknown; atbStartDate?: unknown; highAlert?: unknown; doubleCheck?: unknown; programacao?: unknown;
   securityCategory?: unknown;
   // nutricao (assistente de dieta / editor)
   nutritionType?: unknown; nutAccess?: unknown; nutWaterVolPerAdmin?: unknown; nutWaterFreq?: unknown;
@@ -173,7 +177,7 @@ export function classificarCuidado(nome: string, frequencia: Frequencia, opts: {
   if (ESCALA_COLETA_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "escala ou coleta registrada na evolução e nos exames, sem checagem" };
   if (REGISTRO_CONTROLES_RE.test(nome)) return { tipo: "orientacao", mav: false, nota: "registrado nos controles (sinais vitais, glicemia, balanço hídrico)" };
   switch (frequencia.tipo) {
-    case "intervalo": case "vezes_dia": case "espacado": case "agora":
+    case "intervalo": case "vezes_dia": case "espacado": case "programado": case "agora":
       return { tipo: "grade", mav: false, nota: null };
     case "continuo": return { tipo: "orientacao", mav: false, nota: "cuidado contínuo" };
     case "sn": case "acm": return { tipo: "orientacao", mav: false, nota: "se necessário" };
@@ -310,9 +314,15 @@ export function volumePorHorario(raw: unknown): number | null {
  * incluirNutricao: so o aprazamento do MEDICO (validacao e impresso) liga;
  * o aprazamento e a checagem da enfermagem e o balanco seguem sem dieta.
  */
-export function itensAprazaveis(itens: unknown, agora: Date, opts: { incluirNutricao?: boolean } = {}): ItemAprazavel[] {
+export function itensAprazaveis(itens: unknown, agora: Date, opts: { incluirNutricao?: boolean; janela?: ValidityWindow } = {}): ItemAprazavel[] {
   if (!Array.isArray(itens)) return [];
   const hoje = dataLocal(agora);
+  // Dose programada: cada dia clinico (05h -> 05h) cabe numa so vigencia, a que
+  // comeca as 12h dele; ali a dose vai das 12h as 04h59. As 05h-11h da vigencia
+  // ja sao do dia clinico seguinte e ficam para a vigencia seguinte (sem dose
+  // dupla nem dose perdida na troca).
+  const janelaProg = opts.janela ?? prescriptionValidityWindow(agora);
+  const diaProg = diaClinico(janelaProg.start);
   const out: ItemAprazavel[] = [];
   itens.forEach((raw, idx) => {
     const it = (raw ?? {}) as RawItem;
@@ -324,13 +334,16 @@ export function itensAprazaveis(itens: unknown, agora: Date, opts: { incluirNutr
     const posologia = nutricao ? nutricao.posologia : str(it.posology);
     const frequencia = parseFrequencia(posologia);
     const cuidado = categoria === "care" ? classificarCuidado(nome, frequencia) : null;
-    const tipo: TipoAprazamento = nutricao ? nutricao.tipo : cuidado ? cuidado.tipo
+    const programado = nutricao ? null : estadoProgramado(posologia, it.programacao, diaProg);
+    const tipoBase: TipoAprazamento = nutricao ? nutricao.tipo : cuidado ? cuidado.tipo
       : frequencia.tipo === "continuo" ? "continuo"
         // "8/8h S/N": se necessario, com intervalo minimo — sem horario fixo
         // (Direcao Clinica, 11/12/2026). Antes virava grade e ganhava horarios.
         : frequencia.tipo === "sn" || frequencia.tipo === "acm"
           || ((frequencia.tipo === "intervalo" || frequencia.tipo === "vezes_dia") && frequencia.sn) ? "sn"
           : frequencia.tipo === "desconhecida" ? "manual" : "grade";
+    // Fora do dia programado (ou sem programacao) nao ha horario a aprazar nem checar.
+    const tipo: TipoAprazamento = programado && programado.situacao !== "dose_hoje" && tipoBase === "grade" ? "orientacao" : tipoBase;
     const route = str(it.route);
     let volumeMl: number | null = null;
     let bhCategoria: string | null = null;
@@ -362,17 +375,37 @@ export function itensAprazaveis(itens: unknown, agora: Date, opts: { incluirNutr
       tipo,
       classe: cuidado ? "outro" : classeDoItem(categoria, nome),
       novoAntibiotico: categoria === "antimicrobial" && str(it.atbStartDate) === hoje,
-      recomendacao: vazio(str(it.schedule)) ? [] : parseScheduleHours(str(it.schedule)),
+      recomendacao: (vazio(str(it.schedule)) ? [] : parseScheduleHours(str(it.schedule)))
+        .filter((h) => !programado || HORAS_DOSE_PROGRAMADA.includes(h)),
       volumeMl,
       bhCategoria,
       mav: it.highAlert === true || it.highAlert === "true" || it.doubleCheck === true || it.doubleCheck === "true"
         || /^MAV/.test(str(it.securityCategory)) || !!cuidado?.mav,
-      nota: nutricao ? nutricao.nota : cuidado?.nota ?? null,
+      nota: programado ? notaProgramado(programado) : nutricao ? nutricao.nota : cuidado?.nota ?? null,
       alerta: divergenciaFrequencia(nome, frequencia),
       ...(nutricao ? { opcoesProprias: nutricao.opcoes ?? null, volumeBase: nutricao.volumeBase ?? null } : {}),
+      ...(programado ? { programado, opcoesProprias: programado.situacao === "dose_hoje" ? opcoesDoseProgramada(frequencia) : null } : {}),
     });
   });
   return out;
+}
+
+/** Horas da vigencia que pertencem ao dia clinico dela: 12h-23h e 00h-04h. */
+export const HORAS_DOSE_PROGRAMADA: readonly number[] = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4];
+
+/** Grade da dose programada: a grade 24/24h sem as opcoes que caem no dia clinico seguinte (05h-11h). */
+export function opcoesDoseProgramada(f: Frequencia): GradeOption[] {
+  const ops = gradeOptions(f).filter((o) => o.hours.every((h) => HORAS_DOSE_PROGRAMADA.includes(h)));
+  return ops.length ? ops : [{ key: "programada:16h", label: "Padrão", hours: [16] }];
+}
+
+function notaProgramado(e: EstadoProgramado): string {
+  switch (e.situacao) {
+    case "dose_hoje": return `dose programada do dia ${dataCurta(e.dia)}${e.proxima ? ` · próxima ${dataCurta(e.proxima)}` : " · última data programada"}`;
+    case "sem_dose_hoje": return `dose programada: sem dose nesta vigência · próxima ${dataCurta(e.proxima)}`;
+    case "encerrada": return "dose programada: nenhuma data futura, confirme com o médico";
+    default: return `dose programada sem horário: ${e.pendencia} (médico)`;
+  }
 }
 
 export interface HorarioExistente { itemId: string; horario: Date; cancelado: boolean; aprazadoEm?: Date; canceladoEm?: Date | null }
@@ -430,7 +463,7 @@ export function planejarAprazamento(
   const ordem = [...pendentes.filter((i) => i.classe === "antibiotico"), ...pendentes.filter((i) => i.classe !== "antibiotico")];
   return ordem.map((item) => {
     const sugestao = suggestSchedule(
-      { frequencia: item.posologia, classe: item.classe, novoAntibiotico: item.novoAntibiotico, recomendacaoPrescricao: item.recomendacao, agora },
+      { frequencia: item.posologia, classe: item.classe, novoAntibiotico: item.novoAntibiotico, recomendacaoPrescricao: item.recomendacao, agora, opcoes: item.opcoesProprias ?? undefined },
       w,
       ocupados,
     );

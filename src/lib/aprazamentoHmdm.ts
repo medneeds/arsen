@@ -61,6 +61,7 @@ export type Frequencia =
   | { tipo: "intervalo"; horas: number; sn: boolean }   // 6/6h, 8/8h (+ S/N)
   | { tipo: "vezes_dia"; vezes: number; sn: boolean }   // 2x/dia
   | { tipo: "espacado"; dias: number }                   // 48/48h, 72/72h, 1x/semana
+  | { tipo: "programado"; modo: "semanas_alternadas" | "datas" } // 1 dose nos dias programados (doseProgramada.ts)
   | { tipo: "continuo" }
   | { tipo: "agora" }
   | { tipo: "dose_unica" }
@@ -84,6 +85,8 @@ export function parseFrequencia(posology: string | null | undefined): Frequencia
   if (low === "agora") return { tipo: "agora" };
   if (low === "dose única" || low === "dose unica") return { tipo: "dose_unica" };
   if (low === "1x/semana") return { tipo: "espacado", dias: 7 };
+  if (low === "semanas alternadas") return { tipo: "programado", modo: "semanas_alternadas" };
+  if (low === "datas programadas") return { tipo: "programado", modo: "datas" };
   const m = /^(\d{1,2})\s*\/\s*(\d{1,2})\s*h$/.exec(low);
   if (m && m[1] === m[2]) {
     const h = Number(m[1]);
@@ -99,7 +102,7 @@ export function parseFrequencia(posology: string | null | undefined): Frequencia
 export function intervaloHoras(f: Frequencia): number | null {
   if (f.tipo === "intervalo") return f.horas;
   if (f.tipo === "vezes_dia" && f.vezes > 0 && 24 % f.vezes === 0) return 24 / f.vezes;
-  if (f.tipo === "espacado") return 24;
+  if (f.tipo === "espacado" || f.tipo === "programado") return 24;
   return null;
 }
 
@@ -107,7 +110,7 @@ export function intervaloHoras(f: Frequencia): number | null {
 export function dosesNaJanela(f: Frequencia): number {
   if (f.tipo === "intervalo") return 24 / f.horas;
   if (f.tipo === "vezes_dia") return f.vezes;
-  if (f.tipo === "espacado" || f.tipo === "agora" || f.tipo === "dose_unica") return 1;
+  if (f.tipo === "espacado" || f.tipo === "programado" || f.tipo === "agora" || f.tipo === "dose_unica") return 1;
   return 0;
 }
 

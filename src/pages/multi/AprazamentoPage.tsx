@@ -73,8 +73,8 @@ export default function AprazamentoPage() {
 
   const penfSemTabela = apz.prescricaoEnfermagem === null;
   const itens = useMemo(
-    () => [...itensAprazaveis(apz.prescricao?.itens, agora), ...itensDaPrescricaoEnfermagem(apz.prescricaoEnfermagem)],
-    [apz.prescricao, apz.prescricaoEnfermagem, agora],
+    () => [...itensAprazaveis(apz.prescricao?.itens, agora, { janela }), ...itensDaPrescricaoEnfermagem(apz.prescricaoEnfermagem)],
+    [apz.prescricao, apz.prescricaoEnfermagem, agora, janela],
   );
   const itemPorId = useMemo(() => new Map(itens.map((i) => [i.itemId, i])), [itens]);
   const checagemPorApz = useMemo(() => {
@@ -120,7 +120,7 @@ export default function AprazamentoPage() {
       const modo = (["padrao", "alternativo", "agora", "prescricao"].includes(modoSug ?? "") ? modoSug : "padrao") as NovoHorario["modo"];
       return { item, horarios: sugeridos, modo, motivo: motivoSug, erros: sugeridos.length ? [] : ["sem dose restante nesta vigência"] };
     }
-    const opt = gradeOptions(item.frequencia).find((o) => o.key === e.key);
+    const opt = (item.opcoesProprias?.length ? item.opcoesProprias : gradeOptions(item.frequencia)).find((o) => o.key === e.key);
     const hs = opt ? horariosDaOpcao(item, opt.hours, janela, agora) : [];
     return { item, horarios: hs, modo: "alternativo", motivo: opt ? `${opt.label} (escolhido pelo enfermeiro)` : "", erros: hs.length ? [] : ["sem dose restante nesta opção"] };
   };
@@ -277,7 +277,7 @@ export default function AprazamentoPage() {
               <ul className="divide-y divide-border">
                 {resolvidos.map((r) => {
                   const e = escolha(r.item.itemId);
-                  const opts = gradeOptions(r.item.frequencia);
+                  const opts = r.item.opcoesProprias?.length ? r.item.opcoesProprias : gradeOptions(r.item.frequencia);
                   const temSugestao = plano.some((p) => p.item.itemId === r.item.itemId);
                   return (
                     <li key={r.item.itemId} className="flex flex-wrap items-start gap-3 px-4 py-3">
@@ -292,7 +292,7 @@ export default function AprazamentoPage() {
                         </div>
                         <div className="text-xs text-muted-foreground">{r.item.resumo || "sem posologia"}{r.item.volumeMl ? ` · ${r.item.volumeMl} mL/dose → BH (${categoriaLabel(r.item.bhCategoria ?? "")})` : ""}</div>
                         {r.item.alerta && <div className="mt-1 text-xs font-medium text-warning-on-soft">Atenção: {r.item.alerta}.</div>}
-                        {r.item.frequencia.tipo === "espacado" && <div className="mt-1 text-xs font-medium text-warning-on-soft">Intervalo de {r.item.frequencia.dias} dias: confirme se a dose é nesta vigência.</div>}
+                        {r.item.programado && r.item.nota && <div className="mt-1 text-xs font-medium text-warning-on-soft">{r.item.nota[0].toUpperCase() + r.item.nota.slice(1)}.</div>}
                         {r.motivo && e.key === "sugerido" && <div className="mt-1 text-xs text-muted-foreground">{r.motivo}</div>}
                       </div>
                       {ehEnfermeiro && (

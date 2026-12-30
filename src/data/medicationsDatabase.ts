@@ -133,7 +133,8 @@ export const routeLabel = (r?: string): string => (r ? (ROUTE_LABEL[r] || r) : '
 
 export const POSOLOGIES: string[] = [
   '1x/dia', '2x/dia', '3x/dia', '4x/dia',
-  '6/6h', '8/8h', '12/12h', '24/24h', '48/48h', '4/4h', '2/2h',
+  '6/6h', '8/8h', '12/12h', '24/24h', '48/48h', '72/72h', '4/4h', '2/2h',
+  '1x/semana', 'Semanas alternadas', 'Datas programadas',
   'ACM', 'SOS', 'Agora', 'Dose única', 'Contínuo',
 ];
 
